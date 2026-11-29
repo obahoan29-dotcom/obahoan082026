@@ -1,9 +1,10 @@
 // =========================================================
-// FILE: qbank-image-backup.js
-// HỆ THỐNG LƯU ẢNH 2 TẦNG BẤT TỬ (IMGBB NHANH + SAO LƯU NGẦM BẮT BUỘC GOOGLE DRIVE 5TB)
-// - ƯU TIÊN UPLOAD IMGBB LÀM LINK CHÍNH NHANH & TỰ ĐỘNG SAO LƯU NGẦM BẮT BUỘC VÀO GOOGLE DRIVE (RETRY + BACKOFF)
-// - SAO LƯU ẢNH CŨ ĐA TẦNG CHỐNG LỖI CORS (FETCH BLOB -> CANVAS -> TẢI TRỰC TIẾP TỪ MÁY CHỦ GAS)
-// - ĐẶT TÊN FILE TRÙNG SỐ CÂU + MÃ ID + MÔ TẢ CÂU & GẮN THÔNG BÁO RÕ NÉT TRÊN TIÊU ĐỀ CÂU HỎI
+// FILE: qbank-image-backup.js (PHƯƠNG ÁN 2 - SIÊU NHẸ & BẤT TỬ LINK ẢNH)
+// HỆ THỐNG LƯU ẢNH 2 TẦNG (IMGBB NHANH + SAO LƯU NGẦM GOOGLE DRIVE 5TB)
+// - ĐẶT TÊN FILE TRÊN DRIVE CỐ ĐỊNH THEO [MÃ CHƯƠNG/BÀI + ID CỐ ĐỊNH + MÔ TẢ CÂU]
+//   (KHÔNG PHỤ THUỘC SỐ THỨ TỰ 184 -> 185 ĐỂ CHÈN/XÓA CÂU TỐN 0 REQUEST)
+// - KHI ĐỔI TÊN THƯ MỤC HOẶC CHUYỂN CÂU SANG BÀI KHÁC: TỰ ĐỘNG DI CHUYỂN FILE
+//   TRÊN GOOGLE DRIVE SANG THƯ MỤC MỚI (TỐN 0 BYTE BĂNG THÔNG SUPABASE)
 // =========================================================
 
 (function initQbankImageBackupModule() {
@@ -59,7 +60,6 @@
                 cursor: wait !important;
             }
 
-            /* THÔNG BÁO TRẠNG THÁI LƯU DRIVE RÕ NÉT NGAY TRÊN TIÊU ĐỀ CÂU HỎI */
             .qb-hdr-drive-badge {
                 display: inline-flex;
                 align-items: center;
@@ -117,7 +117,6 @@
                 cursor: pointer;
             }
 
-            /* BANNER TIẾN TRÌNH LƯU NGẦM RÕ RÀNG Ở ĐẦU CỘT GIỮA */
             .qbank-drive-sync-banner {
                 display: none;
                 align-items: center;
@@ -165,7 +164,6 @@
                 background: rgba(239, 68, 68, 0.9);
             }
 
-            /* NÂNG ĐỘ RÕ CHO TOAST & STATUS TRONG THẺ ẢNH */
             #qbank-toast {
                 font-size: 13px !important;
                 font-weight: 800 !important;
@@ -262,13 +260,28 @@
         return q.folderName || q.sourceExam || contextTitle || "NganHangCauHoi";
     }
 
+    // PHƯƠNG ÁN 2: ĐẶT TÊN FILE VẬT LÝ TRÊN DRIVE KHÔNG CHỨA CON SỐ THỨ TỰ BIẾN ĐỘNG (184 -> 185)
+    // ĐỂ KHI CHÈN / XÓA CÂU Ở TRÊN KHÔNG PHẢI GỌI LỆNH ĐỔI TÊN HÀNG LOẠT TRÊN DRIVE
     function buildQuestionImageDriveMeta(q, contextTitle = "", ext = "png") {
         const safeQ = q || {};
         const qNum = safeQ.matrixSeq || safeQ.origIndex || safeQ.id || "0";
         const qIdStr = String(safeQ.id || Date.now());
-        const codePart = safeQ.matrixId ? sanitizeDriveSegment(safeQ.matrixId, 48) : sanitizeDriveSegment(`ID_${qIdStr}`, 32);
-        const shortIdTail = qIdStr.slice(-6).replace(/[^a-zA-Z0-9]/g, "") || "0";
+        const stableIdToken = sanitizeDriveSegment(qIdStr.slice(-12), 20) || "0";
         const descSlug = buildQuestionDescSlug(safeQ.question || "", 38);
+
+        // Lấy tiền tố phân loại cố định (VD: L11-Ch1-Bai1-P1-Nhan_biet) mà bỏ hậu tố -C184 biến động
+        let categoryPrefix = "";
+        if (safeQ.matrixId) {
+            const withoutRunningSeq = String(safeQ.matrixId).replace(/^ID\./i, "").replace(/-C\d+$/i, "");
+            categoryPrefix = sanitizeDriveSegment(withoutRunningSeq, 46);
+        } else if (safeQ.matrixPathSlug) {
+            const p = (typeof getQbankQuestionPart === "function") ? getQbankQuestionPart(safeQ) : (safeQ.part || 1);
+            const lvl = (typeof getQbankLevelLabel === "function") ? getQbankLevelLabel(safeQ.level) : (safeQ.level || "NB");
+            categoryPrefix = sanitizeDriveSegment(`${safeQ.matrixPathSlug}-P${p}-${lvl}`, 46);
+        } else {
+            const p = (typeof getQbankQuestionPart === "function") ? getQbankQuestionPart(safeQ) : (safeQ.part || 1);
+            categoryPrefix = `P${p}`;
+        }
 
         const isQBankQuestion = Boolean(
             safeQ.matrixId || safeQ.folderId || safeQ.pendingExamId || safeQ.pendingKhoId ||
@@ -283,10 +296,10 @@
 
         const folderPath = `${rootBase}/${folderSlug}`;
         const safeExt = String(ext || "png").replace(/[^a-z0-9]/gi, "").toLowerCase() || "png";
-        const filename = `Cau_${sanitizeDriveSegment(String(qNum), 12)}__${codePart}_${shortIdTail}${descSlug ? "__" + descSlug : ""}.${safeExt}`;
+        const filename = `${categoryPrefix}__ID_${stableIdToken}${descSlug ? "__" + descSlug : ""}.${safeExt}`;
 
         const plainSnippet = String(safeQ.question || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 180);
-        const description = `Câu ${qNum} | Mã: ${safeQ.matrixId || qIdStr} | Thư mục/Đề: ${folderLabel} | Nội dung: ${plainSnippet}`;
+        const description = `Câu hiện tại: ${qNum} | Mã: ${safeQ.matrixId || qIdStr} | Thư mục/Đề: ${folderLabel} | Nội dung: ${plainSnippet}`;
 
         return {
             folderPath,
@@ -472,7 +485,6 @@
         }
     }
 
-    // HÀM UPLOAD 2 TẦNG CHÍNH: IMGBB NHANH + TỰ ĐỘNG SAO LƯU NGẦM BẮT BUỘC SANG GOOGLE DRIVE 5TB
     async function uploadDualQuestionImage(file, q, options = {}) {
         if (!file) throw new Error("Không tìm thấy file ảnh!");
         const onStatus = typeof options.onStatus === "function" ? options.onStatus : () => {};
@@ -615,7 +627,6 @@
         });
     }
 
-    // SAO LƯU TỪ LINK ẢNH HIỆN CÓ (IMGBB / WEB / DRIVE CŨ) SANG GOOGLE DRIVE 5TB (CHỐNG CORS 100%)
     async function backupExistingImageToDrive(q, contextTitle = "") {
         if (!q) throw new Error("Không tìm thấy dữ liệu câu hỏi!");
         const currentUrl = (typeof resolveQbankImageUrl === "function" && typeof qbankState !== "undefined")
@@ -649,7 +660,6 @@
         }
     }
 
-    // TRUY CẬP GOOGLE DRIVE QUA GAS ĐỂ LẤY LẠI ẢNH (PHỤC VỤ NÚT 🔄 TẢI LẠI ẢNH)
     async function fetchDriveImageViaGAS(q) {
         const gasUrl = getBackupGasUrl();
         if (!gasUrl) throw new Error("Chưa cấu hình GOOGLE_DRIVE_UPLOAD_GAS_URL!");
@@ -820,30 +830,20 @@
         };
     }
 
-    window.getBackupGasUrl = getBackupGasUrl;
-    window.isQuestionImageBackedUpOnDrive = isQuestionImageBackedUpOnDrive;
-    window.applyBackupMetadataToQuestion = applyBackupMetadataToQuestion;
-    window.buildQuestionImageDriveMeta = buildQuestionImageDriveMeta;
-    window.compressImageSmartForBackup = compressImageSmartForBackup;
-    window.uploadDualQuestionImage = uploadDualQuestionImage;
-    window.backupExistingImageToDrive = backupExistingImageToDrive;
-    window.fetchDriveImageViaGAS = fetchDriveImageViaGAS;
-    window.handleSmartQuestionImgError = handleSmartQuestionImgError;
-    window.reloadQuestionImageAction = reloadQuestionImageAction;
     // =========================================================================
-    // TỰ ĐỘNG CẬP NHẬT TÊN FILE & THƯ MỤC TRÊN GOOGLE DRIVE KHI ĐỔI THƯ MỤC
-    // HOẶC CHÈN/XÓA CÂU HỎI LÀM THAY ĐỔI SỐ THỨ TỰ (VD: CÂU 184 -> CÂU 185)
+    // PHƯƠNG ÁN 2: CHỈ TỰ ĐỘNG DI CHUYỂN FILE TRÊN DRIVE KHI ĐỔI THƯ MỤC
+    // (CÒN SỐ THỨ TỰ 184 -> 185 DO WEB TỰ QUẢN LÝ -> 0 REQUEST KHI CHÈN/XÓA CÂU)
     // =========================================================================
-    let _driveMetaRenameTimer = null;
-    let _isSyncingDriveMeta = false;
-    const _pendingDriveMetaMap = new Map();
+    let _driveFolderMoveTimer = null;
+    let _isMovingDriveFolders = false;
+    const _pendingDriveFolderMoves = new Map();
 
-    function detectAndQueueDriveImageRenames() {
+    function detectAndQueueDriveFolderMoves() {
         if (typeof qbankState === "undefined" || !Array.isArray(qbankState.rawQuestions)) return 0;
         let queuedCount = 0;
 
         qbankState.rawQuestions.forEach(q => {
-            if (!q || !q.imageDriveFileId) return;
+            if (!q || !q.imageDriveFileId || !q.imageDrivePath) return;
 
             const currentExtMatch = String(q.imageDriveFilename || "").match(/\.([a-z0-9]{3,4})$/i);
             const ext = currentExtMatch ? currentExtMatch[1].toLowerCase() : "png";
@@ -853,20 +853,16 @@
 
             const freshMeta = buildQuestionImageDriveMeta(q, folderCtx, ext);
 
-            const isPathChanged = (q.imageDrivePath && q.imageDrivePath !== freshMeta.folderPath);
-            const isNameChanged = (q.imageDriveFilename && q.imageDriveFilename !== freshMeta.filename);
-
-            if (isPathChanged || isNameChanged) {
-                // Cập nhật ngay trên bộ nhớ Web để tooltip và đường dẫn khớp tức thì
+            // CHỈ KÍCH HOẠT KHI ĐƯỜNG DẪN THƯ MỤC (folderPath) THAY ĐỔI
+            if (q.imageDrivePath !== freshMeta.folderPath) {
                 q.imageDrivePath = freshMeta.folderPath;
                 q.imageDriveFilename = freshMeta.filename;
 
-                _pendingDriveMetaMap.set(String(q.id), {
+                _pendingDriveFolderMoves.set(String(q.id), {
                     qId: String(q.id),
                     fileId: String(q.imageDriveFileId).trim(),
                     newPath: freshMeta.folderPath,
-                    newFilename: freshMeta.filename,
-                    newDescription: freshMeta.description
+                    newFilename: freshMeta.filename
                 });
                 queuedCount++;
             }
@@ -876,44 +872,43 @@
             rebuildQbankImagesBackupMap();
         }
 
-        if (_pendingDriveMetaMap.size > 0) {
-            if (_driveMetaRenameTimer) clearTimeout(_driveMetaRenameTimer);
-            _driveMetaRenameTimer = setTimeout(flushPendingDriveImageRenames, 2500);
+        if (_pendingDriveFolderMoves.size > 0) {
+            if (_driveFolderMoveTimer) clearTimeout(_driveFolderMoveTimer);
+            _driveFolderMoveTimer = setTimeout(flushPendingDriveFolderMoves, 2000);
         }
 
         return queuedCount;
     }
 
-    async function flushPendingDriveImageRenames() {
-        if (_isSyncingDriveMeta || _pendingDriveMetaMap.size === 0) return;
+    async function flushPendingDriveFolderMoves() {
+        if (_isMovingDriveFolders || _pendingDriveFolderMoves.size === 0) return;
         const gasUrl = getBackupGasUrl();
         if (!gasUrl) return;
 
-        _isSyncingDriveMeta = true;
-        const allItems = Array.from(_pendingDriveMetaMap.values());
-        _pendingDriveMetaMap.clear();
+        _isMovingDriveFolders = true;
+        const allItems = Array.from(_pendingDriveFolderMoves.values());
+        _pendingDriveFolderMoves.clear();
 
         try {
-            // Chia từng lô 15 ảnh để GAS xử lý dưới 3 giây, không bao giờ bị nghẽn
             for (let i = 0; i < allItems.length; i += 15) {
                 const batch = allItems.slice(i, i + 15);
                 const res = await fetch(gasUrl, {
                     method: "POST",
                     headers: { "Content-Type": "text/plain;charset=utf-8" },
                     body: JSON.stringify({
-                        action: "syncDriveImagesMetadata",
+                        action: "syncDriveImagesFolderMove",
                         items: batch
                     })
                 });
                 const json = await res.json().catch(() => null);
-                if (json && json.status === "success" && Array.isArray(json.updated)) {
-                    json.updated.forEach(up => {
-                        const q = (qbankState.rawQuestions || []).find(x => x && String(x.id) === String(up.qId));
+                if (json && json.status === "success" && Array.isArray(json.moved)) {
+                    json.moved.forEach(mv => {
+                        const q = (qbankState.rawQuestions || []).find(x => x && String(x.id) === String(mv.qId));
                         if (q) {
-                            if (up.folderUrl) q.imageDriveFolderUrl = up.folderUrl;
-                            if (up.fileUrl) q.imageDriveUrl = up.fileUrl;
-                            if (up.folderPath) q.imageDrivePath = up.folderPath;
-                            if (up.filename) q.imageDriveFilename = up.filename;
+                            if (mv.folderUrl) q.imageDriveFolderUrl = mv.folderUrl;
+                            if (mv.fileUrl) q.imageDriveUrl = mv.fileUrl;
+                            if (mv.folderPath) q.imageDrivePath = mv.folderPath;
+                            if (mv.filename) q.imageDriveFilename = mv.filename;
                             if (typeof updateCardDriveBadgeInDOM === "function") {
                                 updateCardDriveBadgeInDOM(q.id, q);
                             }
@@ -927,40 +922,47 @@
                 writeQbankDraftLocalStorages(qbankState.draftUpdatedAt || Date.now());
             }
             if (typeof showQbankToast === "function") {
-                showQbankToast(`🔄 Đã tự động đồng bộ lại tên & thư mục cho ${allItems.length} ảnh trên Google Drive!`, "info");
+                showQbankToast(`📁 Đã tự động chuyển ${allItems.length} ảnh sang thư mục mới trên Google Drive!`, "info");
             }
         } catch (err) {
-            console.warn("Lỗi đồng bộ tên file trên Drive:", err);
+            console.warn("Lỗi di chuyển thư mục ảnh trên Drive:", err);
         } finally {
-            _isSyncingDriveMeta = false;
-            if (_pendingDriveMetaMap.size > 0) {
-                _driveMetaRenameTimer = setTimeout(flushPendingDriveImageRenames, 2500);
+            _isMovingDriveFolders = false;
+            if (_pendingDriveFolderMoves.size > 0) {
+                _driveFolderMoveTimer = setTimeout(flushPendingDriveFolderMoves, 2000);
             }
         }
     }
 
-    // Tự động móc (hook) vào hàm recomputeAllMatrixIds() để bất cứ khi nào
-    // đổi tên thư mục, kéo thả câu, thêm/xóa câu làm đổi số thứ tự (184 -> 185)
-    // thì hệ thống tự động cập nhật đường dẫn & đổi tên file trên Drive!
-    function hookRecomputeAllMatrixIdsForDriveSync() {
-        if (typeof window.recomputeAllMatrixIds === "function" && !window.recomputeAllMatrixIds._hasDriveRenameHook) {
+    function hookRecomputeAllMatrixIdsForFolderMove() {
+        if (typeof window.recomputeAllMatrixIds === "function" && !window.recomputeAllMatrixIds._hasDriveFolderMoveHook) {
             const origRecompute = window.recomputeAllMatrixIds;
             const wrapped = function(...args) {
                 const result = origRecompute.apply(this, args);
-                try { detectAndQueueDriveImageRenames(); } catch (e) {}
+                try { detectAndQueueDriveFolderMoves(); } catch (e) {}
                 return result;
             };
-            wrapped._hasDriveRenameHook = true;
+            wrapped._hasDriveFolderMoveHook = true;
             window.recomputeAllMatrixIds = wrapped;
         }
     }
 
     if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", hookRecomputeAllMatrixIdsForDriveSync);
+        document.addEventListener("DOMContentLoaded", hookRecomputeAllMatrixIdsForFolderMove);
     } else {
-        setTimeout(hookRecomputeAllMatrixIdsForDriveSync, 100);
+        setTimeout(hookRecomputeAllMatrixIdsForFolderMove, 100);
     }
 
-    window.detectAndQueueDriveImageRenames = detectAndQueueDriveImageRenames;
-    window.flushPendingDriveImageRenames = flushPendingDriveImageRenames;
+    window.getBackupGasUrl = getBackupGasUrl;
+    window.isQuestionImageBackedUpOnDrive = isQuestionImageBackedUpOnDrive;
+    window.applyBackupMetadataToQuestion = applyBackupMetadataToQuestion;
+    window.buildQuestionImageDriveMeta = buildQuestionImageDriveMeta;
+    window.compressImageSmartForBackup = compressImageSmartForBackup;
+    window.uploadDualQuestionImage = uploadDualQuestionImage;
+    window.backupExistingImageToDrive = backupExistingImageToDrive;
+    window.fetchDriveImageViaGAS = fetchDriveImageViaGAS;
+    window.handleSmartQuestionImgError = handleSmartQuestionImgError;
+    window.reloadQuestionImageAction = reloadQuestionImageAction;
+    window.detectAndQueueDriveFolderMoves = detectAndQueueDriveFolderMoves;
+    window.flushPendingDriveFolderMoves = flushPendingDriveFolderMoves;
 })();
