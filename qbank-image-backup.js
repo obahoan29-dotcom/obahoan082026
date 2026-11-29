@@ -830,4 +830,137 @@
     window.fetchDriveImageViaGAS = fetchDriveImageViaGAS;
     window.handleSmartQuestionImgError = handleSmartQuestionImgError;
     window.reloadQuestionImageAction = reloadQuestionImageAction;
+    // =========================================================================
+    // TỰ ĐỘNG CẬP NHẬT TÊN FILE & THƯ MỤC TRÊN GOOGLE DRIVE KHI ĐỔI THƯ MỤC
+    // HOẶC CHÈN/XÓA CÂU HỎI LÀM THAY ĐỔI SỐ THỨ TỰ (VD: CÂU 184 -> CÂU 185)
+    // =========================================================================
+    let _driveMetaRenameTimer = null;
+    let _isSyncingDriveMeta = false;
+    const _pendingDriveMetaMap = new Map();
+
+    function detectAndQueueDriveImageRenames() {
+        if (typeof qbankState === "undefined" || !Array.isArray(qbankState.rawQuestions)) return 0;
+        let queuedCount = 0;
+
+        qbankState.rawQuestions.forEach(q => {
+            if (!q || !q.imageDriveFileId) return;
+
+            const currentExtMatch = String(q.imageDriveFilename || "").match(/\.([a-z0-9]{3,4})$/i);
+            const ext = currentExtMatch ? currentExtMatch[1].toLowerCase() : "png";
+            const folderCtx = (typeof resolveQuestionTargetFolderNameForDrive === "function")
+                ? resolveQuestionTargetFolderNameForDrive(q)
+                : (q.folderName || q.sourceExam || "NganHangCauHoi");
+
+            const freshMeta = buildQuestionImageDriveMeta(q, folderCtx, ext);
+
+            const isPathChanged = (q.imageDrivePath && q.imageDrivePath !== freshMeta.folderPath);
+            const isNameChanged = (q.imageDriveFilename && q.imageDriveFilename !== freshMeta.filename);
+
+            if (isPathChanged || isNameChanged) {
+                // Cập nhật ngay trên bộ nhớ Web để tooltip và đường dẫn khớp tức thì
+                q.imageDrivePath = freshMeta.folderPath;
+                q.imageDriveFilename = freshMeta.filename;
+
+                _pendingDriveMetaMap.set(String(q.id), {
+                    qId: String(q.id),
+                    fileId: String(q.imageDriveFileId).trim(),
+                    newPath: freshMeta.folderPath,
+                    newFilename: freshMeta.filename,
+                    newDescription: freshMeta.description
+                });
+                queuedCount++;
+            }
+        });
+
+        if (queuedCount > 0 && typeof rebuildQbankImagesBackupMap === "function") {
+            rebuildQbankImagesBackupMap();
+        }
+
+        if (_pendingDriveMetaMap.size > 0) {
+            if (_driveMetaRenameTimer) clearTimeout(_driveMetaRenameTimer);
+            _driveMetaRenameTimer = setTimeout(flushPendingDriveImageRenames, 2500);
+        }
+
+        return queuedCount;
+    }
+
+    async function flushPendingDriveImageRenames() {
+        if (_isSyncingDriveMeta || _pendingDriveMetaMap.size === 0) return;
+        const gasUrl = getBackupGasUrl();
+        if (!gasUrl) return;
+
+        _isSyncingDriveMeta = true;
+        const allItems = Array.from(_pendingDriveMetaMap.values());
+        _pendingDriveMetaMap.clear();
+
+        try {
+            // Chia từng lô 15 ảnh để GAS xử lý dưới 3 giây, không bao giờ bị nghẽn
+            for (let i = 0; i < allItems.length; i += 15) {
+                const batch = allItems.slice(i, i + 15);
+                const res = await fetch(gasUrl, {
+                    method: "POST",
+                    headers: { "Content-Type": "text/plain;charset=utf-8" },
+                    body: JSON.stringify({
+                        action: "syncDriveImagesMetadata",
+                        items: batch
+                    })
+                });
+                const json = await res.json().catch(() => null);
+                if (json && json.status === "success" && Array.isArray(json.updated)) {
+                    json.updated.forEach(up => {
+                        const q = (qbankState.rawQuestions || []).find(x => x && String(x.id) === String(up.qId));
+                        if (q) {
+                            if (up.folderUrl) q.imageDriveFolderUrl = up.folderUrl;
+                            if (up.fileUrl) q.imageDriveUrl = up.fileUrl;
+                            if (up.folderPath) q.imageDrivePath = up.folderPath;
+                            if (up.filename) q.imageDriveFilename = up.filename;
+                            if (typeof updateCardDriveBadgeInDOM === "function") {
+                                updateCardDriveBadgeInDOM(q.id, q);
+                            }
+                        }
+                    });
+                }
+            }
+
+            if (typeof rebuildQbankImagesBackupMap === "function") rebuildQbankImagesBackupMap();
+            if (typeof writeQbankDraftLocalStorages === "function") {
+                writeQbankDraftLocalStorages(qbankState.draftUpdatedAt || Date.now());
+            }
+            if (typeof showQbankToast === "function") {
+                showQbankToast(`🔄 Đã tự động đồng bộ lại tên & thư mục cho ${allItems.length} ảnh trên Google Drive!`, "info");
+            }
+        } catch (err) {
+            console.warn("Lỗi đồng bộ tên file trên Drive:", err);
+        } finally {
+            _isSyncingDriveMeta = false;
+            if (_pendingDriveMetaMap.size > 0) {
+                _driveMetaRenameTimer = setTimeout(flushPendingDriveImageRenames, 2500);
+            }
+        }
+    }
+
+    // Tự động móc (hook) vào hàm recomputeAllMatrixIds() để bất cứ khi nào
+    // đổi tên thư mục, kéo thả câu, thêm/xóa câu làm đổi số thứ tự (184 -> 185)
+    // thì hệ thống tự động cập nhật đường dẫn & đổi tên file trên Drive!
+    function hookRecomputeAllMatrixIdsForDriveSync() {
+        if (typeof window.recomputeAllMatrixIds === "function" && !window.recomputeAllMatrixIds._hasDriveRenameHook) {
+            const origRecompute = window.recomputeAllMatrixIds;
+            const wrapped = function(...args) {
+                const result = origRecompute.apply(this, args);
+                try { detectAndQueueDriveImageRenames(); } catch (e) {}
+                return result;
+            };
+            wrapped._hasDriveRenameHook = true;
+            window.recomputeAllMatrixIds = wrapped;
+        }
+    }
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", hookRecomputeAllMatrixIdsForDriveSync);
+    } else {
+        setTimeout(hookRecomputeAllMatrixIdsForDriveSync, 100);
+    }
+
+    window.detectAndQueueDriveImageRenames = detectAndQueueDriveImageRenames;
+    window.flushPendingDriveImageRenames = flushPendingDriveImageRenames;
 })();
