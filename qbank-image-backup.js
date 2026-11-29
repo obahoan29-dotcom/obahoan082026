@@ -1,10 +1,10 @@
 // =========================================================
-// FILE: qbank-image-backup.js (PHƯƠNG ÁN 2 - SIÊU NHẸ & BẤT TỬ LINK ẢNH)
-// HỆ THỐNG LƯU ẢNH 2 TẦNG (IMGBB NHANH + SAO LƯU NGẦM GOOGLE DRIVE 5TB)
-// - ĐẶT TÊN FILE TRÊN DRIVE CỐ ĐỊNH THEO [MÃ CHƯƠNG/BÀI + ID CỐ ĐỊNH + MÔ TẢ CÂU]
-//   (KHÔNG PHỤ THUỘC SỐ THỨ TỰ 184 -> 185 ĐỂ CHÈN/XÓA CÂU TỐN 0 REQUEST)
-// - KHI ĐỔI TÊN THƯ MỤC HOẶC CHUYỂN CÂU SANG BÀI KHÁC: TỰ ĐỘNG DI CHUYỂN FILE
-//   TRÊN GOOGLE DRIVE SANG THƯ MỤC MỚI (TỐN 0 BYTE BĂNG THÔNG SUPABASE)
+// FILE: qbank-image-backup.js (BẢN NÂNG CẤP HOÀN CHỈNH)
+// 1. NÚT "🔗 Xem đường dẫn": RÊ CHUỘT HOẶC BẤM VÀO HIỆN BẢNG ĐƯỜNG DẪN CHI TIẾT
+//    (THƯ MỤC DRIVE, TÊN FILE, LINK ẢNH, COPY ĐƯỜNG DẪN & MỞ DRIVE TRỰC TIẾP)
+// 2. THANH NGẮN TRÊN CÙNG CỘT GIỮA "☁️ Cập nhật Drive:":
+//    CHẠY TIẾN TRÌNH THEO THỜI GIAN THỰC (THÊM ẢNH, ĐỔI TÊN THƯ MỤC, THÊM CÂU...)
+//    CHẠY CÁI GÌ BÁO CÁI ĐÓ -> CHẠY XONG TỰ ĐỘNG ẨN ĐI
 // =========================================================
 
 (function initQbankImageBackupModule() {
@@ -39,18 +39,24 @@
                 border-color: #6ee7b7 !important;
                 box-shadow: 0 2px 6px rgba(16, 185, 129, 0.28) !important;
             }
-            .btn-drive-saved-status {
+
+            /* NÚT XEM ĐƯỜNG DẪN TRÊN MỖI CÂU HỎI */
+            .btn-drive-saved-status,
+            .qb-hdr-drive-badge.is-saved {
                 background: #dcfce7 !important;
                 color: #15803d !important;
-                border: 1px solid #4ade80 !important;
+                border: 1.2px solid #22c55e !important;
                 font-weight: 800 !important;
                 text-decoration: none !important;
                 cursor: pointer !important;
+                user-select: none !important;
             }
-            .btn-drive-saved-status:hover {
+            .btn-drive-saved-status:hover,
+            .qb-hdr-drive-badge.is-saved:hover {
                 background: #bbf7d0 !important;
                 color: #14532d !important;
-                border-color: #22c55e !important;
+                border-color: #16a34a !important;
+                box-shadow: 0 2px 8px rgba(22, 163, 74, 0.25) !important;
             }
             .btn-drive-saving-status {
                 background: #e0f2fe !important;
@@ -75,7 +81,7 @@
                 overflow: hidden;
                 text-overflow: ellipsis;
                 box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
-                transition: all 0.2s ease;
+                transition: all 0.18s ease;
             }
             .qb-hdr-drive-badge.is-saving {
                 background: linear-gradient(135deg, #0284c7, #2563eb);
@@ -83,21 +89,11 @@
                 border: 1px solid #7dd3fc;
                 animation: qbDrivePulse 1.1s ease-in-out infinite;
             }
-            .qb-hdr-drive-badge.is-saved {
-                background: #dcfce7;
-                color: #15803d;
-                border: 1.2px solid #22c55e;
-                cursor: pointer;
-            }
-            .qb-hdr-drive-badge.is-saved:hover {
-                background: #bbf7d0;
-                color: #14532d;
-            }
             .qb-hdr-drive-badge.is-saved.just-saved {
-                background: linear-gradient(135deg, #16a34a, #059669);
-                color: #ffffff;
-                border: 1.5px solid #86efac;
-                box-shadow: 0 3px 12px rgba(22, 163, 74, 0.42);
+                background: linear-gradient(135deg, #16a34a, #059669) !important;
+                color: #ffffff !important;
+                border: 1.5px solid #86efac !important;
+                box-shadow: 0 3px 12px rgba(22, 163, 74, 0.42) !important;
                 animation: qbDrivePopFlash 0.6s ease-out;
             }
             .qb-hdr-drive-badge.is-pending {
@@ -117,51 +113,234 @@
                 cursor: pointer;
             }
 
-            .qbank-drive-sync-banner {
+            /* =========================================================
+               THANH NGẮN "☁️ Cập nhật Drive:" Ở TRÊN CÙNG CỘT GIỮA
+            ========================================================= */
+            .qbank-drive-mini-bar-wrap {
                 display: none;
+                align-items: center;
+                justify-content: center;
+                padding: 3px 8px 1px 8px;
+                background: transparent;
+                flex-shrink: 0;
+                z-index: 35;
+            }
+            .qbank-drive-mini-bar-wrap.show {
+                display: flex;
+                animation: qbMiniBarSlideIn 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+            }
+            @keyframes qbMiniBarSlideIn {
+                from { opacity: 0; transform: translateY(-6px) scale(0.97); }
+                to { opacity: 1; transform: translateY(0) scale(1); }
+            }
+            .qbank-drive-mini-bar {
+                display: inline-flex;
+                align-items: center;
+                gap: 8px;
+                width: min(560px, 98%);
+                background: linear-gradient(90deg, #0f172a 0%, #1e293b 100%);
+                color: #ffffff;
+                border: 1.4px solid #38bdf8;
+                border-radius: 999px;
+                padding: 3px 11px;
+                box-shadow: 0 4px 14px rgba(2, 132, 199, 0.28);
+                font-size: 11px;
+                line-height: 1.25;
+            }
+            .qbank-drive-mini-bar.is-done {
+                background: linear-gradient(90deg, #065f46 0%, #047857 100%);
+                border-color: #6ee7b7;
+                box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
+            }
+            .qbank-drive-mini-bar.is-warn {
+                background: linear-gradient(90deg, #92400e 0%, #b45309 100%);
+                border-color: #fcd34d;
+            }
+            .qb-mini-title {
+                font-weight: 900;
+                color: #38bdf8;
+                white-space: nowrap;
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                flex-shrink: 0;
+            }
+            .qbank-drive-mini-bar.is-done .qb-mini-title {
+                color: #a7f3d0;
+            }
+            .qbank-drive-mini-bar.is-warn .qb-mini-title {
+                color: #fde68a;
+            }
+            .qb-mini-msg {
+                flex: 1;
+                min-width: 0;
+                font-weight: 700;
+                color: #f8fafc;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .qb-mini-track {
+                width: 82px;
+                height: 6px;
+                background: rgba(255, 255, 255, 0.18);
+                border-radius: 999px;
+                overflow: hidden;
+                flex-shrink: 0;
+            }
+            .qb-mini-fill {
+                height: 100%;
+                width: 0%;
+                border-radius: 999px;
+                background: linear-gradient(90deg, #38bdf8, #10b981, #facc15);
+                background-size: 200% 100%;
+                animation: qbMiniShimmer 1.1s linear infinite;
+                transition: width 0.22s ease;
+            }
+            .qbank-drive-mini-bar.is-done .qb-mini-fill {
+                background: #34d399;
+                animation: none;
+            }
+            @keyframes qbMiniShimmer {
+                0% { background-position: 100% 0; }
+                100% { background-position: -100% 0; }
+            }
+            .qb-mini-pct {
+                font-size: 10px;
+                font-weight: 900;
+                color: #fef08a;
+                min-width: 28px;
+                text-align: right;
+                flex-shrink: 0;
+            }
+
+            /* =========================================================
+               POPOVER XEM ĐƯỜNG DẪN ẢNH KHI HOVER HOẶC CLICK
+            ========================================================= */
+            .qb-drive-path-popover {
+                display: none;
+                position: fixed !important;
+                width: 410px;
+                max-width: 94vw;
+                background: #ffffff;
+                border: 1.8px solid #16a34a;
+                border-radius: 13px;
+                box-shadow: 0 20px 50px rgba(15, 23, 42, 0.38), 0 0 0 1px rgba(22, 163, 74, 0.15);
+                padding: 10px 12px;
+                z-index: 10000099 !important;
+                font-family: 'Be Vietnam Pro', sans-serif;
+                color: #0f172a;
+                animation: qbMiniBarSlideIn 0.14s ease-out;
+                box-sizing: border-box;
+            }
+            .qb-drive-path-popover.show {
+                display: block !important;
+            }
+            .qb-dp-head {
+                display: flex;
                 align-items: center;
                 justify-content: space-between;
                 gap: 8px;
-                padding: 6px 10px;
-                margin-top: 2px;
-                border-radius: 7px;
-                font-size: 11.5px;
-                font-weight: 800;
-                line-height: 1.3;
-                background: linear-gradient(90deg, #0369a1 0%, #0284c7 100%);
-                color: #ffffff;
-                border: 1.2px solid #7dd3fc;
-                box-shadow: 0 3px 10px rgba(2, 132, 199, 0.28);
+                border-bottom: 1.5px solid #dcfce7;
+                padding-bottom: 6px;
+                margin-bottom: 8px;
             }
-            .qbank-drive-sync-banner.show {
+            .qb-dp-head-title {
+                font-size: 12px;
+                font-weight: 900;
+                color: #15803d;
                 display: flex;
+                align-items: center;
+                gap: 5px;
             }
-            .qbank-drive-sync-banner.is-done {
-                background: linear-gradient(90deg, #15803d 0%, #059669 100%);
-                border-color: #86efac;
-                box-shadow: 0 3px 10px rgba(22, 163, 74, 0.28);
-            }
-            .qbank-drive-sync-banner.is-warn {
-                background: linear-gradient(90deg, #b45309 0%, #d97706 100%);
-                border-color: #fde68a;
-            }
-            .qbank-drive-sync-close {
-                background: rgba(255, 255, 255, 0.22);
+            .qb-dp-close {
                 border: none;
-                color: #ffffff;
+                background: #f1f5f9;
+                color: #64748b;
+                width: 22px;
+                height: 22px;
                 border-radius: 50%;
-                width: 20px;
-                height: 20px;
                 font-size: 11px;
                 font-weight: 900;
                 cursor: pointer;
-                flex-shrink: 0;
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
             }
-            .qbank-drive-sync-close:hover {
-                background: rgba(239, 68, 68, 0.9);
+            .qb-dp-close:hover { background: #ef4444; color: #ffffff; }
+            .qb-dp-row {
+                margin-bottom: 6px;
+                font-size: 11.5px;
+            }
+            .qb-dp-lbl {
+                font-size: 10px;
+                font-weight: 800;
+                color: #64748b;
+                text-transform: uppercase;
+                margin-bottom: 2px;
+                display: block;
+            }
+            .qb-dp-code {
+                display: block;
+                background: #f8fafc;
+                border: 1px solid #cbd5e1;
+                border-radius: 7px;
+                padding: 5px 8px;
+                font-family: 'Consolas', monospace;
+                font-size: 11px;
+                font-weight: 700;
+                color: #0369a1;
+                word-break: break-all;
+                line-height: 1.35;
+                user-select: text !important;
+            }
+            .qb-dp-actions {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                flex-wrap: wrap;
+                margin-top: 8px;
+                padding-top: 7px;
+                border-top: 1px dashed #e2e8f0;
+            }
+            .qb-dp-btn {
+                flex: 1;
+                min-width: 105px;
+                padding: 5px 8px;
+                border-radius: 7px;
+                font-size: 11px;
+                font-weight: 800;
+                text-align: center;
+                text-decoration: none !important;
+                cursor: pointer;
+                border: 1px solid transparent;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 4px;
+                font-family: inherit;
+                transition: all 0.13s ease;
+            }
+            .qb-dp-btn:hover { filter: brightness(1.07); transform: translateY(-1px); }
+            .qb-dp-btn.is-folder {
+                background: #dcfce7;
+                color: #15803d;
+                border-color: #86efac;
+            }
+            .qb-dp-btn.is-file {
+                background: #e0f2fe;
+                color: #0369a1;
+                border-color: #7dd3fc;
+            }
+            .qb-dp-btn.is-copy {
+                background: #f1f5f9;
+                color: #334155;
+                border-color: #cbd5e1;
+            }
+
+            /* Ẩn banner cũ nếu còn để gom hết vào thanh ngắn "Cập nhật Drive" */
+            #qbank-drive-sync-banner {
+                display: none !important;
             }
 
             #qbank-toast {
@@ -172,11 +351,6 @@
                 white-space: normal !important;
                 line-height: 1.35 !important;
                 box-shadow: 0 12px 32px rgba(15, 23, 42, 0.48) !important;
-            }
-            .qbank-img-tool-zone [id^="status-qbank-"],
-            .qbank-img-tool-zone [id^="status-qbpreview-"] {
-                font-size: 11px !important;
-                font-weight: 800 !important;
             }
 
             @keyframes qbDrivePulse {
@@ -192,6 +366,291 @@
     }
     injectQbankAutoDriveStyles();
 
+    // =========================================================================
+    // 1. THANH NGẮN TRÊN CÙNG CỘT GIỮA: "☁️ Cập nhật Drive:"
+    // =========================================================================
+    let _miniDriveHideTimer = null;
+    let _miniDriveAnimTimer = null;
+    let _miniDrivePct = 0;
+
+    function ensureDriveMiniProgressBarInDOM() {
+        const colMid = document.getElementById("qbank-col-mid");
+        if (!colMid) return null;
+
+        let wrap = document.getElementById("qbank-drive-mini-bar-wrap");
+        if (!wrap) {
+            wrap = document.createElement("div");
+            wrap.id = "qbank-drive-mini-bar-wrap";
+            wrap.className = "qbank-drive-mini-bar-wrap";
+            wrap.innerHTML = `
+                <div class="qbank-drive-mini-bar" id="qbank-drive-mini-bar">
+                    <span class="qb-mini-title">☁️ Cập nhật Drive:</span>
+                    <span class="qb-mini-msg" id="qbank-drive-mini-msg">Đang đồng bộ...</span>
+                    <div class="qb-mini-track">
+                        <div class="qb-mini-fill" id="qbank-drive-mini-fill"></div>
+                    </div>
+                    <span class="qb-mini-pct" id="qbank-drive-mini-pct">0%</span>
+                </div>
+            `;
+            colMid.insertBefore(wrap, colMid.firstChild);
+        }
+        return wrap;
+    }
+
+    function showDriveUpdateProgress(message, pct = null, state = "running", autoHideMs = 0) {
+        const wrap = ensureDriveMiniProgressBarInDOM();
+        if (!wrap) return;
+
+        if (_miniDriveHideTimer) {
+            clearTimeout(_miniDriveHideTimer);
+            _miniDriveHideTimer = null;
+        }
+        if (_miniDriveAnimTimer) {
+            clearInterval(_miniDriveAnimTimer);
+            _miniDriveAnimTimer = null;
+        }
+
+        const bar = document.getElementById("qbank-drive-mini-bar");
+        const msgEl = document.getElementById("qbank-drive-mini-msg");
+        const fillEl = document.getElementById("qbank-drive-mini-fill");
+        const pctEl = document.getElementById("qbank-drive-mini-pct");
+
+        wrap.classList.add("show");
+        if (bar) {
+            bar.classList.remove("is-done", "is-warn");
+            if (state === "done") bar.classList.add("is-done");
+            else if (state === "warn") bar.classList.add("is-warn");
+        }
+
+        const cleanText = String(message || "").replace(/<[^>]+>/g, "");
+        if (msgEl) {
+            msgEl.textContent = cleanText;
+            msgEl.title = cleanText;
+        }
+
+        if (typeof pct === "number") {
+            _miniDrivePct = Math.max(0, Math.min(100, Math.round(pct)));
+        } else if (state === "done") {
+            _miniDrivePct = 100;
+        } else if (_miniDrivePct <= 0 || _miniDrivePct >= 95) {
+            _miniDrivePct = 18;
+        }
+
+        if (fillEl) fillEl.style.width = `${_miniDrivePct}%`;
+        if (pctEl) pctEl.textContent = `${_miniDrivePct}%`;
+
+        if (state === "running" && pct === null) {
+            _miniDriveAnimTimer = setInterval(() => {
+                if (_miniDrivePct < 88) {
+                    _miniDrivePct += 6;
+                    if (fillEl) fillEl.style.width = `${_miniDrivePct}%`;
+                    if (pctEl) pctEl.textContent = `${_miniDrivePct}%`;
+                }
+            }, 180);
+        }
+
+        if (autoHideMs > 0 || state === "done" || state === "warn") {
+            const delay = autoHideMs > 0 ? autoHideMs : (state === "done" ? 950 : 2200);
+            _miniDriveHideTimer = setTimeout(() => {
+                wrap.classList.remove("show");
+                _miniDrivePct = 0;
+            }, delay);
+        }
+    }
+
+    function flashQuickDriveActionBar(startMsg, doneMsg = "Đã cập nhật xong!") {
+        showDriveUpdateProgress(startMsg, 35, "running", 0);
+        setTimeout(() => {
+            showDriveUpdateProgress(startMsg, 78, "running", 0);
+        }, 160);
+        setTimeout(() => {
+            showDriveUpdateProgress(`✅ ${doneMsg}`, 100, "done", 900);
+        }, 420);
+    }
+
+    // =========================================================================
+    // 2. BẢNG NỔI (POPOVER) "🔗 Xem đường dẫn" KHI RÊ CHUỘT HOẶC CLICK
+    // =========================================================================
+    let _pathPopoverHideTimer = null;
+    let _pathPopoverCurrentQId = null;
+
+    function escHtmlLocal(str) {
+        return String(str ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function findQuestionAnywhereById(qId) {
+        const idStr = String(qId);
+        if (typeof qbankMidEditState !== "undefined" && qbankMidEditState.isActive && Array.isArray(qbankMidEditState.questions)) {
+            const qMid = qbankMidEditState.questions.find(x => x && String(x.id) === idStr);
+            if (qMid) return qMid;
+        }
+        if (typeof qbankState !== "undefined" && Array.isArray(qbankState.rawQuestions)) {
+            const qMain = qbankState.rawQuestions.find(x => x && String(x.id) === idStr);
+            if (qMain) return qMain;
+        }
+        return null;
+    }
+
+    function ensureDrivePathPopoverInDOM() {
+        let pop = document.getElementById("qb-drive-path-popover");
+        if (pop) return pop;
+
+        pop = document.createElement("div");
+        pop.id = "qb-drive-path-popover";
+        pop.className = "qb-drive-path-popover";
+        pop.onmouseenter = () => {
+            if (_pathPopoverHideTimer) {
+                clearTimeout(_pathPopoverHideTimer);
+                _pathPopoverHideTimer = null;
+            }
+        };
+        pop.onmouseleave = () => {
+            scheduleHideDrivePathPopover(260);
+        };
+        pop.onclick = (e) => e.stopPropagation();
+        document.body.appendChild(pop);
+        return pop;
+    }
+
+    function hideDrivePathPopover() {
+        if (_pathPopoverHideTimer) {
+            clearTimeout(_pathPopoverHideTimer);
+            _pathPopoverHideTimer = null;
+        }
+        _pathPopoverCurrentQId = null;
+        const pop = document.getElementById("qb-drive-path-popover");
+        if (pop) pop.classList.remove("show");
+    }
+
+    function scheduleHideDrivePathPopover(delayMs = 280) {
+        if (_pathPopoverHideTimer) clearTimeout(_pathPopoverHideTimer);
+        _pathPopoverHideTimer = setTimeout(() => {
+            hideDrivePathPopover();
+        }, delayMs);
+    }
+
+    function getQuestionDrivePathDetails(q) {
+        if (!q) return null;
+        const currentExtMatch = String(q.imageDriveFilename || "").match(/\.([a-z0-9]{3,4})$/i);
+        const ext = currentExtMatch ? currentExtMatch[1].toLowerCase() : "png";
+        const folderCtx = (typeof resolveQuestionTargetFolderNameForDrive === "function")
+            ? resolveQuestionTargetFolderNameForDrive(q)
+            : (q.folderName || q.sourceExam || "NganHangCauHoi");
+
+        const computedMeta = buildQuestionImageDriveMeta(q, folderCtx, ext);
+        const folderPath = q.imageDrivePath || computedMeta.folderPath;
+        const filename = q.imageDriveFilename || computedMeta.filename;
+        const fullLogicalPath = `${folderPath}/${filename}`;
+        const folderUrl = q.imageDriveFolderUrl || "";
+        const fileId = q.imageDriveFileId || (typeof extractGoogleDriveFileId === "function" ? extractGoogleDriveFileId(q.imageBackupUrl || q.imageDriveUrl || q.imageUrl || "") : "");
+        const fileUrl = q.imageDriveUrl || (fileId ? `https://drive.google.com/file/d/${fileId}/view` : (q.imageBackupUrl || q.imageUrl || ""));
+        const directUrl = q.imageBackupUrl || (fileId ? `https://lh3.googleusercontent.com/d/${fileId}` : (q.imageUrl || ""));
+
+        return {
+            qLabel: q.matrixId || `Câu ${q.origIndex || q.id}`,
+            folderPath,
+            filename,
+            fullLogicalPath,
+            folderUrl,
+            fileUrl,
+            directUrl
+        };
+    }
+
+    function showQuestionDrivePathPopover(anchorEl, qId, isClick = false, event = null) {
+        if (event) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+        if (_pathPopoverHideTimer) {
+            clearTimeout(_pathPopoverHideTimer);
+            _pathPopoverHideTimer = null;
+        }
+
+        const q = findQuestionAnywhereById(qId);
+        if (!q) return;
+        const info = getQuestionDrivePathDetails(q);
+        if (!info) return;
+
+        const pop = ensureDrivePathPopoverInDOM();
+        _pathPopoverCurrentQId = String(qId);
+        const safeQId = String(qId).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+
+        const folderBtnHtml = info.folderUrl
+            ? `<a href="${escHtmlLocal(info.folderUrl)}" target="_blank" class="qb-dp-btn is-folder">📁 Mở thư mục Drive</a>`
+            : "";
+        const fileBtnHtml = info.fileUrl
+            ? `<a href="${escHtmlLocal(info.fileUrl)}" target="_blank" class="qb-dp-btn is-file">🖼️ Mở ảnh trên Drive</a>`
+            : "";
+
+        pop.innerHTML = `
+            <div class="qb-dp-head">
+                <span class="qb-dp-head-title">🔗 Đường dẫn lưu ảnh • ${escHtmlLocal(info.qLabel)}</span>
+                <button type="button" class="qb-dp-close" onclick="hideDrivePathPopover()" title="Đóng">✕</button>
+            </div>
+            <div class="qb-dp-row">
+                <span class="qb-dp-lbl">📁 Thư mục Google Drive 5TB:</span>
+                <code class="qb-dp-code">${escHtmlLocal(info.folderPath)}</code>
+            </div>
+            <div class="qb-dp-row">
+                <span class="qb-dp-lbl">📄 Tên file ảnh dự phòng:</span>
+                <code class="qb-dp-code" style="color:#15803d;">${escHtmlLocal(info.filename)}</code>
+            </div>
+            ${info.directUrl ? `
+            <div class="qb-dp-row">
+                <span class="qb-dp-lbl">🌐 Link ảnh trực tiếp:</span>
+                <code class="qb-dp-code" style="color:#475569; font-size:10.5px;">${escHtmlLocal(info.directUrl)}</code>
+            </div>` : ""}
+            <div class="qb-dp-actions">
+                <button type="button" class="qb-dp-btn is-copy" onclick="copyQuestionDrivePath('${safeQId}')">📋 Copy đường dẫn</button>
+                ${folderBtnHtml}
+                ${fileBtnHtml}
+            </div>
+        `;
+
+        pop.classList.add("show");
+
+        if (anchorEl && anchorEl.getBoundingClientRect) {
+            const rect = anchorEl.getBoundingClientRect();
+            const popW = Math.min(410, window.innerWidth - 16);
+            const popH = pop.offsetHeight || 210;
+            let left = Math.max(8, Math.min(rect.left, window.innerWidth - popW - 8));
+            let top = rect.bottom + 6;
+            if (top + popH > window.innerHeight - 8 && rect.top > popH + 10) {
+                top = rect.top - popH - 6;
+            }
+            pop.style.left = `${Math.round(left)}px`;
+            pop.style.top = `${Math.round(top)}px`;
+        }
+    }
+
+    function copyQuestionDrivePath(qId) {
+        const q = findQuestionAnywhereById(qId);
+        if (!q) return;
+        const info = getQuestionDrivePathDetails(q);
+        if (!info) return;
+        const textToCopy = `${info.fullLogicalPath}${info.fileUrl ? "\nLink Drive: " + info.fileUrl : ""}`;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(textToCopy).then(() => {
+                if (typeof showQbankToast === "function") {
+                    showQbankToast("📋 Đã sao chép đường dẫn ảnh trên Google Drive!", "success");
+                }
+            }).catch(() => {});
+        }
+    }
+
+    document.addEventListener("click", (e) => {
+        const pop = document.getElementById("qb-drive-path-popover");
+        if (pop && pop.classList.contains("show")) {
+            if (!pop.contains(e.target) && !e.target.closest(".js-drive-path-trigger")) {
+                hideDrivePathPopover();
+            }
+        }
+    });
+
+    // =========================================================================
+    // 3. CÁC HÀM CỐT LÕI UPLOAD 2 TẦNG & ĐỒNG BỘ GOOGLE DRIVE QUA GAS
+    // =========================================================================
     function getBackupGasUrl() {
         if (typeof GOOGLE_DRIVE_UPLOAD_GAS_URL !== "undefined" && GOOGLE_DRIVE_UPLOAD_GAS_URL && !GOOGLE_DRIVE_UPLOAD_GAS_URL.includes("DÁN_URL")) {
             return GOOGLE_DRIVE_UPLOAD_GAS_URL;
@@ -260,8 +719,6 @@
         return q.folderName || q.sourceExam || contextTitle || "NganHangCauHoi";
     }
 
-    // PHƯƠNG ÁN 2: ĐẶT TÊN FILE VẬT LÝ TRÊN DRIVE KHÔNG CHỨA CON SỐ THỨ TỰ BIẾN ĐỘNG (184 -> 185)
-    // ĐỂ KHI CHÈN / XÓA CÂU Ở TRÊN KHÔNG PHẢI GỌI LỆNH ĐỔI TÊN HÀNG LOẠT TRÊN DRIVE
     function buildQuestionImageDriveMeta(q, contextTitle = "", ext = "png") {
         const safeQ = q || {};
         const qNum = safeQ.matrixSeq || safeQ.origIndex || safeQ.id || "0";
@@ -269,7 +726,6 @@
         const stableIdToken = sanitizeDriveSegment(qIdStr.slice(-12), 20) || "0";
         const descSlug = buildQuestionDescSlug(safeQ.question || "", 38);
 
-        // Lấy tiền tố phân loại cố định (VD: L11-Ch1-Bai1-P1-Nhan_biet) mà bỏ hậu tố -C184 biến động
         let categoryPrefix = "";
         if (safeQ.matrixId) {
             const withoutRunningSeq = String(safeQ.matrixId).replace(/^ID\./i, "").replace(/-C\d+$/i, "");
@@ -485,6 +941,7 @@
         }
     }
 
+    // UPLOAD 2 TẦNG + BÁO TIẾN TRÌNH TRÊN THANH NGẮN "☁️ Cập nhật Drive:"
     async function uploadDualQuestionImage(file, q, options = {}) {
         if (!file) throw new Error("Không tìm thấy file ảnh!");
         const onStatus = typeof options.onStatus === "function" ? options.onStatus : () => {};
@@ -492,8 +949,11 @@
         const onBackupFailed = typeof options.onBackupFailed === "function" ? options.onBackupFailed : null;
         const contextTitle = options.contextTitle || "";
         const imgKey = options.imgKey || (q && q.imageKey) || `img_q_${(q && q.id) || Date.now()}`;
+        const qLabel = (q && (q.matrixId || `Câu ${q.origIndex || q.id}`)) || "Câu hỏi";
 
         onStatus("⏳ Đang nén và chuẩn bị ảnh...");
+        showDriveUpdateProgress(`Đang nén & chuẩn bị ảnh cho ${qLabel}...`, 15, "running", 0);
+
         const comp = await compressImageSmartForBackup(file, 1600, 0.86);
         const driveMeta = buildQuestionImageDriveMeta(q, contextTitle, comp.ext);
 
@@ -509,6 +969,7 @@
         }
 
         onStatus("⏳ Đang tải nhanh lên ImgBB...");
+        showDriveUpdateProgress(`Đang tải ảnh ${qLabel} lên ImgBB...`, 40, "running", 0);
         const imgbbUrl = await uploadToImgBBFast(comp.base64, 7000);
 
         if (imgbbUrl && !isDataUrl(imgbbUrl)) {
@@ -517,6 +978,7 @@
             const gasUrl = getBackupGasUrl();
             if (gasUrl) {
                 if (q) q._driveBackingUp = true;
+                showDriveUpdateProgress(`Đang sao lưu ảnh ${qLabel} lên Google Drive (GAS)...`, 68, "running", 0);
                 uploadImageToDriveBackupGAS(comp, driveMeta, 4, 45000).then(driveRes => {
                     if (q) {
                         q._driveBackingUp = false;
@@ -524,15 +986,18 @@
                         q._driveSaveFailed = false;
                     }
                     applyBackupMetadataToQuestion(q, imgKey, imgbbUrl, driveRes, driveMeta);
+                    showDriveUpdateProgress(`✅ Đã lưu ảnh ${qLabel} vào Drive: ${driveRes.filename}`, 100, "done", 1200);
                     if (onBackupComplete) onBackupComplete(q, driveRes, driveMeta);
                 }).catch(err => {
                     if (q) {
                         q._driveBackingUp = false;
                         q._driveSaveFailed = true;
                     }
-                    console.warn("Sao lưu ngầm Drive chưa thành công sau các lần thử:", err);
+                    showDriveUpdateProgress(`⚠️ Tạm lỗi lưu Drive cho ${qLabel}`, 100, "warn", 2200);
                     if (onBackupFailed) onBackupFailed(q, err, driveMeta);
                 });
+            } else {
+                showDriveUpdateProgress(`✅ Đã tải ảnh ${qLabel} thành công!`, 100, "done", 900);
             }
 
             return {
@@ -545,6 +1010,7 @@
         }
 
         onStatus("⚡ ImgBB bận, đang lưu thẳng lên Google Drive 5TB...");
+        showDriveUpdateProgress(`Đang lưu trực tiếp ảnh ${qLabel} lên Google Drive (GAS)...`, 60, "running", 0);
         if (q) q._driveBackingUp = true;
         try {
             const driveRes = await uploadImageToDriveBackupGAS(comp, driveMeta, 4, 45000);
@@ -554,6 +1020,7 @@
                 q._driveSaveFailed = false;
             }
             applyBackupMetadataToQuestion(q, imgKey, driveRes.directUrl, driveRes, driveMeta);
+            showDriveUpdateProgress(`✅ Đã lưu ảnh ${qLabel} lên Google Drive!`, 100, "done", 1200);
             if (onBackupComplete) onBackupComplete(q, driveRes, driveMeta);
 
             return {
@@ -568,6 +1035,7 @@
                 q._driveBackingUp = false;
                 q._driveSaveFailed = true;
             }
+            showDriveUpdateProgress(`❌ Lỗi tải ảnh ${qLabel}: ${err.message}`, 100, "warn", 2400);
             throw err;
         }
     }
@@ -637,6 +1105,9 @@
             throw new Error("Câu này chưa có link ảnh hợp lệ để sao lưu!");
         }
 
+        const qLabel = q.matrixId || `Câu ${q.origIndex || q.id}`;
+        showDriveUpdateProgress(`Đang sao lưu ảnh ${qLabel} lên Google Drive (GAS)...`, 45, "running", 0);
+
         const driveMeta = buildQuestionImageDriveMeta(q, contextTitle, "png");
         let driveRes = null;
 
@@ -645,13 +1116,16 @@
             const metaWithExt = buildQuestionImageDriveMeta(q, contextTitle, comp.ext);
             driveRes = await uploadImageToDriveBackupGAS(comp, metaWithExt, 3, 45000);
             applyBackupMetadataToQuestion(q, q.imageKey || `img_q_${q.id}`, currentUrl, driveRes, metaWithExt);
+            showDriveUpdateProgress(`✅ Đã lưu ảnh ${qLabel} vào Drive!`, 100, "done", 1100);
             return driveRes;
         } catch (clientErr) {
             try {
                 driveRes = await backupImageUrlViaGAS(currentUrl, driveMeta, 3, 45000);
                 applyBackupMetadataToQuestion(q, q.imageKey || `img_q_${q.id}`, currentUrl, driveRes, driveMeta);
+                showDriveUpdateProgress(`✅ Đã lưu ảnh ${qLabel} vào Drive!`, 100, "done", 1100);
                 return driveRes;
             } catch (gasErr) {
+                showDriveUpdateProgress(`⚠️ Lỗi sao lưu ảnh ${qLabel} lên Drive`, 100, "warn", 2200);
                 if (gasErr && gasErr.isUnsupportedAction) {
                     throw new Error("Ảnh bị chặn CORS từ trình duyệt và Code.gs trên Google Apps Script chưa cập nhật hàm 'backupImageUrlToDrive'. Vui lòng deploy lại bản Code.gs mới!");
                 }
@@ -766,7 +1240,7 @@
             box.innerHTML = `
                 <span>⚠️ Ảnh chưa tải được từ link hiện tại.</span>
                 <button type="button" onclick="${reloadFn}('${qIdArg}')" style="background:#0284c7; color:#fff; border:none; border-radius:6px; padding:4px 9px; font-size:11px; font-weight:800; cursor:pointer;">🔄 Tải lại ảnh</button>
-                ${driveLink ? `<a href="${String(driveLink).replace(/"/g, "&quot;")}" target="_blank" style="background:#16a34a; color:#fff; text-decoration:none; border-radius:6px; padding:4px 9px; font-size:11px; font-weight:800;">☁️ Mở Drive</a>` : ""}
+                ${driveLink ? `<a href="${String(driveLink).replace(/"/g, "&quot;")}" target="_blank" style="background:#16a34a; color:#fff; text-decoration:none; border-radius:6px; padding:4px 9px; font-size:11px; font-weight:800;">🔗 Xem đường dẫn</a>` : ""}
             `;
             parent.appendChild(box);
         }
@@ -776,8 +1250,10 @@
         if (!qObj) return { ok: false, message: "Không tìm thấy câu hỏi!" };
         const onStatus = typeof opts.onStatus === "function" ? opts.onStatus : () => {};
         const onSuccess = typeof opts.onSuccess === "function" ? opts.onSuccess : () => {};
+        const qLabel = qObj.matrixId || `Câu ${qObj.origIndex || qObj.id}`;
 
         onStatus("⏳ Đang kết nối Google Drive lấy lại ảnh...", "#0284c7");
+        showDriveUpdateProgress(`Đang tải lại ảnh ${qLabel} từ Google Drive...`, 45, "running", 0);
 
         const gasRes = await fetchDriveImageViaGAS(qObj);
         if (gasRes && (gasRes.dataUrl || gasRes.directUrl)) {
@@ -799,12 +1275,14 @@
                 gasRes
             });
             onStatus("✅ Đã tải lại từ Google Drive!", "#16a34a");
+            showDriveUpdateProgress(`✅ Đã tải lại ảnh ${qLabel} từ Google Drive!`, 100, "done", 950);
             return { ok: true, fromDrive: true, displaySrc: gasRes.dataUrl || freshDirect, directUrl: freshDirect };
         }
 
         const curUrl = qObj.imageUrl || qObj.imageBackupUrl || "";
         if (!curUrl) {
             onStatus("⚠️ Câu này chưa có link ảnh!", "#d97706");
+            showDriveUpdateProgress(`⚠️ ${qLabel} chưa có link ảnh`, 100, "warn", 1500);
             return { ok: false, message: "Câu hỏi chưa có ảnh hoặc bản sao lưu Drive!" };
         }
 
@@ -820,10 +1298,12 @@
         if (loadedOk) {
             onSuccess({ displaySrc: bustUrl, directUrl: curUrl, fromDrive: false });
             onStatus("✅ Đã làm mới ảnh!", "#16a34a");
+            showDriveUpdateProgress(`✅ Đã làm mới ảnh ${qLabel}!`, 100, "done", 950);
             return { ok: true, fromDrive: false, displaySrc: bustUrl, directUrl: curUrl };
         }
 
         onStatus("❌ Link ảnh cũ đã hỏng & chưa có bản Drive!", "#dc2626");
+        showDriveUpdateProgress(`❌ Link ảnh cũ của ${qLabel} đã hỏng`, 100, "warn", 2000);
         return {
             ok: false,
             message: "Link ảnh ngoài (ImgBB cũ) đã bị xóa trên máy chủ nguồn và câu này trước đó chưa được sao lưu sang Google Drive.\n\n👉 Vui lòng bấm Ctrl+V dán lại ảnh vào câu này — từ giờ ảnh sẽ tự động sao lưu vĩnh viễn vào Google Drive 5TB!"
@@ -831,8 +1311,8 @@
     }
 
     // =========================================================================
-    // PHƯƠNG ÁN 2: CHỈ TỰ ĐỘNG DI CHUYỂN FILE TRÊN DRIVE KHI ĐỔI THƯ MỤC
-    // (CÒN SỐ THỨ TỰ 184 -> 185 DO WEB TỰ QUẢN LÝ -> 0 REQUEST KHI CHÈN/XÓA CÂU)
+    // 4. TỰ ĐỘNG DI CHUYỂN FILE TRÊN DRIVE KHI ĐỔI TÊN THƯ MỤC / CHUYỂN CÂU
+    //    & HIỂN THỊ TRÊN THANH NGẮN "☁️ Cập nhật Drive:"
     // =========================================================================
     let _driveFolderMoveTimer = null;
     let _isMovingDriveFolders = false;
@@ -853,7 +1333,6 @@
 
             const freshMeta = buildQuestionImageDriveMeta(q, folderCtx, ext);
 
-            // CHỈ KÍCH HOẠT KHI ĐƯỜNG DẪN THƯ MỤC (folderPath) THAY ĐỔI
             if (q.imageDrivePath !== freshMeta.folderPath) {
                 q.imageDrivePath = freshMeta.folderPath;
                 q.imageDriveFilename = freshMeta.filename;
@@ -862,7 +1341,8 @@
                     qId: String(q.id),
                     fileId: String(q.imageDriveFileId).trim(),
                     newPath: freshMeta.folderPath,
-                    newFilename: freshMeta.filename
+                    newFilename: freshMeta.filename,
+                    folderLabel: folderCtx
                 });
                 queuedCount++;
             }
@@ -873,8 +1353,9 @@
         }
 
         if (_pendingDriveFolderMoves.size > 0) {
+            showDriveUpdateProgress(`Chuẩn bị cập nhật thư mục cho ${_pendingDriveFolderMoves.size} ảnh trên GAS...`, 22, "running", 0);
             if (_driveFolderMoveTimer) clearTimeout(_driveFolderMoveTimer);
-            _driveFolderMoveTimer = setTimeout(flushPendingDriveFolderMoves, 2000);
+            _driveFolderMoveTimer = setTimeout(flushPendingDriveFolderMoves, 1400);
         }
 
         return queuedCount;
@@ -890,8 +1371,15 @@
         _pendingDriveFolderMoves.clear();
 
         try {
-            for (let i = 0; i < allItems.length; i += 15) {
+            const total = allItems.length;
+            let done = 0;
+
+            for (let i = 0; i < total; i += 15) {
                 const batch = allItems.slice(i, i + 15);
+                const sampleFolder = batch[0] ? batch[0].folderLabel : "Thư mục mới";
+                const pct = Math.min(92, Math.round(((i + batch.length) / total) * 85) + 10);
+                showDriveUpdateProgress(`Đang chuyển ${ i + 1 }–${ i + batch.length }/${total} ảnh sang "${sampleFolder}" trên GAS...`, pct, "running", 0);
+
                 const res = await fetch(gasUrl, {
                     method: "POST",
                     headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -915,26 +1403,111 @@
                         }
                     });
                 }
+                done += batch.length;
             }
 
             if (typeof rebuildQbankImagesBackupMap === "function") rebuildQbankImagesBackupMap();
             if (typeof writeQbankDraftLocalStorages === "function") {
                 writeQbankDraftLocalStorages(qbankState.draftUpdatedAt || Date.now());
             }
-            if (typeof showQbankToast === "function") {
-                showQbankToast(`📁 Đã tự động chuyển ${allItems.length} ảnh sang thư mục mới trên Google Drive!`, "info");
-            }
+            showDriveUpdateProgress(`✅ Đã cập nhật thư mục cho ${done} ảnh trên Google Drive!`, 100, "done", 1200);
         } catch (err) {
+            showDriveUpdateProgress(`⚠️ Lỗi cập nhật thư mục trên GAS: ${err.message}`, 100, "warn", 2200);
             console.warn("Lỗi di chuyển thư mục ảnh trên Drive:", err);
         } finally {
             _isMovingDriveFolders = false;
             if (_pendingDriveFolderMoves.size > 0) {
-                _driveFolderMoveTimer = setTimeout(flushPendingDriveFolderMoves, 2000);
+                _driveFolderMoveTimer = setTimeout(flushPendingDriveFolderMoves, 1400);
             }
         }
     }
 
-    function hookRecomputeAllMatrixIdsForFolderMove() {
+    // =========================================================================
+    // 5. GHI ĐÈ (OVERRIDE) CÁC HÀM RENDER NÚT "🔗 Xem đường dẫn" & HOOK TIẾN TRÌNH
+    // =========================================================================
+    function buildViewPathBadgeHtml(q, imgUrl, safeQId, badgePrefix = "qbank", isHeader = false) {
+        const attrQId = escHtmlLocal(q.id);
+        const domId = isHeader
+            ? (badgePrefix === "qbedit" ? `qb-edit-hdr-drive-badge-${attrQId}` : `hdr-drive-badge-${badgePrefix}-${attrQId}`)
+            : (badgePrefix === "qbedit" ? `qb-edit-drive-badge-${attrQId}` : `drive-badge-${badgePrefix}-${attrQId}`);
+
+        const isBackedUp = isQuestionImageBackedUpOnDrive(q);
+
+        if (!imgUrl && !isBackedUp && !q._driveBackingUp && !q._driveSaveFailed) {
+            return isHeader ? `<span id="${domId}" style="display:none;"></span>` : "";
+        }
+
+        if (q._driveBackingUp) {
+            return isHeader
+                ? `<span id="${domId}" class="qb-hdr-drive-badge is-saving">⏳ Đang lưu lên Drive...</span>`
+                : `<span id="${domId}" class="btn-qbank-img btn-drive-saving-status">⏳ Đang lưu Drive...</span>`;
+        }
+
+        if (isBackedUp) {
+            const justCls = q._driveJustSaved ? " just-saved" : "";
+            const cls = isHeader
+                ? `qb-hdr-drive-badge is-saved${justCls} js-drive-path-trigger`
+                : `btn-qbank-img btn-drive-saved-status js-drive-path-trigger`;
+
+            return `<span id="${domId}" class="${cls}"
+                onmouseenter="showQuestionDrivePathPopover(this, '${safeQId}', false, event)"
+                onmouseleave="scheduleHideDrivePathPopover(260)"
+                onclick="showQuestionDrivePathPopover(this, '${safeQId}', true, event)">🔗 Xem đường dẫn</span>`;
+        }
+
+        if (q._driveSaveFailed) {
+            const backupFn = badgePrefix === "qbedit" ? "qbEditBackupSingleImageToDrive" : "backupSingleQbankImageToDrive";
+            return isHeader
+                ? `<button type="button" id="${domId}" class="qb-hdr-drive-badge is-failed" onclick="event.stopPropagation(); ${backupFn}('${safeQId}')">⚠️ Lỗi lưu Drive (Thử lại)</button>`
+                : `<button type="button" id="${domId}" class="btn-qbank-img" style="background:#fee2e2; color:#b91c1c; border:1px solid #f87171;" onclick="${backupFn}('${safeQId}')">⚠️ Thử lưu lại</button>`;
+        }
+
+        if (imgUrl) {
+            const backupFn = badgePrefix === "qbedit" ? "qbEditBackupSingleImageToDrive" : "backupSingleQbankImageToDrive";
+            return isHeader
+                ? `<button type="button" id="${domId}" class="qb-hdr-drive-badge is-pending" onclick="event.stopPropagation(); ${backupFn}('${safeQId}')">☁️ Chờ lưu Drive (Bấm lưu)</button>`
+                : `<button type="button" id="${domId}" class="btn-qbank-img" style="background:#fef3c7; color:#b45309; border:1px solid #fcd34d;" onclick="${backupFn}('${safeQId}')">☁️ Lưu Drive</button>`;
+        }
+
+        return "";
+    }
+
+    function installOverridesAndHooks() {
+        ensureDriveMiniProgressBarInDOM();
+
+        // 5.1. Ghi đè các hàm tạo nút trên thẻ câu hỏi để đổi thành "🔗 Xem đường dẫn"
+        window.buildHeaderDriveStatusBadgeHtml = function(q, imgUrl, safeQId, badgePrefix = "qbank") {
+            return buildViewPathBadgeHtml(q, imgUrl, safeQId, badgePrefix, true);
+        };
+        window.buildDriveBackupBadgeHtml = function(q, imgUrl, safeQId, badgePrefix = "qbank") {
+            return buildViewPathBadgeHtml(q, imgUrl, safeQId, badgePrefix, false);
+        };
+        window.buildQbEditHeaderDriveBadgeHtml = function(q, imgUrl, safeQId) {
+            return buildViewPathBadgeHtml(q, imgUrl, safeQId, "qbedit", true);
+        };
+        window.buildQbEditDriveBadgeHtml = function(q, imgUrl, safeQId) {
+            return buildViewPathBadgeHtml(q, imgUrl, safeQId, "qbedit", false);
+        };
+
+        // 5.2. Chuyển hướng banner đồng bộ cũ sang thanh ngắn "☁️ Cập nhật Drive:"
+        window.updateQbankDriveSyncBanner = function(message, mode = "running", autoHideMs = 0) {
+            const plain = String(message || "").replace(/<[^>]+>/g, "");
+            let pct = null;
+            const m = plain.match(/(\d+)\s*\/\s*(\d+)/);
+            if (m) {
+                const cur = parseInt(m[1], 10) || 0;
+                const tot = Math.max(1, parseInt(m[2], 10) || 1);
+                pct = Math.round((cur / tot) * 100);
+            }
+            const state = mode === "done" ? "done" : (mode === "warn" ? "warn" : "running");
+            showDriveUpdateProgress(plain, pct, state, autoHideMs || (state === "done" ? 1300 : 0));
+        };
+        window.hideQbankDriveSyncBanner = function() {
+            const wrap = document.getElementById("qbank-drive-mini-bar-wrap");
+            if (wrap) wrap.classList.remove("show");
+        };
+
+        // 5.3. Hook vào recomputeAllMatrixIds để phát hiện đổi thư mục
         if (typeof window.recomputeAllMatrixIds === "function" && !window.recomputeAllMatrixIds._hasDriveFolderMoveHook) {
             const origRecompute = window.recomputeAllMatrixIds;
             const wrapped = function(...args) {
@@ -945,14 +1518,42 @@
             wrapped._hasDriveFolderMoveHook = true;
             window.recomputeAllMatrixIds = wrapped;
         }
+
+        // 5.4. Hook vào các thao tác Đổi tên thư mục / Thêm thư mục / Thêm câu hỏi / Xếp câu
+        const actionHooks = [
+            { fn: "promptRenameFolder",      msg: "Đang đổi tên thư mục & cập nhật đường dẫn..." },
+            { fn: "promptAddRootFolder",     msg: "Đang tạo thư mục gốc mới..." },
+            { fn: "promptAddChildFolder",    msg: "Đang thêm thư mục con mới..." },
+            { fn: "promptDeleteFolder",      msg: "Đang xóa thư mục & cập nhật lại câu hỏi..." },
+            { fn: "qbEditAddNewQuestion",    msg: "Đang thêm câu hỏi mới vào đề..." },
+            { fn: "qbEditInsertQuestionAfter", msg: "Đang chèn câu hỏi mới liền kề..." },
+            { fn: "handleDropZoneDrop",      msg: "Đang xếp câu hỏi vào ma trận thư mục..." },
+            { fn: "applyMatrixToQuestion",   msg: "Đang chuyển thư mục cho câu hỏi..." }
+        ];
+
+        actionHooks.forEach(({ fn, msg }) => {
+            if (typeof window[fn] === "function" && !window[fn]._hasMiniBarHook) {
+                const origFn = window[fn];
+                const wrappedFn = function(...args) {
+                    const res = origFn.apply(this, args);
+                    if (_pendingDriveFolderMoves.size === 0 && !_isMovingDriveFolders) {
+                        flashQuickDriveActionBar(msg, "Đã cập nhật xong!");
+                    }
+                    return res;
+                };
+                wrappedFn._hasMiniBarHook = true;
+                window[fn] = wrappedFn;
+            }
+        });
     }
 
     if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", hookRecomputeAllMatrixIdsForFolderMove);
+        document.addEventListener("DOMContentLoaded", () => setTimeout(installOverridesAndHooks, 60));
     } else {
-        setTimeout(hookRecomputeAllMatrixIdsForFolderMove, 100);
+        setTimeout(installOverridesAndHooks, 60);
     }
 
+    // Xuất các hàm ra window
     window.getBackupGasUrl = getBackupGasUrl;
     window.isQuestionImageBackedUpOnDrive = isQuestionImageBackedUpOnDrive;
     window.applyBackupMetadataToQuestion = applyBackupMetadataToQuestion;
@@ -965,4 +1566,9 @@
     window.reloadQuestionImageAction = reloadQuestionImageAction;
     window.detectAndQueueDriveFolderMoves = detectAndQueueDriveFolderMoves;
     window.flushPendingDriveFolderMoves = flushPendingDriveFolderMoves;
+    window.showDriveUpdateProgress = showDriveUpdateProgress;
+    window.showQuestionDrivePathPopover = showQuestionDrivePathPopover;
+    window.scheduleHideDrivePathPopover = scheduleHideDrivePathPopover;
+    window.hideDrivePathPopover = hideDrivePathPopover;
+    window.copyQuestionDrivePath = copyQuestionDrivePath;
 })();
