@@ -1,10 +1,10 @@
 // =========================================================
-// FILE: qbank-image-backup.js (BẢN NÂNG CẤP HOÀN CHỈNH)
-// 1. NÚT "🔗 Xem đường dẫn": RÊ CHUỘT HOẶC BẤM VÀO HIỆN BẢNG ĐƯỜNG DẪN CHI TIẾT
-//    (THƯ MỤC DRIVE, TÊN FILE, LINK ẢNH, COPY ĐƯỜNG DẪN & MỞ DRIVE TRỰC TIẾP)
-// 2. THANH NGẮN TRÊN CÙNG CỘT GIỮA "☁️ Cập nhật Drive:":
-//    CHẠY TIẾN TRÌNH THEO THỜI GIAN THỰC (THÊM ẢNH, ĐỔI TÊN THƯ MỤC, THÊM CÂU...)
-//    CHẠY CÁI GÌ BÁO CÁI ĐÓ -> CHẠY XONG TỰ ĐỘNG ẨN ĐI
+// FILE: qbank-image-backup.js (BẢN CHUẨN THEO YÊU CẦU)
+// - NHÃN PHÍA TRÊN (CẠNH TÊN BÀI): "✅ Đã lưu Drive"
+// - NÚT PHÍA DƯỚI (THANH CÔNG CỤ ẢNH): "🔗 Xem đường dẫn"
+//   (RÊ CHUỘT HOẶC BẤM VÀO HIỆN BẢNG ĐƯỜNG DẪN CHI TIẾT & MỞ DRIVE)
+// - THANH NGẮN TRÊN CÙNG CỘT GIỮA "☁️ Cập nhật Drive:":
+//   CHẠY TIẾN TRÌNH THEO THỜI GIAN THỰC -> XONG TỰ ĐỘNG ẨN ĐI
 // =========================================================
 
 (function initQbankImageBackupModule() {
@@ -40,9 +40,8 @@
                 box-shadow: 0 2px 6px rgba(16, 185, 129, 0.28) !important;
             }
 
-            /* NÚT XEM ĐƯỜNG DẪN TRÊN MỖI CÂU HỎI */
-            .btn-drive-saved-status,
-            .qb-hdr-drive-badge.is-saved {
+            /* NÚT XEM ĐƯỜNG DẪN Ở THANH CÔNG CỤ ẢNH PHÍA DƯỚI */
+            .btn-drive-saved-status {
                 background: #dcfce7 !important;
                 color: #15803d !important;
                 border: 1.2px solid #22c55e !important;
@@ -51,8 +50,7 @@
                 cursor: pointer !important;
                 user-select: none !important;
             }
-            .btn-drive-saved-status:hover,
-            .qb-hdr-drive-badge.is-saved:hover {
+            .btn-drive-saved-status:hover {
                 background: #bbf7d0 !important;
                 color: #14532d !important;
                 border-color: #16a34a !important;
@@ -66,6 +64,7 @@
                 cursor: wait !important;
             }
 
+            /* NHÃN "✅ Đã lưu Drive" Ở TIÊU ĐỀ PHÍA TRÊN */
             .qb-hdr-drive-badge {
                 display: inline-flex;
                 align-items: center;
@@ -80,14 +79,21 @@
                 max-width: 280px;
                 overflow: hidden;
                 text-overflow: ellipsis;
-                box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+                box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
                 transition: all 0.18s ease;
+                user-select: none;
             }
             .qb-hdr-drive-badge.is-saving {
                 background: linear-gradient(135deg, #0284c7, #2563eb);
                 color: #ffffff;
                 border: 1px solid #7dd3fc;
                 animation: qbDrivePulse 1.1s ease-in-out infinite;
+            }
+            .qb-hdr-drive-badge.is-saved {
+                background: #dcfce7 !important;
+                color: #15803d !important;
+                border: 1.2px solid #22c55e !important;
+                cursor: default !important;
             }
             .qb-hdr-drive-badge.is-saved.just-saved {
                 background: linear-gradient(135deg, #16a34a, #059669) !important;
@@ -338,7 +344,6 @@
                 border-color: #cbd5e1;
             }
 
-            /* Ẩn banner cũ nếu còn để gom hết vào thanh ngắn "Cập nhật Drive" */
             #qbank-drive-sync-banner {
                 display: none !important;
             }
@@ -941,7 +946,6 @@
         }
     }
 
-    // UPLOAD 2 TẦNG + BÁO TIẾN TRÌNH TRÊN THANH NGẮN "☁️ Cập nhật Drive:"
     async function uploadDualQuestionImage(file, q, options = {}) {
         if (!file) throw new Error("Không tìm thấy file ảnh!");
         const onStatus = typeof options.onStatus === "function" ? options.onStatus : () => {};
@@ -1312,7 +1316,6 @@
 
     // =========================================================================
     // 4. TỰ ĐỘNG DI CHUYỂN FILE TRÊN DRIVE KHI ĐỔI TÊN THƯ MỤC / CHUYỂN CÂU
-    //    & HIỂN THỊ TRÊN THANH NGẮN "☁️ Cập nhật Drive:"
     // =========================================================================
     let _driveFolderMoveTimer = null;
     let _isMovingDriveFolders = false;
@@ -1423,7 +1426,9 @@
     }
 
     // =========================================================================
-    // 5. GHI ĐÈ (OVERRIDE) CÁC HÀM RENDER NÚT "🔗 Xem đường dẫn" & HOOK TIẾN TRÌNH
+    // 5. GHI ĐÈ (OVERRIDE):
+    //    - NHÃN PHÍA TRÊN (isHeader = true): "✅ Đã lưu Drive"
+    //    - NÚT PHÍA DƯỚI (isHeader = false): "🔗 Xem đường dẫn" (MỞ POPOVER ĐƯỜNG DẪN)
     // =========================================================================
     function buildViewPathBadgeHtml(q, imgUrl, safeQId, badgePrefix = "qbank", isHeader = false) {
         const attrQId = escHtmlLocal(q.id);
@@ -1445,11 +1450,14 @@
 
         if (isBackedUp) {
             const justCls = q._driveJustSaved ? " just-saved" : "";
-            const cls = isHeader
-                ? `qb-hdr-drive-badge is-saved${justCls} js-drive-path-trigger`
-                : `btn-qbank-img btn-drive-saved-status js-drive-path-trigger`;
 
-            return `<span id="${domId}" class="${cls}"
+            // 1. NHÃN PHÍA TRÊN (CẠNH TÊN BÀI): "✅ Đã lưu Drive"
+            if (isHeader) {
+                return `<span id="${domId}" class="qb-hdr-drive-badge is-saved${justCls}" title="Ảnh của câu này đã được sao lưu an toàn trên Google Drive 5TB">✅ Đã lưu Drive</span>`;
+            }
+
+            // 2. NÚT PHÍA DƯỚI (THANH CÔNG CỤ ẢNH): "🔗 Xem đường dẫn" (HOVER HOẶC CLICK HIỆN BẢNG ĐƯỜNG DẪN)
+            return `<span id="${domId}" class="btn-qbank-img btn-drive-saved-status js-drive-path-trigger"
                 onmouseenter="showQuestionDrivePathPopover(this, '${safeQId}', false, event)"
                 onmouseleave="scheduleHideDrivePathPopover(260)"
                 onclick="showQuestionDrivePathPopover(this, '${safeQId}', true, event)">🔗 Xem đường dẫn</span>`;
@@ -1475,7 +1483,6 @@
     function installOverridesAndHooks() {
         ensureDriveMiniProgressBarInDOM();
 
-        // 5.1. Ghi đè các hàm tạo nút trên thẻ câu hỏi để đổi thành "🔗 Xem đường dẫn"
         window.buildHeaderDriveStatusBadgeHtml = function(q, imgUrl, safeQId, badgePrefix = "qbank") {
             return buildViewPathBadgeHtml(q, imgUrl, safeQId, badgePrefix, true);
         };
@@ -1489,7 +1496,6 @@
             return buildViewPathBadgeHtml(q, imgUrl, safeQId, "qbedit", false);
         };
 
-        // 5.2. Chuyển hướng banner đồng bộ cũ sang thanh ngắn "☁️ Cập nhật Drive:"
         window.updateQbankDriveSyncBanner = function(message, mode = "running", autoHideMs = 0) {
             const plain = String(message || "").replace(/<[^>]+>/g, "");
             let pct = null;
@@ -1507,7 +1513,6 @@
             if (wrap) wrap.classList.remove("show");
         };
 
-        // 5.3. Hook vào recomputeAllMatrixIds để phát hiện đổi thư mục
         if (typeof window.recomputeAllMatrixIds === "function" && !window.recomputeAllMatrixIds._hasDriveFolderMoveHook) {
             const origRecompute = window.recomputeAllMatrixIds;
             const wrapped = function(...args) {
@@ -1519,16 +1524,15 @@
             window.recomputeAllMatrixIds = wrapped;
         }
 
-        // 5.4. Hook vào các thao tác Đổi tên thư mục / Thêm thư mục / Thêm câu hỏi / Xếp câu
         const actionHooks = [
-            { fn: "promptRenameFolder",      msg: "Đang đổi tên thư mục & cập nhật đường dẫn..." },
-            { fn: "promptAddRootFolder",     msg: "Đang tạo thư mục gốc mới..." },
-            { fn: "promptAddChildFolder",    msg: "Đang thêm thư mục con mới..." },
-            { fn: "promptDeleteFolder",      msg: "Đang xóa thư mục & cập nhật lại câu hỏi..." },
-            { fn: "qbEditAddNewQuestion",    msg: "Đang thêm câu hỏi mới vào đề..." },
+            { fn: "promptRenameFolder",        msg: "Đang đổi tên thư mục & cập nhật đường dẫn..." },
+            { fn: "promptAddRootFolder",       msg: "Đang tạo thư mục gốc mới..." },
+            { fn: "promptAddChildFolder",      msg: "Đang thêm thư mục con mới..." },
+            { fn: "promptDeleteFolder",        msg: "Đang xóa thư mục & cập nhật lại câu hỏi..." },
+            { fn: "qbEditAddNewQuestion",      msg: "Đang thêm câu hỏi mới vào đề..." },
             { fn: "qbEditInsertQuestionAfter", msg: "Đang chèn câu hỏi mới liền kề..." },
-            { fn: "handleDropZoneDrop",      msg: "Đang xếp câu hỏi vào ma trận thư mục..." },
-            { fn: "applyMatrixToQuestion",   msg: "Đang chuyển thư mục cho câu hỏi..." }
+            { fn: "handleDropZoneDrop",        msg: "Đang xếp câu hỏi vào ma trận thư mục..." },
+            { fn: "applyMatrixToQuestion",     msg: "Đang chuyển thư mục cho câu hỏi..." }
         ];
 
         actionHooks.forEach(({ fn, msg }) => {
