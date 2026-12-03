@@ -106,12 +106,17 @@
         const CFG_SUPA_KEY = (typeof SUPABASE_ANON_KEY !== "undefined" && SUPABASE_ANON_KEY) ? SUPABASE_ANON_KEY : "sb_publishable_pLAoa3B4c6Z0N19kbLA9NA_3_npZyaC";
         const RENDER_SCALE = 2.0;
 
+        if (typeof pdfjsLib !== "undefined" && pdfjsLib.GlobalWorkerOptions) {
+            pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+        }
+
         let pdfDocRef = null;
         let pageRecords = [];
         let examObj = null;
         let rawFooterComment = "";
         let activeKey = null;
-        let croppedBase64Map = {}; // key -> { base64, dataUrl, pageNum, uploaded, errMsg }
+        let croppedBase64Map = {}; // key -> { base64, dataUrl, pageNum, uploaded, errMsg, isManual }
+        let autoStatusNoteMap = {}; // key -> ghi chú chẩn đoán nếu chưa cắt tự động được
         let backupMeta = {};
         let isBusyWorking = false;
         let activeCropDrag = null;
@@ -185,7 +190,7 @@
             const x = parseFloat(box.style.left), y = parseFloat(box.style.top);
             box.style.display = "none";
             if (w < 12 || h < 12 || !activeKey) return;
-            cropAndSaveSlot(activeKey, canvas, x, y, w, h, pageNum);
+            cropAndSaveSlot(activeKey, canvas, x, y, w, h, pageNum, true);
             renderSlots();
             checkReadyButtons();
             setGlobalStatus(`🟡 Đã khoanh lại ảnh [${activeKey}] - Bấm [Up ImgBB+Drive] để cập nhật link!`);
@@ -242,6 +247,7 @@
                 pageRecords = [];
 
                 for (let p = 1; p <= pdfDocRef.numPages; p++) {
+                    setGlobalStatus(`⏳ Đang nạp trang PDF ${p}/${pdfDocRef.numPages}...`);
                     const page = await pdfDocRef.getPage(p);
                     const viewport = page.getViewport({ scale: RENDER_SCALE });
                     const wrap = document.createElement("div");
@@ -256,7 +262,7 @@
                     wrap.appendChild(box);
                     viewer.appendChild(wrap);
 
-                    await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+                    await page.render({ canvasContext: canvas.getContext("2d", { willReadFrequently: true }), viewport }).promise;
                     const textContent = await page.getTextContent();
                     const opList = await page.getOperatorList();
                     const visualBoxes = extractVisualBoxesFromPage(opList, viewport, canvas.width, canvas.height);
@@ -286,6 +292,7 @@
                 if (!examObj.images) examObj.images = {};
                 backupMeta = examObj.imagesBackup || {};
                 croppedBase64Map = {};
+                autoStatusNoteMap = {};
                 activeKey = null;
                 renderSlots();
                 checkReadyButtons();
@@ -313,11 +320,70 @@
         function bboxFromCorners(m, x1, y1, x2, y2) {
             const pts = [applyMatrixPt(m, x1, y1), applyMatrixPt(m, x2, y1), applyMatrixPt(m, x1, y2), applyMatrixPt(m, x2, y2)];
             return {
-                minX: Math.min(...pts.map(p => p[0])),
-                minY: Math.min(...pts.map(p => p[1])),
-                maxX: Math.max(...pts.map(p => p[0])),
-                maxY: Math.max(...pts.map(p => p[1]))
+                minX: Math.min(pts[0][0], pts[1][0], pts[2][0], pts[3][0]),
+                minY: Math.min(pts[0][1], pts[1][1], pts[2][1], pts[3][1]),
+                maxX: Math.max(pts[0][0], pts[1][0], pts[2][0], pts[3][0]),
+                maxY: Math.max(pts[0][1], pts[1][1], pts[2][1], pts[3][1])
             };
+        }
+
+        function computeConstructPathBox(OPS, args, totalM) {
+            const opsArr = args[0];
+            const coordsArr = args[1];
+
+            // Tính chính xác tuyệt đối từ tọa độ các lệnh vẽ trong constructPath
+            if (opsArr && typeof opsArr.length === "number" && coordsArr && typeof coordsArr.length === "number") {
+                let lx1 = Infinity, ly1 = Infinity, lx2 = -Infinity, ly2 = -Infinity;
+                let cx = 0, cy = 0, ci = 0;
+                const expandPt = (px, py) => {
+                    if (isFinite(px) && isFinite(py)) {
+                        if (px < lx1) lx1 = px;
+                        if (px > lx2) lx2 = px;
+                        if (py < ly1) ly1 = py;
+                        if (py > ly2) ly2 = py;
+                    }
+                };
+                for (let k = 0; k < opsArr.length; k++) {
+                    const op = opsArr[k];
+                    if (op === OPS.moveTo || op === OPS.lineTo) {
+                        if (ci + 1 < coordsArr.length) {
+                            cx = coordsArr[ci++]; cy = coordsArr[ci++];
+                            expandPt(cx, cy);
+                        }
+                    } else if (op === OPS.curveTo) {
+                        if (ci + 5 < coordsArr.length) {
+                            expandPt(coordsArr[ci++], coordsArr[ci++]);
+                            expandPt(coordsArr[ci++], coordsArr[ci++]);
+                            cx = coordsArr[ci++]; cy = coordsArr[ci++];
+                            expandPt(cx, cy);
+                        }
+                    } else if (op === OPS.curveTo2 || op === OPS.curveTo3) {
+                        if (ci + 3 < coordsArr.length) {
+                            expandPt(coordsArr[ci++], coordsArr[ci++]);
+                            cx = coordsArr[ci++]; cy = coordsArr[ci++];
+                            expandPt(cx, cy);
+                        }
+                    } else if (op === OPS.rectangle) {
+                        if (ci + 3 < coordsArr.length) {
+                            const rx = coordsArr[ci++], ry = coordsArr[ci++];
+                            const rw = coordsArr[ci++], rh = coordsArr[ci++];
+                            expandPt(rx, ry);
+                            expandPt(rx + rw, ry + rh);
+                            cx = rx; cy = ry;
+                        }
+                    }
+                }
+                if (isFinite(lx1) && isFinite(ly1) && isFinite(lx2) && isFinite(ly2)) {
+                    return bboxFromCorners(totalM, lx1, ly1, lx2, ly2);
+                }
+            }
+
+            // Fallback dùng args[2]: trong PDF.js 3.11.174 minMax là [minX, maxX, minY, maxY]
+            const mm = args[2];
+            if (mm && mm.length >= 4 && isFinite(mm[0]) && isFinite(mm[1]) && isFinite(mm[2]) && isFinite(mm[3])) {
+                return bboxFromCorners(totalM, mm[0], mm[2], mm[1], mm[3]);
+            }
+            return null;
         }
 
         function extractVisualBoxesFromPage(opList, viewport, pageW, pageH) {
@@ -330,17 +396,21 @@
 
             const paintOps = new Set([OPS.stroke, OPS.closeStroke, OPS.fill, OPS.eoFill, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
             const clipOps = new Set([OPS.clip, OPS.eoClip, OPS.endPath]);
-            const imgOps = new Set([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject, OPS.paintJpegXObject]);
+            const imgOps = new Set([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject, OPS.paintJpegXObject, OPS.paintImageXObjectRepeat, OPS.paintImageMaskXObjectRepeat]);
 
             for (let i = 0; i < opList.fnArray.length; i++) {
                 const fn = opList.fnArray[i];
                 const args = opList.argsArray[i];
-                if (fn === OPS.save) stack.push([...ctm]);
-                else if (fn === OPS.restore) { if (stack.length) ctm = stack.pop(); pendingBox = null; }
-                else if (fn === OPS.transform && Array.isArray(args)) ctm = Util.transform(ctm, args);
-                else if (fn === OPS.paintFormXObjectBegin) {
+                if (fn === OPS.save) {
                     stack.push([...ctm]);
-                    if (args && Array.isArray(args[0])) ctm = Util.transform(ctm, args[0]);
+                } else if (fn === OPS.restore) {
+                    if (stack.length) ctm = stack.pop();
+                    pendingBox = null;
+                } else if (fn === OPS.transform && args && args.length >= 6) {
+                    ctm = Util.transform(ctm, args);
+                } else if (fn === OPS.paintFormXObjectBegin) {
+                    stack.push([...ctm]);
+                    if (args && args[0] && args[0].length >= 6) ctm = Util.transform(ctm, args[0]);
                     pendingBox = null;
                 } else if (fn === OPS.paintFormXObjectEnd) {
                     if (stack.length) ctm = stack.pop();
@@ -348,28 +418,19 @@
                 } else if (imgOps.has(fn)) {
                     const b = bboxFromCorners(Util.transform(viewport.transform, ctm), 0, 0, 1, 1);
                     const bw = b.maxX - b.minX, bh = b.maxY - b.minY;
-                    if (bw >= 28 && bh >= 28 && !(bw > pageW * 0.9 && bh > pageH * 0.9)) {
+                    if (bw >= 24 && bh >= 24 && !(bw > pageW * 0.9 && bh > pageH * 0.9)) {
                         rawBoxes.push({ ...b, isRaster: true });
                     }
                 } else if (fn === OPS.constructPath && args) {
                     const totalM = Util.transform(viewport.transform, ctm);
-                    let mm = args[2];
-                    if (!mm && Array.isArray(args[1]) && args[1].length >= 2) {
-                        let lx1 = Infinity, ly1 = Infinity, lx2 = -Infinity, ly2 = -Infinity;
-                        for (let k = 0; k + 1 < args[1].length; k += 2) {
-                            lx1 = Math.min(lx1, args[1][k]); lx2 = Math.max(lx2, args[1][k]);
-                            ly1 = Math.min(ly1, args[1][k + 1]); ly2 = Math.max(ly2, args[1][k + 1]);
-                        }
-                        mm = [lx1, ly1, lx2, ly2];
-                    }
-                    if (mm && mm.length >= 4 && isFinite(mm[0])) {
-                        pendingBox = bboxFromCorners(totalM, mm[0], mm[1], mm[2], mm[3]);
-                    }
+                    pendingBox = computeConstructPathBox(OPS, args, totalM);
                 } else if (clipOps.has(fn)) {
                     pendingBox = null;
                 } else if (paintOps.has(fn) && pendingBox) {
                     const bw = pendingBox.maxX - pendingBox.minX, bh = pendingBox.maxY - pendingBox.minY;
-                    if (!(bw > pageW * 0.85 && bh > pageH * 0.85) && !(bh < 4 && bw < 160) && (bw >= 6 || bh >= 6)) {
+                    const isFullPageBg = (bw > pageW * 0.85 && bh > pageH * 0.85);
+                    const isHorizontalRule = (bw > pageW * 0.58 && bh < 10);
+                    if (!isFullPageBg && !isHorizontalRule && (bw >= 4 || bh >= 4)) {
                         rawBoxes.push({ ...pendingBox, isRaster: false });
                     }
                     pendingBox = null;
@@ -377,11 +438,18 @@
             }
 
             const rasters = rawBoxes.filter(b => b.isRaster);
-            const vectors = clusterBoxes(rawBoxes.filter(b => !b.isRaster), 24).filter(b => (b.maxX - b.minX) >= 48 && (b.maxY - b.minY) >= 48);
+            const vectors = clusterBoxes(rawBoxes.filter(b => !b.isRaster), 28).filter(b => {
+                const bw = b.maxX - b.minX;
+                const bh = b.maxY - b.minY;
+                if (bw > pageW * 0.85 && bh > pageH * 0.85) return false;
+                if (bw > pageW * 0.58 && bh < 12) return false;
+                // Giữ cả biểu đồ chuẩn (>= 42x42) lẫn các trục số nằm ngang (>= 80x14)
+                return (bw >= 42 && bh >= 42) || (bw >= 80 && bh >= 14);
+            });
             return [...rasters, ...vectors];
         }
 
-        function clusterBoxes(boxes, gapPx = 24) {
+        function clusterBoxes(boxes, gapPx = 28) {
             const list = boxes.map(b => ({ ...b }));
             let changed = true;
             while (changed) {
@@ -404,44 +472,168 @@
             return list;
         }
 
+        // Lớp dự phòng: Quét trực tiếp điểm ảnh đậm nằm ngoài các khung chữ trong vùng câu hỏi trên Canvas
+        function detectPixelVisualBoxesInBand(rec, yTop, yBottom) {
+            const canvas = rec.canvas;
+            const ctx = canvas.getContext("2d", { willReadFrequently: true });
+            const w = canvas.width;
+            const h = canvas.height;
+            const sy = Math.max(0, Math.floor(yTop));
+            const ey = Math.min(h - 1, Math.ceil(yBottom));
+            if (ey - sy < 20) return [];
+
+            const imgData = ctx.getImageData(0, sy, w, ey - sy + 1).data;
+            const textRects = (rec.textRects || []).filter(t => t.maxY >= sy - 10 && t.minY <= ey + 10);
+
+            const isInsideText = (px, py) => {
+                for (let i = 0; i < textRects.length; i++) {
+                    const t = textRects[i];
+                    if (px >= t.minX - 4 && px <= t.maxX + 4 && py >= t.minY - 4 && py <= t.maxY + 4) {
+                        return true;
+                    }
+                }
+                return false;
+            };
+
+            const cellSize = 10;
+            const step = 3;
+            const cols = Math.ceil(w / cellSize);
+            const rows = Math.ceil((ey - sy + 1) / cellSize);
+            const hitGrid = new Uint8Array(cols * rows);
+
+            for (let dy = 0; dy <= ey - sy; dy += step) {
+                const absY = sy + dy;
+                const rowBase = dy * w * 4;
+                for (let x = 8; x < w - 8; x += step) {
+                    const idx = rowBase + x * 4;
+                    const r = imgData[idx], g = imgData[idx + 1], b = imgData[idx + 2], a = imgData[idx + 3];
+                    if (a > 40 && (r < 236 || g < 236 || b < 236)) {
+                        if (!isInsideText(x, absY)) {
+                            const gx = Math.floor(x / cellSize);
+                            const gy = Math.floor(dy / cellSize);
+                            hitGrid[gy * cols + gx] = 1;
+                        }
+                    }
+                }
+            }
+
+            const cellBoxes = [];
+            for (let gy = 0; gy < rows; gy++) {
+                for (let gx = 0; gx < cols; gx++) {
+                    if (hitGrid[gy * cols + gx]) {
+                        cellBoxes.push({
+                            minX: gx * cellSize,
+                            minY: sy + gy * cellSize,
+                            maxX: (gx + 1) * cellSize,
+                            maxY: sy + (gy + 1) * cellSize,
+                            isRaster: false
+                        });
+                    }
+                }
+            }
+
+            return clusterBoxes(cellBoxes, 26).filter(b => {
+                const bw = b.maxX - b.minX;
+                const bh = b.maxY - b.minY;
+                if (bw > w * 0.85 && bh > h * 0.85) return false;
+                if (bw > w * 0.58 && bh < 12) return false;
+                return (bw >= 44 && bh >= 44) || (bw >= 80 && bh >= 16);
+            });
+        }
+
         function extractPdfQuestionBlocks(rec) {
-            const items = rec.textItems.map(it => {
+            const items = [];
+            const textRects = [];
+
+            (rec.textItems || []).forEach(it => {
+                if (!it.str || !it.str.trim()) return;
                 const m = pdfjsLib.Util.transform(rec.viewport.transform, it.transform);
-                return { str: it.str || "", x: m[4], y: m[5] };
-            }).filter(it => it.str.trim() !== "");
+                const fontH = Math.max(12, Math.abs((it.height || 10) * RENDER_SCALE));
+                const boxW = Math.max(6, Math.abs((it.width || 0) * RENDER_SCALE) || it.str.length * (fontH * 0.48));
+                const x = m[4];
+                const y = m[5];
+                items.push({ str: it.str, x, y, w: boxW, h: fontH });
+                textRects.push({ minX: x, minY: y - fontH * 0.9, maxX: x + boxW, maxY: y + fontH * 0.28 });
+            });
+            rec.textRects = textRects;
 
-            items.sort((a, b) => (Math.abs(a.y - b.y) > 7 ? a.y - b.y : a.x - b.x));
-
+            // Sắp xếp bắc cầu hoàn toàn (theo Y trước rồi mới gom dòng và sắp theo X)
+            items.sort((a, b) => a.y - b.y);
             const lines = [];
             items.forEach(it => {
                 const last = lines[lines.length - 1];
-                if (last && Math.abs(last.y - it.y) <= 8) last.text += " " + it.str;
-                else lines.push({ y: it.y, text: it.str });
+                if (last && Math.abs(last.y - it.y) <= 10) {
+                    last.items.push(it);
+                } else {
+                    lines.push({ y: it.y, items: [it] });
+                }
             });
+            lines.forEach(l => {
+                l.items.sort((a, b) => a.x - b.x);
+                l.text = l.items.map(it => it.str).join(" ").replace(/\s+/g, " ").trim();
+            });
+
+            // Nhận diện số trang in (ở đầu hoặc cuối trang PDF)
+            let printedPage = null;
+            const edgeLines = [...lines.slice(0, 2), ...lines.slice(-2)];
+            for (let i = 0; i < edgeLines.length; i++) {
+                const pm = edgeLines[i].text.match(/^(?:Trang\s*)?(\d{1,4})$/i);
+                if (pm) { printedPage = parseInt(pm[1], 10); break; }
+            }
+
+            const qHeaderRe = /^(?:[^\wÀ-ỹ]{0,4}\s*)?(?:Câu|Bài)\s*(\d+)\s*(?:[:\.\)\-]|(?=\s+\S)|$)/i;
+            const partStopRe = /^(?:PHẦN\s*(?:I|II|III|IV)\b|BÀI\s*TẬP\s*TỰ\s*LUẬN)/i;
+            const guideRe = /^(?:[^\wÀ-ỹ]{0,4}\s*)?(?:Hướng\s*dẫn\s*giải|Lời\s*giải|Giải\s*chi\s*tiết)\b/i;
 
             const blocks = [];
             for (let i = 0; i < lines.length; i++) {
-                const mQ = lines[i].text.trim().match(/^(?:Câu|Bài)\s*(\d+)\s*[:\.]/i);
-                if (mQ) {
-                    const yTop = Math.max(0, lines[i].y - 22);
-                    let yBottom = rec.canvas.height - 10;
-                    for (let j = i + 1; j < lines.length; j++) {
-                        if (/^(?:Câu|Bài)\s*\d+\s*[:\.]/i.test(lines[j].text.trim()) || /^PHẦN\s*(?:I|II|III|IV)\b/i.test(lines[j].text.trim())) {
-                            yBottom = lines[j].y - 14;
-                            break;
-                        }
+                const mQ = lines[i].text.match(qHeaderRe);
+                if (!mQ) continue;
+
+                const yTop = Math.max(0, lines[i].y - 24);
+                let yBottom = rec.canvas.height - 16;
+                let yGuide = null;
+
+                for (let j = i + 1; j < lines.length; j++) {
+                    const t = lines[j].text;
+                    if (qHeaderRe.test(t) || partStopRe.test(t)) {
+                        yBottom = Math.max(yTop + 20, lines[j].y - 14);
+                        break;
                     }
-                    const blockText = lines.filter(l => l.y >= yTop && l.y <= yBottom).map(l => l.text).join(" ");
-                    blocks.push({ pageNum: rec.pageNum, qNum: parseInt(mQ[1], 10), yTop, yBottom, textNorm: normalizeWords(blockText), rec });
+                    if (!yGuide && guideRe.test(t)) {
+                        yGuide = lines[j].y - 10;
+                    }
                 }
+                const effectiveGuide = yGuide && yGuide > yTop + 16 ? yGuide : yBottom;
+
+                const stemText = lines.filter(l => l.y >= yTop && l.y <= effectiveGuide).map(l => l.text).join(" ");
+                const fullText = lines.filter(l => l.y >= yTop && l.y <= yBottom).map(l => l.text).join(" ");
+                blocks.push({
+                    pageNum: rec.pageNum,
+                    printedPage,
+                    qNum: parseInt(mQ[1], 10),
+                    yTop,
+                    yGuide: effectiveGuide,
+                    yBottom,
+                    textNorm: normalizeWords(stemText),
+                    fullTextNorm: normalizeWords(fullText),
+                    rec
+                });
             }
             return blocks;
         }
 
         function normalizeWords(str) {
-            return String(str || "").replace(/\/\/[^\n]*/g, " ").replace(/\\[a-zA-Z]+/g, " ")
-                .toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d")
-                .replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(w => w.length >= 2);
+            return String(str || "")
+                .replace(/\/\/[^\n]*/g, " ")
+                .replace(/\\[a-zA-Z]+/g, " ")
+                .toLowerCase()
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .replace(/đ/g, "d")
+                .replace(/[^a-z0-9\s]/g, " ")
+                .split(/\s+/)
+                .filter(w => w.length >= 2);
         }
 
         function wordOverlapScore(wordsA, wordsB) {
@@ -452,21 +644,59 @@
             return hit / Math.max(1, Math.min(wordsA.length, 18));
         }
 
+        function chooseDiagramBoxForBlock(boxes, block) {
+            if (!boxes || boxes.length === 0) return null;
+            const rasters = boxes.filter(b => b.isRaster);
+            if (rasters.length > 0) {
+                rasters.sort((a, b) => ((b.maxX - b.minX) * (b.maxY - b.minY)) - ((a.maxX - a.minX) * (a.maxY - a.minY)));
+                return { box: rasters[0], isMultiOption: false };
+            }
+
+            // Nếu trong cùng vùng đề có 2..4 hình đáp án (VD: 4 trục số A, B, C, D), tự động gộp khung
+            if (boxes.length >= 2 && boxes.length <= 4) {
+                const uMinX = Math.min(...boxes.map(b => b.minX));
+                const uMinY = Math.min(...boxes.map(b => b.minY));
+                const uMaxX = Math.max(...boxes.map(b => b.maxX));
+                const uMaxY = Math.max(...boxes.map(b => b.maxY));
+                const uw = uMaxX - uMinX;
+                const uh = uMaxY - uMinY;
+                if (uw <= block.rec.canvas.width * 0.92 && uh <= 520) {
+                    return {
+                        box: { minX: uMinX, minY: uMinY, maxX: uMaxX, maxY: uMaxY, isRaster: false },
+                        isMultiOption: true
+                    };
+                }
+            }
+
+            const sorted = [...boxes].sort((a, b) => ((b.maxX - b.minX) * (b.maxY - b.minY)) - ((a.maxX - a.minX) * (a.maxY - a.minY)));
+            return { box: sorted[0], isMultiOption: false };
+        }
+
         function runOneClickAutoExtract() {
             if (!examObj || pageRecords.length === 0) return 0;
             hideResultBanner();
             document.querySelectorAll(".auto-rect").forEach(el => el.remove());
+            autoStatusNoteMap = {};
 
             const allBlocks = pageRecords.flatMap(rec => extractPdfQuestionBlocks(rec));
             const targetKeys = new Set(Object.keys(examObj.images || {}));
             examObj.questions.forEach(q => { if (q.imageKey) targetKeys.add(q.imageKey); });
 
             let matchedCount = 0;
+            let skippedManual = 0;
+
             targetKeys.forEach(imgKey => {
+                // Giữ nguyên các ảnh thầy đã khoanh tay chỉnh sửa trước đó
+                if (croppedBase64Map[imgKey] && croppedBase64Map[imgKey].isManual) {
+                    skippedManual++;
+                    return;
+                }
+
                 const q = examObj.questions.find(x => x.imageKey === imgKey);
                 if (!q) return;
 
-                const qWords = normalizeWords(q.question || "");
+                const optText = Array.isArray(q.options) ? q.options.join(" ") : "";
+                const qWords = normalizeWords((q.question || "") + " " + optText);
                 const pageHintM = String(q.question || "").match(/Trang\s*(\d+)/i);
                 const cauHintM = String(q.question || "").match(/Câu\s*(\d+)/i);
                 const pageHint = pageHintM ? parseInt(pageHintM[1], 10) : null;
@@ -474,34 +704,58 @@
 
                 let bestBlock = null, bestScore = -1;
                 allBlocks.forEach(b => {
-                    let score = wordOverlapScore(qWords, b.textNorm);
-                    if (pageHint && b.pageNum === pageHint) score += 0.35;
-                    if (cauHint && b.qNum === cauHint) score += 0.25;
+                    const overlapStem = wordOverlapScore(qWords, b.textNorm);
+                    const overlapFull = wordOverlapScore(qWords, b.fullTextNorm);
+                    let score = Math.max(overlapStem, overlapFull * 0.9);
+                    if (cauHint && b.qNum === cauHint) score += 0.45;
+                    if (pageHint && (b.pageNum === pageHint || b.printedPage === pageHint)) score += 0.25;
                     if (score > bestScore) { bestScore = score; bestBlock = b; }
                 });
-                if (!bestBlock || bestScore < 0.25) return;
 
-                const candBoxes = bestBlock.rec.visualBoxes.filter(vb => {
+                if (!bestBlock || bestScore < 0.25) {
+                    autoStatusNoteMap[imgKey] = `⚠️ Không tìm thấy câu khớp trong PDF${cauHint ? ` (Câu ${cauHint})` : ''} — Bấm [Khoanh lại] để cắt tay`;
+                    return;
+                }
+
+                // Ưu tiên tìm hình nằm trong phần đề bài (trước "Hướng dẫn giải.")
+                let candBoxes = bestBlock.rec.visualBoxes.filter(vb => {
                     const cy = (vb.minY + vb.maxY) / 2;
-                    return cy >= bestBlock.yTop - 10 && cy <= bestBlock.yBottom + 10;
-                });
-                if (candBoxes.length === 0) return;
-
-                candBoxes.sort((a, b) => {
-                    if (a.isRaster !== b.isRaster) return a.isRaster ? -1 : 1;
-                    return ((b.maxX - b.minX) * (b.maxY - b.minY)) - ((a.maxX - a.minX) * (a.maxY - a.minY));
+                    return cy >= bestBlock.yTop - 10 && cy <= bestBlock.yGuide + 10;
                 });
 
-                const chosen = candBoxes[0];
-                const padH = chosen.isRaster ? 16 : 32;
-                const padV = chosen.isRaster ? 12 : 28;
-                const x = Math.max(0, Math.floor(chosen.minX - padH));
+                // Nếu phần đề không có, thử quét pixel trên canvas ở phần đề
+                if (candBoxes.length === 0) {
+                    candBoxes = detectPixelVisualBoxesInBand(bestBlock.rec, bestBlock.yTop, bestBlock.yGuide);
+                }
+
+                // Nếu vẫn chưa thấy, tìm tiếp xuống phần còn lại của block (kể cả phần lời giải)
+                if (candBoxes.length === 0 && bestBlock.yBottom > bestBlock.yGuide + 10) {
+                    candBoxes = bestBlock.rec.visualBoxes.filter(vb => {
+                        const cy = (vb.minY + vb.maxY) / 2;
+                        return cy >= bestBlock.yTop - 10 && cy <= bestBlock.yBottom + 10;
+                    });
+                    if (candBoxes.length === 0) {
+                        candBoxes = detectPixelVisualBoxesInBand(bestBlock.rec, bestBlock.yGuide, bestBlock.yBottom);
+                    }
+                }
+
+                const picked = chooseDiagramBoxForBlock(candBoxes, bestBlock);
+                if (!picked || !picked.box) {
+                    autoStatusNoteMap[imgKey] = `⚠️ Đã thấy Câu ${bestBlock.qNum} (Trang ${bestBlock.pageNum}) nhưng không phát hiện khung hình — Bấm [Khoanh lại]`;
+                    return;
+                }
+
+                const chosen = picked.box;
+                const padLeft = picked.isMultiOption ? 44 : (chosen.isRaster ? 16 : 36);
+                const padRight = chosen.isRaster ? 16 : 36;
+                const padV = chosen.isRaster ? 12 : 30;
+                const x = Math.max(0, Math.floor(chosen.minX - padLeft));
                 const y = Math.max(Math.max(0, Math.floor(bestBlock.yTop - 8)), Math.floor(chosen.minY - padV));
-                const x2 = Math.min(bestBlock.rec.canvas.width, Math.ceil(chosen.maxX + padH));
+                const x2 = Math.min(bestBlock.rec.canvas.width, Math.ceil(chosen.maxX + padRight));
                 const y2 = Math.min(Math.min(bestBlock.rec.canvas.height, Math.ceil(bestBlock.yBottom + 8)), Math.ceil(chosen.maxY + padV));
                 const w = Math.max(10, x2 - x), h = Math.max(10, y2 - y);
 
-                cropAndSaveSlot(imgKey, bestBlock.rec.canvas, x, y, w, h, bestBlock.pageNum);
+                cropAndSaveSlot(imgKey, bestBlock.rec.canvas, x, y, w, h, bestBlock.pageNum, false);
 
                 const rectDiv = document.createElement("div");
                 rectDiv.className = "auto-rect";
@@ -515,16 +769,22 @@
 
             renderSlots();
             checkReadyButtons();
-            setGlobalStatus(`✂️ Đã cắt tự động ${matchedCount}/${targetKeys.size} ảnh ➔ Bấm [Up ImgBB+Drive] để tải ảnh lên!`);
-            return matchedCount;
+            const totalDone = matchedCount + skippedManual;
+            if (matchedCount > 0 || skippedManual > 0) {
+                setGlobalStatus(`✂️ Đã cắt tự động ${matchedCount}/${targetKeys.size} ảnh${skippedManual ? ` (giữ ${skippedManual} ảnh đã khoanh tay)` : ''} ➔ Bấm [Up ImgBB+Drive] để tải ảnh lên!`);
+            } else {
+                setGlobalStatus(`⚠️ Cắt tự động 0/${targetKeys.size} ảnh — Kiểm tra lại đúng file PDF/JSON hoặc bấm [Khoanh lại] trên từng thẻ!`);
+            }
+            return totalDone;
         }
 
-        function cropAndSaveSlot(imgKey, sourceCanvas, x, y, w, h, pageNum) {
+        function cropAndSaveSlot(imgKey, sourceCanvas, x, y, w, h, pageNum, isManual = false) {
             const c = document.createElement("canvas");
             c.width = w; c.height = h;
             c.getContext("2d").drawImage(sourceCanvas, x, y, w, h, 0, 0, w, h);
             const dataUrl = c.toDataURL("image/png");
-            croppedBase64Map[imgKey] = { base64: dataUrl.split(",")[1], dataUrl, pageNum, uploaded: false, errMsg: "" };
+            croppedBase64Map[imgKey] = { base64: dataUrl.split(",")[1], dataUrl, pageNum, uploaded: false, errMsg: "", isManual };
+            delete autoStatusNoteMap[imgKey];
         }
 
         function attachManualCrop(wrap, canvas, box, pageNum) {
@@ -565,7 +825,7 @@
                 const previewSrc = crop ? crop.dataUrl : (isUploaded ? url : "");
                 const qText = q ? String(q.question || "").replace(/\n/g, " ") : "";
 
-                let stHtml = "⏳ Chưa có ảnh";
+                let stHtml = autoStatusNoteMap[k] ? escHtml(autoStatusNoteMap[k]) : "⏳ Chưa có ảnh";
                 if (crop && crop.errMsg) stHtml = `❌ ${escHtml(crop.errMsg)}`;
                 else if (isUploaded && (!crop || crop.uploaded)) {
                     stHtml = `✅ ImgBB: ${escHtml(url)}` + (bk && bk.driveDirectUrl ? `<br>☁️ Drive: ${escHtml(bk.driveDirectUrl)}` : "");
@@ -592,6 +852,14 @@
             const crop = croppedBase64Map[k];
             if (crop && crop.pageNum) {
                 const el = document.getElementById(`pdf-page-${crop.pageNum}`);
+                if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+                return;
+            }
+            const q = examObj && examObj.questions.find(x => x.imageKey === k);
+            const pm = q && String(q.question || "").match(/Trang\s*(\d+)/i);
+            if (pm) {
+                const pNum = parseInt(pm[1], 10);
+                const el = document.getElementById(`pdf-page-${pNum}`);
                 if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
             }
         }
