@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>1-Click Auto PDF -> ImgBB + Drive -> Web Thi</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="app-config.js" onerror="console.log('Dùng cấu hình nhúng sẵn')"></script>
+    <style>
+        * { box-sizing: border-box; font-family: 'Segoe UI', Arial, sans-serif; }
+        body { margin: 0; background: #f1f5f9; color: #0f172a; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+        .topbar { background: #0f172a; color: #fff; padding: 8px 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 2.5px solid #10b981; flex-wrap: wrap; }
+        .topbar-group { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+        .btn { padding: 7px 11px; border-radius: 8px; border: none; font-weight: 800; font-size: 12px; cursor: pointer; color: #fff; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; transition: 0.15s; }
+        .btn:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-1px); }
+        .btn-blue { background: #0284c7; } .btn-purple { background: #7c3aed; } .btn-amber { background: #d97706; }
+        .btn-green { background: #10b981; } .btn-orange { background: #ea580c; } .btn-teal { background: #0d9488; }
+        .btn-oneshot { background: linear-gradient(135deg, #f43f5e, #e11d48); border: 1.5px solid #fda4af; box-shadow: 0 2px 10px rgba(244,63,94,0.4); }
+        .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+        .sel-class { padding: 6px 8px; border-radius: 7px; border: 1px solid #38bdf8; font-weight: 800; font-size: 12px; background: #1e293b; color: #fff; }
+        .main { flex: 1; display: grid; grid-template-columns: 420px 1fr; overflow: hidden; }
+        .sidebar { background: #fff; border-right: 1.5px solid #cbd5e1; padding: 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+        .slot-card { border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 9px; cursor: pointer; background: #f8fafc; transition: 0.15s; }
+        .slot-card.active { border-color: #0284c7; background: #e0f2fe; box-shadow: 0 0 0 2px rgba(2,132,199,0.2); }
+        .slot-card.cropped { border-color: #f59e0b; background: #fffbeb; }
+        .slot-card.done { border-color: #22c55e; background: #f0fdf4; }
+        .slot-card.error { border-color: #ef4444; background: #fef2f2; }
+        .slot-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+        .slot-key { font-family: monospace; font-weight: 900; color: #0369a1; font-size: 13px; }
+        .slot-qsnippet { font-size: 11px; color: #475569; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .slot-status { font-size: 11px; font-weight: 700; margin-top: 4px; word-break: break-all; line-height: 1.35; }
+        .slot-thumb { max-width: 100%; max-height: 130px; margin-top: 6px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; display: none; }
+        .mini-btn { padding: 3px 7px; font-size: 10.5px; font-weight: 800; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; color: #1e293b; cursor: pointer; }
+        .mini-btn:hover { background: #e2e8f0; }
+        .viewer { overflow: auto; padding: 14px; display: flex; flex-direction: column; align-items: center; gap: 14px; background: #334155; }
+        .page-wrap { position: relative; background: #fff; box-shadow: 0 10px 30px rgba(0,0,0,0.45); cursor: crosshair; }
+        .crop-box { position: absolute; border: 2.5px dashed #ef4444; background: rgba(239, 68, 68, 0.16); pointer-events: none; display: none; }
+        .auto-rect { position: absolute; border: 2px solid #10b981; background: rgba(16, 185, 129, 0.12); pointer-events: none; }
+        .auto-rect-lbl { position: absolute; top: -18px; left: 0; background: #10b981; color: #fff; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+        .result-banner { display: none; background: #dcfce7; border-bottom: 2px solid #16a34a; color: #14532d; padding: 8px 16px; font-size: 13px; font-weight: 800; align-items: center; justify-content: space-between; gap: 10px; }
+    </style>
+</head>
+<body>
+    <div class="topbar">
+        <div class="topbar-group">
+            <b style="color:#34d399;">⚡ AUTO PDF ➔ WEB</b>
+            <label class="btn btn-blue">📄 1. Chọn PDF <input type="file" id="in-pdf" accept=".pdf" hidden></label>
+            <label class="btn btn-purple">📜 2. Chọn tong.js <input type="file" id="in-js" accept=".js,.json,.txt" hidden></label>
+            <select class="sel-class" id="target-class-select">
+                <option value="them-10">📐 Thêm 10</option>
+                <option value="them-11">✍️ Thêm 11</option>
+                <option value="them-12">🎓 Thêm 12</option>
+                <option value="lop-11a">🏫 Lớp 11A</option>
+                <option value="lop-11c">🏫 Lớp 11C</option>
+                <option value="lop-10p">🏫 Lớp 10P</option>
+                <option value="lop-11e">🏫 Lớp 11E</option>
+                <option value="hsg-toan-11">🏆 HSG Toán 11</option>
+            </select>
+            <button class="btn btn-oneshot" id="btn-oneshot" onclick="runOneShotAllInOne()" disabled title="Tự cắt hết ảnh -> Up ImgBB + Drive -> Đăng thẳng lên Web chỉ trong 1 cú bấm!">⚡ 1 PHÁT ĂN NGAY</button>
+        </div>
+        <div class="topbar-group">
+            <span id="status-global" style="font-size:11.5px; color:#fde047; font-weight:700;">Chưa nạp đủ 2 file</span>
+            <button class="btn btn-amber" id="btn-auto-extract" onclick="runOneClickAutoExtract()" disabled>✂️ Cắt ảnh trước</button>
+            <button class="btn btn-teal" id="btn-upload-all" onclick="uploadAllCroppedImages()" disabled>☁️ Up ImgBB + Drive</button>
+            <button class="btn btn-green" id="btn-export-js" onclick="exportUpdatedJs()" disabled>💾 Tải .js (tự up ảnh)</button>
+            <button class="btn btn-orange" id="btn-push-web" onclick="pushDirectlyToWeb()" disabled>🚀 Đăng Web (tự up ảnh)</button>
+        </div>
+    </div>
+
+    <div class="result-banner" id="result-banner"></div>
+
+    <div class="main">
+        <div class="sidebar" id="slots-container">
+            <div style="color:#475569; font-size:12.5px; line-height:1.6;">
+                <b>Hướng dẫn dùng "1 phát ăn ngay":</b><br>
+                • <b>Bước 1:</b> Chọn <b>PDF đề gốc</b>, chọn <b>tong...js</b>, chọn <b>Lớp</b>.<br>
+                • <b>Bước 2:</b> Bấm <b>[⚡ 1 PHÁT ĂN NGAY]</b>.<br>
+                Hệ thống sẽ tự cắt toàn bộ ảnh, tự upload lên <b>ImgBB + Google Drive</b>, tự gắn link thật vào file và đăng lên Web.<br><br>
+                <i>Hoặc muốn kiểm tra hình cắt trước khi đăng: bấm <b>[✂️ Cắt ảnh trước]</b> ➔ xem/khoanh lại nếu cần ➔ bấm <b>[🚀 Đăng Web]</b> hoặc <b>[💾 Tải .js]</b> (tự động up ảnh nếu chưa up!).</i>
+            </div>
+        </div>
+        <div class="viewer" id="pdf-viewer"></div>
+    </div>
+
+    <script>
+        const CFG_IMGBB = (typeof IMGBB_API_KEY !== "undefined" && IMGBB_API_KEY) ? IMGBB_API_KEY : "548b05b895acef8ad88e645fd274c574";
+        const CFG_GAS = (typeof GOOGLE_DRIVE_UPLOAD_GAS_URL !== "undefined" && GOOGLE_DRIVE_UPLOAD_GAS_URL) ? GOOGLE_DRIVE_UPLOAD_GAS_URL : "https://script.google.com/macros/s/AKfycbw7FcB-bU6IsHquCwbNeBsJ_ysoPDm-220dnQirzyHYwHwRmHcuxU-5WHogLpExHJMm/exec";
+        const CFG_SUPA_URL = (typeof SUPABASE_URL !== "undefined" && SUPABASE_URL) ? SUPABASE_URL : "https://vvjstcftecorvmepdkbi.supabase.co";
+        const CFG_SUPA_KEY = (typeof SUPABASE_ANON_KEY !== "undefined" && SUPABASE_ANON_KEY) ? SUPABASE_ANON_KEY : "sb_publishable_pLAoa3B4c6Z0N19kbLA9NA_3_npZyaC";
+        const RENDER_SCALE = 2.0;
+
+        let pdfDocRef = null;
+        let pageRecords = [];
+        let examObj = null;
+        let rawFooterComment = "";
+        let activeKey = null;
+        let croppedBase64Map = {}; // key -> { base64, dataUrl, pageNum, uploaded, errMsg }
+        let backupMeta = {};
+        let isBusyWorking = false;
+
+        function getSupa() {
+            if (typeof getSupabaseClient === "function" && getSupabaseClient()) return getSupabaseClient();
+            return window.supabase.createClient(CFG_SUPA_URL, CFG_SUPA_KEY);
+        }
+
+        function setGlobalStatus(txt) {
+            document.getElementById("status-global").textContent = txt;
+        }
+
+        function parseJsWithFooter(text) {
+            const lastBrace = text.lastIndexOf("}");
+            let bodyPart = text;
+            rawFooterComment = "";
+            if (lastBrace !== -1) {
+                const after = text.slice(lastBrace + 1);
+                if (after.includes("/*")) {
+                    rawFooterComment = after.trim();
+                    bodyPart = text.slice(0, lastBrace + 1);
+                }
+            }
+            let clean = bodyPart.replace(/^\s*(?:const|let|var)\s+[a-zA-Z0-9_$]+\s*=\s*/, "").replace(/;\s*$/, "").trim();
+            return new Function("return (" + clean + ");")();
+        }
+
+        document.getElementById("in-pdf").addEventListener("change", async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            try {
+                setGlobalStatus("⏳ Đang đọc PDF...");
+                const buf = await file.arrayBuffer();
+                pdfDocRef = await pdfjsLib.getDocument({ data: buf }).promise;
+                const viewer = document.getElementById("pdf-viewer");
+                viewer.innerHTML = "";
+                pageRecords = [];
+
+                for (let p = 1; p <= pdfDocRef.numPages; p++) {
+                    const page = await pdfDocRef.getPage(p);
+                    const viewport = page.getViewport({ scale: RENDER_SCALE });
+                    const wrap = document.createElement("div");
+                    wrap.className = "page-wrap";
+                    wrap.id = `pdf-page-${p}`;
+                    const canvas = document.createElement("canvas");
+                    canvas.width = viewport.width;
+                    canvas.height = viewport.height;
+                    const box = document.createElement("div");
+                    box.className = "crop-box";
+                    wrap.appendChild(canvas);
+                    wrap.appendChild(box);
+                    viewer.appendChild(wrap);
+
+                    await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+                    const textContent = await page.getTextContent();
+                    const opList = await page.getOperatorList();
+                    const visualBoxes = extractVisualBoxesFromPage(opList, viewport, canvas.width, canvas.height);
+
+                    pageRecords.push({ pageNum: p, wrap, canvas, viewport, textItems: textContent.items || [], visualBoxes });
+                    attachManualCrop(wrap, canvas, box, p);
+                }
+
+                setGlobalStatus(`✅ Đã nạp PDF (${pdfDocRef.numPages} trang)`);
+                checkReadyButtons();
+            } catch (err) {
+                alert("❌ Lỗi đọc PDF: " + err.message);
+                setGlobalStatus("❌ Lỗi đọc PDF");
+            }
+        });
+
+        document.getElementById("in-js").addEventListener("change", async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            try {
+                const txt = await file.text();
+                examObj = parseJsWithFooter(txt);
+                if (!examObj || !Array.isArray(examObj.questions)) throw new Error("Không tìm thấy mảng questions!");
+                if (!examObj.images) examObj.images = {};
+                backupMeta = examObj.imagesBackup || {};
+                croppedBase64Map = {};
+                renderSlots();
+                checkReadyButtons();
+                setGlobalStatus(`✅ Đã nạp JS (${examObj.questions.length} câu)`);
+            } catch (err) {
+                alert("❌ Lỗi đọc file JS: " + err.message);
+            }
+        });
+
+        function checkReadyButtons() {
+            const hasJs = Boolean(examObj && Array.isArray(examObj.questions));
+            const hasPdf = pageRecords.length > 0;
+            document.getElementById("btn-auto-extract").disabled = isBusyWorking || !(hasJs && hasPdf);
+            document.getElementById("btn-oneshot").disabled = isBusyWorking || !(hasJs && hasPdf);
+            document.getElementById("btn-export-js").disabled = isBusyWorking || !hasJs;
+            document.getElementById("btn-push-web").disabled = isBusyWorking || !hasJs;
+            document.getElementById("btn-upload-all").disabled = isBusyWorking || Object.keys(croppedBase64Map).length === 0;
+        }
+
+        function applyMatrixPt(m, x, y) {
+            return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+        }
+
+        function bboxFromCorners(m, x1, y1, x2, y2) {
+            const pts = [applyMatrixPt(m, x1, y1), applyMatrixPt(m, x2, y1), applyMatrixPt(m, x1, y2), applyMatrixPt(m, x2, y2)];
+            return {
+                minX: Math.min(...pts.map(p => p[0])),
+                minY: Math.min(...pts.map(p => p[1])),
+                maxX: Math.max(...pts.map(p => p[0])),
+                maxY: Math.max(...pts.map(p => p[1]))
+            };
+        }
+
+        function extractVisualBoxesFromPage(opList, viewport, pageW, pageH) {
+            const OPS = pdfjsLib.OPS;
+            const Util = pdfjsLib.Util;
+            const stack = [];
+            let ctm = [1, 0, 0, 1, 0, 0];
+            let pendingBox = null;
+            const rawBoxes = [];
+
+            const paintOps = new Set([OPS.stroke, OPS.closeStroke, OPS.fill, OPS.eoFill, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
+            const clipOps = new Set([OPS.clip, OPS.eoClip, OPS.endPath]);
+            const imgOps = new Set([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject, OPS.paintJpegXObject]);
+
+            for (let i = 0; i < opList.fnArray.length; i++) {
+                const fn = opList.fnArray[i];
+                const args = opList.argsArray[i];
+                if (fn === OPS.save) stack.push([...ctm]);
+                else if (fn === OPS.restore) { if (stack.length) ctm = stack.pop(); pendingBox = null; }
+                else if (fn === OPS.transform && Array.isArray(args)) ctm = Util.transform(ctm, args);
+                else if (fn === OPS.paintFormXObjectBegin) {
+                    stack.push([...ctm]);
+                    if (args && Array.isArray(args[0])) ctm = Util.transform(ctm, args[0]);
+                    pendingBox = null;
+                } else if (fn === OPS.paintFormXObjectEnd) {
+                    if (stack.length) ctm = stack.pop();
+                    pendingBox = null;
+                } else if (imgOps.has(fn)) {
+                    const b = bboxFromCorners(Util.transform(viewport.transform, ctm), 0, 0, 1, 1);
+                    const bw = b.maxX - b.minX, bh = b.maxY - b.minY;
+                    if (bw >= 28 && bh >= 28 && !(bw > pageW * 0.9 && bh > pageH * 0.9)) {
+                        rawBoxes.push({ ...b, isRaster: true });
+                    }
+                } else if (fn === OPS.constructPath && args) {
+                    const totalM = Util.transform(viewport.transform, ctm);
+                    let mm = args[2];
+                    if (!mm && Array.isArray(args[1]) && args[1].length >= 2) {
+                        let lx1 = Infinity, ly1 = Infinity, lx2 = -Infinity, ly2 = -Infinity;
+                        for (let k = 0; k + 1 < args[1].length; k += 2) {
+                            lx1 = Math.min(lx1, args[1][k]); lx2 = Math.max(lx2, args[1][k]);
+                            ly1 = Math.min(ly1, args[1][k + 1]); ly2 = Math.max(ly2, args[1][k + 1]);
+                        }
+                        mm = [lx1, ly1, lx2, ly2];
+                    }
+                    if (mm && mm.length >= 4 && isFinite(mm[0])) {
+                        pendingBox = bboxFromCorners(totalM, mm[0], mm[1], mm[2], mm[3]);
+                    }
+                } else if (clipOps.has(fn)) {
+                    pendingBox = null;
+                } else if (paintOps.has(fn) && pendingBox) {
+                    const bw = pendingBox.maxX - pendingBox.minX, bh = pendingBox.maxY - pendingBox.minY;
+                    if (!(bw > pageW * 0.85 && bh > pageH * 0.85) && !(bh < 4 && bw < 160) && (bw >= 6 || bh >= 6)) {
+                        rawBoxes.push({ ...pendingBox, isRaster: false });
+                    }
+                    pendingBox = null;
+                }
+            }
+
+            const rasters = rawBoxes.filter(b => b.isRaster);
+            const vectors = clusterBoxes(rawBoxes.filter(b => !b.isRaster), 24).filter(b => (b.maxX - b.minX) >= 48 && (b.maxY - b.minY) >= 48);
+            return [...rasters, ...vectors];
+        }
+
+        function clusterBoxes(boxes, gapPx = 24) {
+            const list = boxes.map(b => ({ ...b }));
+            let changed = true;
+            while (changed) {
+                changed = false;
+                for (let i = 0; i < list.length; i++) {
+                    for (let j = i + 1; j < list.length; j++) {
+                        const a = list[i], b = list[j];
+                        if ((a.minX - gapPx <= b.maxX) && (b.minX - gapPx <= a.maxX) &&
+                            (a.minY - gapPx <= b.maxY) && (b.minY - gapPx <= a.maxY)) {
+                            a.minX = Math.min(a.minX, b.minX); a.minY = Math.min(a.minY, b.minY);
+                            a.maxX = Math.max(a.maxX, b.maxX); a.maxY = Math.max(a.maxY, b.maxY);
+                            list.splice(j, 1);
+                            changed = true;
+                            break;
+                        }
+                    }
+                    if (changed) break;
+                }
+            }
+            return list;
+        }
+
+        function extractPdfQuestionBlocks(rec) {
+            const items = rec.textItems.map(it => {
+                const m = pdfjsLib.Util.transform(rec.viewport.transform, it.transform);
+                return { str: it.str || "", x: m[4], y: m[5] };
+            }).filter(it => it.str.trim() !== "");
+
+            items.sort((a, b) => (Math.abs(a.y - b.y) > 7 ? a.y - b.y : a.x - b.x));
+
+            const lines = [];
+            items.forEach(it => {
+                const last = lines[lines.length - 1];
+                if (last && Math.abs(last.y - it.y) <= 8) last.text += " " + it.str;
+                else lines.push({ y: it.y, text: it.str });
+            });
+
+            const blocks = [];
+            for (let i = 0; i < lines.length; i++) {
+                const mQ = lines[i].text.trim().match(/^(?:Câu|Bài)\s*(\d+)\s*[:\.]/i);
+                if (mQ) {
+                    const yTop = Math.max(0, lines[i].y - 22);
+                    let yBottom = rec.canvas.height - 10;
+                    for (let j = i + 1; j < lines.length; j++) {
+                        if (/^(?:Câu|Bài)\s*\d+\s*[:\.]/i.test(lines[j].text.trim()) || /^PHẦN\s*(?:I|II|III|IV)\b/i.test(lines[j].text.trim())) {
+                            yBottom = lines[j].y - 14;
+                            break;
+                        }
+                    }
+                    const blockText = lines.filter(l => l.y >= yTop && l.y <= yBottom).map(l => l.text).join(" ");
+                    blocks.push({ pageNum: rec.pageNum, qNum: parseInt(mQ[1], 10), yTop, yBottom, textNorm: normalizeWords(blockText), rec });
+                }
+            }
+            return blocks;
+        }
+
+        function normalizeWords(str) {
+            return String(str || "").replace(/\/\/[^\n]*/g, " ").replace(/\\[a-zA-Z]+/g, " ")
+                .toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d")
+                .replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(w => w.length >= 2);
+        }
+
+        function wordOverlapScore(wordsA, wordsB) {
+            if (!wordsA.length || !wordsB.length) return 0;
+            const setB = new Set(wordsB);
+            let hit = 0;
+            wordsA.forEach(w => { if (setB.has(w)) hit++; });
+            return hit / Math.max(1, Math.min(wordsA.length, 18));
+        }
+
+        function runOneClickAutoExtract() {
+            if (!examObj || pageRecords.length === 0) return 0;
+            document.querySelectorAll(".auto-rect").forEach(el => el.remove());
+
+            const allBlocks = pageRecords.flatMap(rec => extractPdfQuestionBlocks(rec));
+            const targetKeys = new Set(Object.keys(examObj.images || {}));
+            examObj.questions.forEach(q => { if (q.imageKey) targetKeys.add(q.imageKey); });
+
+            let matchedCount = 0;
+            targetKeys.forEach(imgKey => {
+                const q = examObj.questions.find(x => x.imageKey === imgKey);
+                if (!q) return;
+
+                const qWords = normalizeWords(q.question || "");
+                const pageHintM = String(q.question || "").match(/Trang\s*(\d+)/i);
+                const cauHintM = String(q.question || "").match(/Câu\s*(\d+)/i);
+                const pageHint = pageHintM ? parseInt(pageHintM[1], 10) : null;
+                const cauHint = cauHintM ? parseInt(cauHintM[1], 10) : null;
+
+                let bestBlock = null, bestScore = -1;
+                allBlocks.forEach(b => {
+                    let score = wordOverlapScore(qWords, b.textNorm);
+                    if (pageHint && b.pageNum === pageHint) score += 0.35;
+                    if (cauHint && b.qNum === cauHint) score += 0.25;
+                    if (score > bestScore) { bestScore = score; bestBlock = b; }
+                });
+                if (!bestBlock || bestScore < 0.25) return;
+
+                const candBoxes = bestBlock.rec.visualBoxes.filter(vb => {
+                    const cy = (vb.minY + vb.maxY) / 2;
+                    return cy >= bestBlock.yTop - 10 && cy <= bestBlock.yBottom + 10;
+                });
+                if (candBoxes.length === 0) return;
+
+                candBoxes.sort((a, b) => {
+                    if (a.isRaster !== b.isRaster) return a.isRaster ? -1 : 1;
+                    return ((b.maxX - b.minX) * (b.maxY - b.minY)) - ((a.maxX - a.minX) * (a.maxY - a.minY));
+                });
+
+                const chosen = candBoxes[0];
+                const padH = chosen.isRaster ? 16 : 32;
+                const padV = chosen.isRaster ? 12 : 28;
+                const x = Math.max(0, Math.floor(chosen.minX - padH));
+                const y = Math.max(Math.max(0, Math.floor(bestBlock.yTop - 8)), Math.floor(chosen.minY - padV));
+                const x2 = Math.min(bestBlock.rec.canvas.width, Math.ceil(chosen.maxX + padH));
+                const y2 = Math.min(Math.min(bestBlock.rec.canvas.height, Math.ceil(bestBlock.yBottom + 8)), Math.ceil(chosen.maxY + padV));
+                const w = Math.max(10, x2 - x), h = Math.max(10, y2 - y);
+
+                cropAndSaveSlot(imgKey, bestBlock.rec.canvas, x, y, w, h, bestBlock.pageNum);
+
+                const rectDiv = document.createElement("div");
+                rectDiv.className = "auto-rect";
+                rectDiv.style.left = x + "px"; rectDiv.style.top = y + "px";
+                rectDiv.style.width = w + "px"; rectDiv.style.height = h + "px";
+                rectDiv.innerHTML = `<span class="auto-rect-lbl">${imgKey}</span>`;
+                bestBlock.rec.wrap.appendChild(rectDiv);
+
+                matchedCount++;
+            });
+
+            renderSlots();
+            checkReadyButtons();
+            setGlobalStatus(`⚡ Đã tự động cắt ${matchedCount}/${targetKeys.size} ảnh!`);
+            return matchedCount;
+        }
+
+        function cropAndSaveSlot(imgKey, sourceCanvas, x, y, w, h, pageNum) {
+            const c = document.createElement("canvas");
+            c.width = w; c.height = h;
+            c.getContext("2d").drawImage(sourceCanvas, x, y, w, h, 0, 0, w, h);
+            const dataUrl = c.toDataURL("image/png");
+            croppedBase64Map[imgKey] = { base64: dataUrl.split(",")[1], dataUrl, pageNum, uploaded: false, errMsg: "" };
+        }
+
+        function attachManualCrop(wrap, canvas, box, pageNum) {
+            let sx = 0, sy = 0, drawing = false;
+            wrap.addEventListener("mousedown", (e) => {
+                if (!activeKey) return;
+                const r = wrap.getBoundingClientRect();
+                sx = e.clientX - r.left; sy = e.clientY - r.top;
+                drawing = true;
+                box.style.display = "block";
+                box.style.left = sx + "px"; box.style.top = sy + "px";
+                box.style.width = "0px"; box.style.height = "0px";
+            });
+            window.addEventListener("mousemove", (e) => {
+                if (!drawing) return;
+                const r = wrap.getBoundingClientRect();
+                const cx = Math.max(0, Math.min(e.clientX - r.left, r.width));
+                const cy = Math.max(0, Math.min(e.clientY - r.top, r.height));
+                box.style.left = Math.min(sx, cx) + "px"; box.style.top = Math.min(sy, cy) + "px";
+                box.style.width = Math.abs(cx - sx) + "px"; box.style.height = Math.abs(cy - sy) + "px";
+            });
+            window.addEventListener("mouseup", () => {
+                if (!drawing) return;
+                drawing = false;
+                const w = parseFloat(box.style.width), h = parseFloat(box.style.height);
+                const x = parseFloat(box.style.left), y = parseFloat(box.style.top);
+                box.style.display = "none";
+                if (w < 12 || h < 12 || !activeKey) return;
+                cropAndSaveSlot(activeKey, canvas, x, y, w, h, pageNum);
+                renderSlots();
+                checkReadyButtons();
+            });
+        }
+
+        function renderSlots() {
+            const box = document.getElementById("slots-container");
+            const keys = new Set(Object.keys(examObj.images || {}));
+            examObj.questions.forEach(q => { if (q.imageKey) keys.add(q.imageKey); });
+            const keyArr = Array.from(keys);
+            if (!activeKey && keyArr.length > 0) activeKey = keyArr[0];
+
+            box.innerHTML = keyArr.map(k => {
+                const q = examObj.questions.find(x => x.imageKey === k);
+                const url = examObj.images[k] || "";
+                const isUploaded = url && !url.includes("placeholder");
+                const crop = croppedBase64Map[k];
+                const bk = backupMeta[k];
+
+                let cls = isUploaded && (!crop || crop.uploaded) ? "done" : (crop && crop.errMsg ? "error" : (crop ? "cropped" : ""));
+                const previewSrc = crop ? crop.dataUrl : (isUploaded ? url : "");
+                const qText = q ? q.question.replace(/\n/g, " ") : "";
+
+                let stHtml = "⏳ Chưa có ảnh";
+                if (crop && crop.errMsg) stHtml = `❌ ${crop.errMsg}`;
+                else if (isUploaded && (!crop || crop.uploaded)) {
+                    stHtml = `✅ ImgBB: ${url}` + (bk && bk.driveDirectUrl ? `<br>☁️ Drive: ${bk.driveDirectUrl}` : "");
+                } else if (crop) {
+                    stHtml = `🟡 Đã cắt (Trang ${crop.pageNum}) - Sẽ tự up khi lưu/đăng`;
+                }
+
+                return `
+                    <div class="slot-card ${k === activeKey ? 'active' : ''} ${cls}" onclick="selectSlot('${k}')">
+                        <div class="slot-head">
+                            <span class="slot-key">🖼️ ${k} ${q ? `(Câu ID ${q.id})` : ''}</span>
+                            <button class="mini-btn" onclick="event.stopPropagation(); focusCropPage('${k}')">✂️ Khoanh lại</button>
+                        </div>
+                        <div class="slot-qsnippet" title="${qText}">${qText}</div>
+                        <div class="slot-status" id="st-${k}">${stHtml}</div>
+                        <img class="slot-thumb" src="${previewSrc}" style="display:${previewSrc ? 'block' : 'none'};">
+                    </div>`;
+            }).join("");
+        }
+
+        function selectSlot(k) { activeKey = k; renderSlots(); }
+        function focusCropPage(k) {
+            selectSlot(k);
+            const crop = croppedBase64Map[k];
+            if (crop && crop.pageNum) {
+                const el = document.getElementById(`pdf-page-${crop.pageNum}`);
+                if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+            }
+        }
+
+        // =========================================================================
+        // UPLOAD SONG SONG IMGBB + GOOGLE DRIVE (CÓ RETRY KHI GAS BUSY)
+        // =========================================================================
+        async function uploadSingleToImgbbAndDrive(imgKey, base64Data) {
+            let imgbbUrl = "";
+            let imgbbErr = "";
+            try {
+                const fd = new FormData();
+                fd.append("image", base64Data);
+                const res = await fetch(`https://api.imgbb.com/1/upload?key=${CFG_IMGBB}`, { method: "POST", body: fd });
+                const json = await res.json();
+                if (json && json.success && json.data) {
+                    imgbbUrl = json.data.display_url || json.data.url || "";
+                } else {
+                    imgbbErr = (json && json.error && json.error.message) || "ImgBB từ chối";
+                }
+            } catch (e) { imgbbErr = e.message; }
+
+            let driveRes = null;
+            let driveErr = "";
+            const folderSlug = (examObj.maDe || examObj.title || "De_Thi").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 60);
+
+            for (let attempt = 1; attempt <= 3; attempt++) {
+                try {
+                    const res = await fetch(CFG_GAS, {
+                        method: "POST",
+                        headers: { "Content-Type": "text/plain;charset=utf-8" },
+                        body: JSON.stringify({
+                            action: "uploadQuestionImageBackup",
+                            path: `KHO_TAI_LIEU_PDF_WORD_ANH_VIDEO/Kho_anh_de_thi/${folderSlug}`,
+                            filename: `${imgKey}.png`,
+                            mimeType: "image/png",
+                            base64: base64Data,
+                            description: `Auto ${imgKey} - ${examObj.title || ""}`
+                        })
+                    });
+                    const json = await res.json();
+                    if (json && json.status === "success") {
+                        driveRes = json;
+                        break;
+                    }
+                    driveErr = (json && json.message) || "GAS busy";
+                } catch (e) { driveErr = e.message; }
+                await new Promise(r => setTimeout(r, 900 * attempt));
+            }
+
+            const primaryUrl = imgbbUrl || (driveRes && driveRes.directUrl) || "";
+            if (!primaryUrl) {
+                return { ok: false, error: `ImgBB(${imgbbErr}) | Drive(${driveErr})` };
+            }
+
+            examObj.images[imgKey] = primaryUrl;
+            backupMeta[imgKey] = {
+                imgbbUrl,
+                driveFileId: driveRes ? driveRes.fileId : "",
+                driveDirectUrl: driveRes ? driveRes.directUrl : "",
+                driveFileUrl: driveRes ? driveRes.fileUrl : "",
+                drivePath: driveRes ? driveRes.folderPath : ""
+            };
+            examObj.imagesBackup = backupMeta;
+
+            examObj.questions.forEach(q => {
+                if (q.imageKey === imgKey) {
+                    q.imageUrl = primaryUrl;
+                    if (driveRes) {
+                        q.imageBackupUrl = driveRes.directUrl;
+                        q.imageDriveFileId = driveRes.fileId;
+                        q.imageDriveUrl = driveRes.fileUrl;
+                        q.imageDrivePath = driveRes.folderPath;
+                        q.imageDriveFilename = driveRes.filename;
+                    }
+                }
+            });
+
+            return { ok: true, imgbbUrl, driveRes };
+        }
+
+        async function uploadAllCroppedImages(onlyPending = false) {
+            const keys = Object.keys(croppedBase64Map).filter(k => !onlyPending || !croppedBase64Map[k].uploaded);
+            if (keys.length === 0) return { total: 0, ok: 0, fail: 0 };
+
+            isBusyWorking = true;
+            checkReadyButtons();
+            let okCount = 0;
+            let failCount = 0;
+
+            for (let i = 0; i < keys.length; i++) {
+                const k = keys[i];
+                setGlobalStatus(`⏳ Đang upload ${i + 1}/${keys.length}: ${k} (ImgBB + Drive)...`);
+                const stEl = document.getElementById(`st-${k}`);
+                if (stEl) stEl.textContent = "⏳ Đang upload ImgBB & Google Drive...";
+
+                const res = await uploadSingleToImgbbAndDrive(k, croppedBase64Map[k].base64);
+                if (res.ok) {
+                    croppedBase64Map[k].uploaded = true;
+                    croppedBase64Map[k].errMsg = "";
+                    okCount++;
+                } else {
+                    croppedBase64Map[k].uploaded = false;
+                    croppedBase64Map[k].errMsg = res.error;
+                    failCount++;
+                }
+                renderSlots();
+            }
+
+            isBusyWorking = false;
+            checkReadyButtons();
+            setGlobalStatus(`✅ Đã up ${okCount}/${keys.length} ảnh lên ImgBB + Drive`);
+            return { total: keys.length, ok: okCount, fail: failCount };
+        }
+
+        async function ensureAllCropsUploadedBeforeAction() {
+            const pendingKeys = Object.keys(croppedBase64Map).filter(k => !croppedBase64Map[k].uploaded);
+            if (pendingKeys.length > 0) {
+                const res = await uploadAllCroppedImages(true);
+                if (res.fail > 0) {
+                    return confirm(`⚠️ Có ${res.fail}/${res.total} ảnh upload chưa thành công (xem dòng đỏ bên trái).\nBạn có muốn tiếp tục không?`);
+                }
+            }
+            return true;
+        }
+
+        function sanitizeExamForOutput() {
+            const cleanImages = {};
+            for (const k in (examObj.images || {})) {
+                const u = String(examObj.images[k] || "").trim();
+                if (u && !u.includes("placeholder")) cleanImages[k] = u;
+            }
+            const cleanQuestions = (examObj.questions || []).map(q => {
+                const copy = JSON.parse(JSON.stringify(q));
+                if (copy.imageUrl && copy.imageUrl.includes("placeholder")) copy.imageUrl = "";
+                if (!copy.imageUrl && copy.imageKey && cleanImages[copy.imageKey]) {
+                    copy.imageUrl = cleanImages[copy.imageKey];
+                }
+                return copy;
+            });
+            return { cleanImages, cleanQuestions };
+        }
+
+        async function exportUpdatedJs() {
+            if (!(await ensureAllCropsUploadedBeforeAction())) return;
+            const { cleanImages, cleanQuestions } = sanitizeExamForOutput();
+            const outObj = {
+                maDe: examObj.maDe || "101",
+                title: examObj.title || "ĐỀ THI",
+                password: examObj.password || "",
+                timeLimitMinutes: examObj.timeLimitMinutes || 90,
+                examStartTimeStr: examObj.examStartTimeStr || null,
+                examEndTimeStr: examObj.examEndTimeStr || null,
+                images: cleanImages,
+                imagesBackup: backupMeta,
+                questions: cleanQuestions
+            };
+            const finalStr = JSON.stringify(outObj, null, 4) + (rawFooterComment ? "\n\n" + rawFooterComment : "");
+            const blob = new Blob([finalStr], { type: "application/javascript;charset=utf-8" });
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = `${(examObj.maDe || "de_thi")}_hoan_chinh.js`;
+            a.click();
+        }
+
+        async function pushDirectlyToWeb() {
+            if (!(await ensureAllCropsUploadedBeforeAction())) return;
+            const { cleanImages, cleanQuestions } = sanitizeExamForOutput();
+
+            const cat = document.getElementById("target-class-select").value;
+            isBusyWorking = true;
+            checkReadyButtons();
+            setGlobalStatus("⏳ Đang đăng đề + ảnh lên Supabase...");
+
+            try {
+                const client = getSupa();
+                const quizId = "quiz_" + Date.now();
+                const mins = parseInt(examObj.timeLimitMinutes, 10) || 90;
+
+                const { error: qErr } = await client.from("quizzes").insert([{
+                    id: quizId,
+                    title: examObj.title,
+                    made: examObj.maDe || "101",
+                    time_limit_minutes: mins,
+                    exam_start_time: examObj.examStartTimeStr || null,
+                    exam_end_time: examObj.examEndTimeStr || null,
+                    images: cleanImages,
+                    questions: cleanQuestions,
+                    scoring_config: { mode: "option1" }
+                }]);
+                if (qErr) throw qErr;
+
+                const { error: lErr } = await client.from("custom_links").insert([{
+                    id: quizId,
+                    category_id: cat,
+                    title: examObj.title,
+                    date: new Date().toLocaleDateString("vi-VN"),
+                    url: `./thi.html?id=${quizId}&cat=${encodeURIComponent(cat)}`,
+                    badge_text: "HOT", is_hot: true, is_doc: false,
+                    avatar: "https://cdn-icons-png.flaticon.com/512/3771/3771417.png",
+                    timestamp: Date.now(),
+                    is_shuffled: true, allow_free: true,
+                    time_limit_minutes: mins,
+                    exam_start_time_str: examObj.examStartTimeStr || null,
+                    exam_end_time_str: examObj.examEndTimeStr || null,
+                    scoring_config: { mode: "option1" }
+                }]);
+                if (lErr) throw lErr;
+
+                const imgCount = Object.keys(cleanImages).length;
+                setGlobalStatus(`🎉 Đã đăng thành công (${cleanQuestions.length} câu, ${imgCount} ảnh thật)!`);
+
+                const banner = document.getElementById("result-banner");
+                const previewHref = `./thi.html?id=${quizId}&cat=${encodeURIComponent(cat)}&sbd=Trying&name=Admin&class=42&autostart=1&admin=1`;
+                banner.style.display = "flex";
+                banner.innerHTML = `
+                    <span>🎉 ĐÃ ĐĂNG ĐỀ "${examObj.title}" (${cleanQuestions.length} câu • ${imgCount} ảnh ImgBB + Drive) VÀO LỚP [${cat}] THÀNH CÔNG!</span>
+                    <a href="${previewHref}" target="_blank" style="background:#15803d; color:#fff; padding:5px 12px; border-radius:7px; text-decoration:none;">👁️ Mở xem đề vừa đăng ngay</a>
+                `;
+            } catch (err) {
+                alert("❌ Lỗi đăng lên Supabase: " + err.message);
+                setGlobalStatus("❌ Lỗi đăng Web");
+            } finally {
+                isBusyWorking = false;
+                checkReadyButtons();
+            }
+        }
+
+        // NÚT 1 PHÁT ĂN NGAY: CẮT -> UP IMGBB + DRIVE -> ĐĂNG WEB
+        async function runOneShotAllInOne() {
+            if (!examObj || pageRecords.length === 0) return;
+            const cutCount = runOneClickAutoExtract();
+            if (cutCount === 0) {
+                if (!confirm("⚠️ Không tự dò thấy ảnh nào khớp. Bạn vẫn muốn đăng đề không ảnh lên Web chứ?")) return;
+            }
+            const upRes = await uploadAllCroppedImages(true);
+            if (upRes.fail > 0) {
+                alert(`⚠️ Có ${upRes.fail} ảnh upload lỗi. Đã dừng đăng web để bạn kiểm tra lại thẻ đỏ bên trái.`);
+                return;
+            }
+            await pushDirectlyToWeb();
+        }
+    </script>
+</body>
+</html>
