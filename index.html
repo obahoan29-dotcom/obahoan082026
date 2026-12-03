@@ -277,6 +277,8 @@
     <script src="qbank-preview-pdf-exporter.js"></script>
     <!-- CẦU NỐI AUTO PDF MODAL -> KHO CHỜ XẾP -->
     <script src="qbank-auto-pdf-bridge.js"></script>
+    <!-- MODULE MỚI: SỬA CÂU / TRANG Ở CỘT GIỮA -->
+    <script src="qbank-page-edit-tools.js"></script>
 </head>
 <body>
 
@@ -551,8 +553,7 @@
             <div class="link-list" id="daythem-links-container"></div>
         </div>
     </div>
-
-    <!-- CÁC LỚP CHÍNH KHÓA -->
+<!-- CÁC LỚP CHÍNH KHÓA -->
     <div class="section-header-title blue-title">🔵 Các lớp chính khóa</div>
     <div class="dantri-nav-container">
         <div class="full-width-nav-row" id="chinhkhoa-row1-bar"></div>
@@ -1418,6 +1419,11 @@
                         <button type="button" class="btn-qbank btn-qbank-export-file" id="btn-qbank-export-file" onclick="toggleQbankExportPopover(event)" title="Mở cây thư mục ngân hàng đề để chọn và xuất ra file PDF hoặc Word">
                             <span>📤</span> <span>Xuất file</span>
                         </button>
+
+                        <!-- NÚT SỬA CÂU / TRANG CHIA ĐÔI CỘT GIỮA (CHỈ SỬA ĐÚNG TRANG ĐANG HIỂN THỊ) -->
+                        <button type="button" class="btn-qbank btn-qbank-edit-mid" id="btn-qbank-edit-page" onclick="toggleQbankPageEditMode(event)" title="Mở chế độ Sửa đề chia đôi chỉ cho đúng trang đang hiển thị (35 hoặc 50 câu, tránh mở tất cả gây chậm giật)">
+                            <span>✏️</span> <span id="btn-qbank-edit-page-text">Sửa trang</span>
+                        </button>
                     </div>
 
                     <!-- HIỂN THỊ TÊN ĐỀ GỐC ĐANG XỬ LÝ Ở CỘT GIỮA -->
@@ -1568,3 +1574,6 @@
 
 </body>
 </html>
+
+
+    
