@@ -18,7 +18,9 @@
         .btn-green { background: #10b981; } .btn-orange { background: #ea580c; } .btn-teal { background: #0d9488; }
         .btn-oneshot { background: linear-gradient(135deg, #f43f5e, #e11d48); border: 1.5px solid #fda4af; box-shadow: 0 2px 10px rgba(244,63,94,0.4); }
         .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-        .sel-class { padding: 6px 8px; border-radius: 7px; border: 1px solid #38bdf8; font-weight: 800; font-size: 12px; background: #1e293b; color: #fff; }
+        .sel-class { padding: 6px 8px; border-radius: 7px; border: 1.5px solid #38bdf8; font-weight: 800; font-size: 12px; background: #1e293b; color: #fff; max-width: 225px; cursor: pointer; }
+        .sel-class optgroup { background: #0f172a; color: #94a3b8; font-style: normal; font-weight: 900; }
+        .sel-class option { background: #1e293b; color: #ffffff; font-weight: 700; }
         .main { flex: 1; display: grid; grid-template-columns: 420px 1fr; overflow: hidden; }
         .sidebar { background: #fff; border-right: 1.5px solid #cbd5e1; padding: 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
         .slot-card { border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 9px; cursor: pointer; background: #f8fafc; transition: 0.15s; }
@@ -47,17 +49,25 @@
             <b style="color:#34d399;">⚡ AUTO PDF ➔ WEB</b>
             <label class="btn btn-blue">📄 1. Chọn PDF <input type="file" id="in-pdf" accept=".pdf" hidden></label>
             <label class="btn btn-purple">📜 2. Chọn tong.js <input type="file" id="in-js" accept=".js,.json,.txt" hidden></label>
-            <select class="sel-class" id="target-class-select">
-                <option value="them-10">📐 Thêm 10</option>
-                <option value="them-11">✍️ Thêm 11</option>
-                <option value="them-12">🎓 Thêm 12</option>
-                <option value="lop-11a">🏫 Lớp 11A</option>
-                <option value="lop-11c">🏫 Lớp 11C</option>
-                <option value="lop-10p">🏫 Lớp 10P</option>
-                <option value="lop-11e">🏫 Lớp 11E</option>
-                <option value="hsg-toan-11">🏆 HSG Toán 11</option>
+            <select class="sel-class" id="target-class-select" onchange="onTargetClassChange()" title="Chọn 1 trong 4 Kho chờ xếp hoặc 1 trong 8 Lớp để đăng">
+                <optgroup label="📦 Kho chờ xếp (Ngân hàng câu hỏi)">
+                    <option value="kho:10">📥 Kho lớp 10 chờ xếp</option>
+                    <option value="kho:11">📥 Kho lớp 11 chờ xếp</option>
+                    <option value="kho:12">📥 Kho lớp 12 chờ xếp</option>
+                    <option value="kho:hsg11">🏆 Kho lớp HSG11 chờ xếp</option>
+                </optgroup>
+                <optgroup label="🏫 Đăng thẳng lên 8 Lớp (Trang chủ)">
+                    <option value="them-10">📐 Thêm 10</option>
+                    <option value="them-11">✍️ Thêm 11</option>
+                    <option value="them-12">🎓 Thêm 12</option>
+                    <option value="lop-11a">🏫 Lớp 11A</option>
+                    <option value="lop-11c">🏫 Lớp 11C</option>
+                    <option value="lop-10p">🏫 Lớp 10P</option>
+                    <option value="lop-11e">🏫 Lớp 11E</option>
+                    <option value="hsg-toan-11">🏆 HSG Toán 11</option>
+                </optgroup>
             </select>
-            <button class="btn btn-oneshot" id="btn-oneshot" onclick="runOneShotAllInOne()" disabled title="Tự cắt hết ảnh -> Up ImgBB + Drive -> Đăng thẳng lên Web chỉ trong 1 cú bấm!">⚡ 1 PHÁT ĂN NGAY</button>
+            <button class="btn btn-oneshot" id="btn-oneshot" onclick="runOneShotAllInOne()" disabled title="Tự cắt hết ảnh -> Up ImgBB + Drive -> Đăng/Nạp thẳng chỉ trong 1 cú bấm!">⚡ 1 PHÁT ĂN NGAY</button>
         </div>
         <div class="topbar-group">
             <span id="status-global" style="font-size:11.5px; color:#fde047; font-weight:700;">Chưa nạp đủ 2 file</span>
@@ -74,10 +84,10 @@
         <div class="sidebar" id="slots-container">
             <div style="color:#475569; font-size:12.5px; line-height:1.6;">
                 <b>Hướng dẫn dùng "1 phát ăn ngay":</b><br>
-                • <b>Bước 1:</b> Chọn <b>PDF đề gốc</b>, chọn <b>tong...js</b>, chọn <b>Lớp</b>.<br>
+                • <b>Bước 1:</b> Chọn <b>PDF đề gốc</b>, chọn <b>tong...js</b>, chọn <b>Kho chờ xếp</b> hoặc <b>Lớp</b>.<br>
                 • <b>Bước 2:</b> Bấm <b>[⚡ 1 PHÁT ĂN NGAY]</b>.<br>
-                Hệ thống sẽ tự cắt toàn bộ ảnh, tự upload lên <b>ImgBB + Google Drive</b>, tự gắn link thật vào file và đăng lên Web.<br><br>
-                <i>Hoặc muốn kiểm tra hình cắt trước khi đăng: bấm <b>[✂️ Cắt ảnh trước]</b> ➔ xem/khoanh lại nếu cần ➔ bấm <b>[🚀 Đăng Web]</b> hoặc <b>[💾 Tải .js]</b> (tự động up ảnh nếu chưa up!).</i>
+                Hệ thống sẽ tự cắt toàn bộ ảnh, tự upload lên <b>ImgBB + Google Drive</b>, tự gắn link thật vào file và nạp thẳng vào Kho chờ xếp hoặc đăng lên Lớp.<br><br>
+                <i>Hoặc muốn kiểm tra hình cắt trước khi đăng: bấm <b>[✂️ Cắt ảnh trước]</b> ➔ xem/khoanh lại nếu cần ➔ bấm <b>[📥 Nạp vào Kho] / [🚀 Đăng Web]</b> hoặc <b>[💾 Tải .js]</b> (tự động up ảnh nếu chưa up!).</i>
             </div>
         </div>
         <div class="viewer" id="pdf-viewer"></div>
@@ -98,6 +108,14 @@
         let croppedBase64Map = {}; // key -> { base64, dataUrl, pageNum, uploaded, errMsg }
         let backupMeta = {};
         let isBusyWorking = false;
+        let activeCropDrag = null;
+
+        function escHtml(s) {
+            return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        }
+        function escAttr(s) {
+            return escHtml(s).replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+        }
 
         function getSupa() {
             if (typeof getSupabaseClient === "function" && getSupabaseClient()) return getSupabaseClient();
@@ -107,6 +125,80 @@
         function setGlobalStatus(txt) {
             document.getElementById("status-global").textContent = txt;
         }
+
+        function onTargetClassChange() {
+            const sel = document.getElementById("target-class-select");
+            const btnPush = document.getElementById("btn-push-web");
+            if (!sel || !btnPush) return;
+            if (sel.value.startsWith("kho:")) {
+                btnPush.textContent = "📥 Nạp vào Kho (tự up ảnh)";
+                btnPush.title = "Tự up ảnh còn thiếu rồi nạp thẳng file đề hoàn chỉnh vào Kho chờ xếp đã chọn";
+            } else {
+                btnPush.textContent = "🚀 Đăng Web (tự up ảnh)";
+                btnPush.title = "Tự up ảnh còn thiếu rồi đăng thẳng đề lên lớp đã chọn trên trang chủ";
+            }
+        }
+
+        // Khởi tạo tùy chọn mặc định theo ngữ cảnh nhúng modal hay mở độc lập
+        (function initTargetSelectDefault() {
+            const params = new URLSearchParams(window.location.search);
+            const isEmbedded = params.get("embedded") === "1";
+            const preKho = params.get("kho");
+            const sel = document.getElementById("target-class-select");
+            if (sel) {
+                if (preKho && Array.from(sel.options).some(o => o.value === preKho)) {
+                    sel.value = preKho;
+                } else if (isEmbedded) {
+                    sel.value = "kho:10";
+                } else {
+                    sel.value = "them-10";
+                }
+            }
+            onTargetClassChange();
+        })();
+
+        // Một bộ listener duy nhất cho thao tác khoanh tay (tránh nhân bản khi nạp nhiều PDF)
+        window.addEventListener("mousemove", (e) => {
+            if (!activeCropDrag) return;
+            const { wrap, box, sx, sy } = activeCropDrag;
+            const r = wrap.getBoundingClientRect();
+            const cx = Math.max(0, Math.min(e.clientX - r.left, r.width));
+            const cy = Math.max(0, Math.min(e.clientY - r.top, r.height));
+            box.style.left = Math.min(sx, cx) + "px";
+            box.style.top = Math.min(sy, cy) + "px";
+            box.style.width = Math.abs(cx - sx) + "px";
+            box.style.height = Math.abs(cy - sy) + "px";
+        });
+
+        window.addEventListener("mouseup", () => {
+            if (!activeCropDrag) return;
+            const { canvas, box, pageNum } = activeCropDrag;
+            activeCropDrag = null;
+            const w = parseFloat(box.style.width), h = parseFloat(box.style.height);
+            const x = parseFloat(box.style.left), y = parseFloat(box.style.top);
+            box.style.display = "none";
+            if (w < 12 || h < 12 || !activeKey) return;
+            cropAndSaveSlot(activeKey, canvas, x, y, w, h, pageNum);
+            renderSlots();
+            checkReadyButtons();
+        });
+
+        // Nhận phản hồi từ trang chủ khi nạp vào Kho chờ xếp
+        window.addEventListener("message", (ev) => {
+            const msg = ev && ev.data;
+            if (!msg || msg.type !== "QBANK_AUTOPDF_IMPORT_ACK") return;
+            isBusyWorking = false;
+            checkReadyButtons();
+            if (msg.ok) {
+                setGlobalStatus("🎉 " + (msg.message || "Đã nạp đề vào Kho thành công!"));
+                const banner = document.getElementById("result-banner");
+                banner.style.display = "flex";
+                banner.innerHTML = `<span>🎉 ${escHtml(msg.message || "Đã nạp đề có ảnh thật vào Kho chờ xếp thành công!")}</span>`;
+            } else {
+                setGlobalStatus("❌ " + (msg.message || "Lỗi nạp vào Kho"));
+                alert("❌ " + (msg.message || "Không thể nạp tự động vào Kho. Hãy dùng nút [💾 Tải .js] rồi nạp thủ công."));
+            }
+        });
 
         function parseJsWithFooter(text) {
             const lastBrace = text.lastIndexOf("}");
@@ -176,6 +268,7 @@
                 if (!examObj.images) examObj.images = {};
                 backupMeta = examObj.imagesBackup || {};
                 croppedBase64Map = {};
+                activeKey = null;
                 renderSlots();
                 checkReadyButtons();
                 setGlobalStatus(`✅ Đã nạp JS (${examObj.questions.length} câu)`);
@@ -394,7 +487,7 @@
                 rectDiv.className = "auto-rect";
                 rectDiv.style.left = x + "px"; rectDiv.style.top = y + "px";
                 rectDiv.style.width = w + "px"; rectDiv.style.height = h + "px";
-                rectDiv.innerHTML = `<span class="auto-rect-lbl">${imgKey}</span>`;
+                rectDiv.innerHTML = `<span class="auto-rect-lbl">${escHtml(imgKey)}</span>`;
                 bestBlock.rec.wrap.appendChild(rectDiv);
 
                 matchedCount++;
@@ -415,34 +508,17 @@
         }
 
         function attachManualCrop(wrap, canvas, box, pageNum) {
-            let sx = 0, sy = 0, drawing = false;
             wrap.addEventListener("mousedown", (e) => {
                 if (!activeKey) return;
                 const r = wrap.getBoundingClientRect();
-                sx = e.clientX - r.left; sy = e.clientY - r.top;
-                drawing = true;
+                const sx = e.clientX - r.left;
+                const sy = e.clientY - r.top;
+                activeCropDrag = { wrap, canvas, box, pageNum, sx, sy };
                 box.style.display = "block";
-                box.style.left = sx + "px"; box.style.top = sy + "px";
-                box.style.width = "0px"; box.style.height = "0px";
-            });
-            window.addEventListener("mousemove", (e) => {
-                if (!drawing) return;
-                const r = wrap.getBoundingClientRect();
-                const cx = Math.max(0, Math.min(e.clientX - r.left, r.width));
-                const cy = Math.max(0, Math.min(e.clientY - r.top, r.height));
-                box.style.left = Math.min(sx, cx) + "px"; box.style.top = Math.min(sy, cy) + "px";
-                box.style.width = Math.abs(cx - sx) + "px"; box.style.height = Math.abs(cy - sy) + "px";
-            });
-            window.addEventListener("mouseup", () => {
-                if (!drawing) return;
-                drawing = false;
-                const w = parseFloat(box.style.width), h = parseFloat(box.style.height);
-                const x = parseFloat(box.style.left), y = parseFloat(box.style.top);
-                box.style.display = "none";
-                if (w < 12 || h < 12 || !activeKey) return;
-                cropAndSaveSlot(activeKey, canvas, x, y, w, h, pageNum);
-                renderSlots();
-                checkReadyButtons();
+                box.style.left = sx + "px";
+                box.style.top = sy + "px";
+                box.style.width = "0px";
+                box.style.height = "0px";
             });
         }
 
@@ -453,6 +529,11 @@
             const keyArr = Array.from(keys);
             if (!activeKey && keyArr.length > 0) activeKey = keyArr[0];
 
+            if (keyArr.length === 0) {
+                box.innerHTML = `<div style="color:#475569; font-size:12.5px; padding:8px; line-height:1.5;">✅ Đã nạp đề <b>${escHtml(examObj.title || "")}</b> (${examObj.questions.length} câu).<br>Đề này không có <code>imageKey</code> nào cần cắt ảnh. Bạn có thể bấm thẳng <b>[📥 Nạp vào Kho]</b> hoặc <b>[🚀 Đăng Web]</b>!</div>`;
+                return;
+            }
+
             box.innerHTML = keyArr.map(k => {
                 const q = examObj.questions.find(x => x.imageKey === k);
                 const url = examObj.images[k] || "";
@@ -462,25 +543,25 @@
 
                 let cls = isUploaded && (!crop || crop.uploaded) ? "done" : (crop && crop.errMsg ? "error" : (crop ? "cropped" : ""));
                 const previewSrc = crop ? crop.dataUrl : (isUploaded ? url : "");
-                const qText = q ? q.question.replace(/\n/g, " ") : "";
+                const qText = q ? String(q.question || "").replace(/\n/g, " ") : "";
 
                 let stHtml = "⏳ Chưa có ảnh";
-                if (crop && crop.errMsg) stHtml = `❌ ${crop.errMsg}`;
+                if (crop && crop.errMsg) stHtml = `❌ ${escHtml(crop.errMsg)}`;
                 else if (isUploaded && (!crop || crop.uploaded)) {
-                    stHtml = `✅ ImgBB: ${url}` + (bk && bk.driveDirectUrl ? `<br>☁️ Drive: ${bk.driveDirectUrl}` : "");
+                    stHtml = `✅ ImgBB: ${escHtml(url)}` + (bk && bk.driveDirectUrl ? `<br>☁️ Drive: ${escHtml(bk.driveDirectUrl)}` : "");
                 } else if (crop) {
                     stHtml = `🟡 Đã cắt (Trang ${crop.pageNum}) - Sẽ tự up khi lưu/đăng`;
                 }
 
                 return `
-                    <div class="slot-card ${k === activeKey ? 'active' : ''} ${cls}" onclick="selectSlot('${k}')">
+                    <div class="slot-card ${k === activeKey ? 'active' : ''} ${cls}" onclick="selectSlot('${escAttr(k)}')">
                         <div class="slot-head">
-                            <span class="slot-key">🖼️ ${k} ${q ? `(Câu ID ${q.id})` : ''}</span>
-                            <button class="mini-btn" onclick="event.stopPropagation(); focusCropPage('${k}')">✂️ Khoanh lại</button>
+                            <span class="slot-key">🖼️ ${escHtml(k)} ${q ? `(Câu ID ${escHtml(q.id)})` : ''}</span>
+                            <button class="mini-btn" onclick="event.stopPropagation(); focusCropPage('${escAttr(k)}')">✂️ Khoanh lại</button>
                         </div>
-                        <div class="slot-qsnippet" title="${qText}">${qText}</div>
-                        <div class="slot-status" id="st-${k}">${stHtml}</div>
-                        <img class="slot-thumb" src="${previewSrc}" style="display:${previewSrc ? 'block' : 'none'};">
+                        <div class="slot-qsnippet" title="${escAttr(qText)}">${escHtml(qText)}</div>
+                        <div class="slot-status" id="st-${escAttr(k)}">${stHtml}</div>
+                        <img class="slot-thumb" src="${escAttr(previewSrc)}" style="display:${previewSrc ? 'block' : 'none'};">
                     </div>`;
             }).join("");
         }
@@ -634,20 +715,24 @@
             return { cleanImages, cleanQuestions };
         }
 
-        async function exportUpdatedJs() {
-            if (!(await ensureAllCropsUploadedBeforeAction())) return;
+        function buildOutputExamObj() {
             const { cleanImages, cleanQuestions } = sanitizeExamForOutput();
-            const outObj = {
+            return {
                 maDe: examObj.maDe || "101",
                 title: examObj.title || "ĐỀ THI",
                 password: examObj.password || "",
-                timeLimitMinutes: examObj.timeLimitMinutes || 90,
+                timeLimitMinutes: parseInt(examObj.timeLimitMinutes, 10) || 90,
                 examStartTimeStr: examObj.examStartTimeStr || null,
                 examEndTimeStr: examObj.examEndTimeStr || null,
                 images: cleanImages,
                 imagesBackup: backupMeta,
                 questions: cleanQuestions
             };
+        }
+
+        async function exportUpdatedJs() {
+            if (!(await ensureAllCropsUploadedBeforeAction())) return;
+            const outObj = buildOutputExamObj();
             const finalStr = JSON.stringify(outObj, null, 4) + (rawFooterComment ? "\n\n" + rawFooterComment : "");
             const blob = new Blob([finalStr], { type: "application/javascript;charset=utf-8" });
             const a = document.createElement("a");
@@ -658,9 +743,63 @@
 
         async function pushDirectlyToWeb() {
             if (!(await ensureAllCropsUploadedBeforeAction())) return;
-            const { cleanImages, cleanQuestions } = sanitizeExamForOutput();
 
-            const cat = document.getElementById("target-class-select").value;
+            const sel = document.getElementById("target-class-select");
+            const cat = sel.value;
+            const selectedLabel = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : cat;
+
+            // NHÁNH 1: NẠP THẲNG VÀO 1 TRONG 4 KHO CHỜ XẾP (TRONG NGÂN HÀNG CÂU HỎI)
+            if (cat.startsWith("kho:")) {
+                const outObj = buildOutputExamObj();
+                const pureJsonStr = JSON.stringify(outObj, null, 2);
+                const fileName = `${String(outObj.maDe || "de_thi").replace(/[^a-zA-Z0-9_-]/g, "_")}_hoan_chinh.json`;
+
+                if (window.parent && window.parent !== window) {
+                    isBusyWorking = true;
+                    checkReadyButtons();
+                    setGlobalStatus(`⏳ Đang nạp đề vào ${selectedLabel}...`);
+                    window.parent.postMessage({
+                        type: "QBANK_AUTOPDF_IMPORT_TO_KHO",
+                        khoTarget: cat,
+                        khoLabel: selectedLabel,
+                        examObj: outObj,
+                        fileName,
+                        fileContent: pureJsonStr
+                    }, "*");
+                    // Safety unlock nếu parent không kịp trả ACK
+                    setTimeout(() => {
+                        if (isBusyWorking) {
+                            isBusyWorking = false;
+                            checkReadyButtons();
+                        }
+                    }, 4000);
+                } else {
+                    // Đang mở trực tiếp file HTML ngoài (standalone): lưu tạm + tải file .json
+                    try {
+                        localStorage.setItem("pending_autopdf_qbank_import", JSON.stringify({
+                            khoTarget: cat,
+                            khoLabel: selectedLabel,
+                            fileName,
+                            fileContent: pureJsonStr,
+                            savedAt: Date.now()
+                        }));
+                    } catch (e) {}
+                    const blob = new Blob([pureJsonStr], { type: "application/json;charset=utf-8" });
+                    const a = document.createElement("a");
+                    a.href = URL.createObjectURL(blob);
+                    a.download = fileName;
+                    a.click();
+
+                    const banner = document.getElementById("result-banner");
+                    banner.style.display = "flex";
+                    banner.innerHTML = `<span>📦 Đã gắn đủ ${Object.keys(outObj.images).length} ảnh &amp; tải file <b>${escHtml(fileName)}</b> cho <b>${escHtml(selectedLabel)}</b>! Hãy mở Modal Tạo câu hỏi ở Trang chủ để nạp (hoặc dùng nút [🖼️ Up file đề có ảnh] bên trong Web để nạp trực tiếp 1 chạm).</span>`;
+                    setGlobalStatus(`✅ Đã xuất file cho ${selectedLabel}!`);
+                }
+                return;
+            }
+
+            // NHÁNH 2: ĐĂNG THẲNG LÊN 1 TRONG 8 LỚP TRANG CHỦ
+            const { cleanImages, cleanQuestions } = sanitizeExamForOutput();
             isBusyWorking = true;
             checkReadyButtons();
             setGlobalStatus("⏳ Đang đăng đề + ảnh lên Supabase...");
@@ -707,9 +846,18 @@
                 const previewHref = `./thi.html?id=${quizId}&cat=${encodeURIComponent(cat)}&sbd=Trying&name=Admin&class=42&autostart=1&admin=1`;
                 banner.style.display = "flex";
                 banner.innerHTML = `
-                    <span>🎉 ĐÃ ĐĂNG ĐỀ "${examObj.title}" (${cleanQuestions.length} câu • ${imgCount} ảnh ImgBB + Drive) VÀO LỚP [${cat}] THÀNH CÔNG!</span>
-                    <a href="${previewHref}" target="_blank" style="background:#15803d; color:#fff; padding:5px 12px; border-radius:7px; text-decoration:none;">👁️ Mở xem đề vừa đăng ngay</a>
+                    <span>🎉 ĐÃ ĐĂNG ĐỀ "${escHtml(examObj.title)}" (${cleanQuestions.length} câu • ${imgCount} ảnh ImgBB + Drive) VÀO LỚP [${escHtml(cat)}] THÀNH CÔNG!</span>
+                    <a href="${escAttr(previewHref)}" target="_blank" style="background:#15803d; color:#fff; padding:5px 12px; border-radius:7px; text-decoration:none;">👁️ Mở xem đề vừa đăng ngay</a>
                 `;
+
+                if (window.parent && window.parent !== window) {
+                    window.parent.postMessage({
+                        type: "QBANK_AUTOPDF_PUBLISHED_CLASS",
+                        category: cat,
+                        quizId,
+                        title: examObj.title
+                    }, "*");
+                }
             } catch (err) {
                 alert("❌ Lỗi đăng lên Supabase: " + err.message);
                 setGlobalStatus("❌ Lỗi đăng Web");
@@ -719,16 +867,16 @@
             }
         }
 
-        // NÚT 1 PHÁT ĂN NGAY: CẮT -> UP IMGBB + DRIVE -> ĐĂNG WEB
+        // NÚT 1 PHÁT ĂN NGAY: CẮT -> UP IMGBB + DRIVE -> NẠP KHO / ĐĂNG WEB
         async function runOneShotAllInOne() {
             if (!examObj || pageRecords.length === 0) return;
             const cutCount = runOneClickAutoExtract();
             if (cutCount === 0) {
-                if (!confirm("⚠️ Không tự dò thấy ảnh nào khớp. Bạn vẫn muốn đăng đề không ảnh lên Web chứ?")) return;
+                if (!confirm("⚠️ Không tự dò thấy ảnh nào khớp. Bạn vẫn muốn tiếp tục đăng/nạp đề không ảnh chứ?")) return;
             }
             const upRes = await uploadAllCroppedImages(true);
             if (upRes.fail > 0) {
-                alert(`⚠️ Có ${upRes.fail} ảnh upload lỗi. Đã dừng đăng web để bạn kiểm tra lại thẻ đỏ bên trái.`);
+                alert(`⚠️ Có ${upRes.fail} ảnh upload lỗi. Đã dừng để bạn kiểm tra lại thẻ đỏ bên trái.`);
                 return;
             }
             await pushDirectlyToWeb();
