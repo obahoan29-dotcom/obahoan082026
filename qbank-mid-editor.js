@@ -1,13 +1,14 @@
 // =========================================================
 // FILE: qbank-mid-editor.js
 // MODULE 3/4 CỦA HỆ THỐNG NGÂN HÀNG ĐỀ:
-// - BỎ NÚT "✏️ SỬA ĐỀ" TRÊN THANH CÔNG CỤ TRÊN CÙNG CỘT GIỮA
-// - MỞ CHẾ ĐỘ SỬA ĐỀ CHIA ĐÔI MÀN HÌNH NGAY KHI BẤM "✏️ SỬA" TRÊN TỪNG CÂU HỎI
-// - TỰ ĐỘNG CUỘN & TÔ SÁNG ĐÚNG CÂU VỪA BẤM Ở CẢ 2 NỬA TRÁI & PHẢI
+// - HỖ TRỢ ĐỒNG THỜI 2 CHẾ ĐỘ SỬA CHIA ĐÔI CỘT GIỮA:
+//   1) BẤM "✏️ Sửa" TRÊN TỪNG CÂU -> CHỈ CHIA ĐÔI SỬA ĐÚNG 1 CÂU ĐÓ (BẢO TOÀN 100% TÍNH NĂNG)
+//   2) BẤM "✏️ Sửa trang" TRÊN TOOLBAR -> CHỈ CHIA ĐÔI SỬA ĐÚNG CÁC CÂU CỦA TRANG ĐANG XEM (50 / 35 CÂU)
+// - TỐI ƯU SINGLE-CARD DEBOUNCED MATHJAX: GÕ ĐÂU RENDER LẠI ĐÚNG 1 THẺ CÂU ĐÓ, KHÔNG GIẬT LAG
 // - GẮN THÔNG BÁO TRẠNG THÁI LƯU NGẦM LÊN DRIVE NGAY TRÊN TIÊU ĐỀ CÂU HỎI (.soide-preview-head-row)
 // - HỖ TRỢ UPLOAD ẢNH 2 TẦNG (IMGBB + NGẦM DRIVE BẮT BUỘC), NÚT "✅ Đã lưu Drive" & "🔄 Tải lại ảnh"
 // - TỰ ĐỘNG NHẬN DIỆN & ÁP DỤNG CÁC Ô 💻 MÃ THÔ ĐANG MỞ KHI BẤM ⚡ UPDATE
-// - ĐỒNG BỘ THẲNG LÊN SUPABASE NGAY KHI BẤM ⚡ UPDATE
+// - ĐỒNG BỘ THẲNG LÊN SUPABASE & TRẢ CÂU ĐÃ SỬA VỀ ĐÚNG VỊ TRÍ BAN ĐẦU KHI BẤM ⚡ UPDATE
 // =========================================================
 
 let _qbEditResizerInitialized = false;
@@ -16,9 +17,6 @@ let _qbEditLastSyncedRightToLeft = null;
 let _qbEditLastSyncedLeftToRight = null;
 
 function ensureQbankMidEditControlsInDOM() {
-    const oldTopEditBtn = document.getElementById("btn-qbank-toggle-edit-mode");
-    if (oldTopEditBtn) oldTopEditBtn.remove();
-
     const colMid = document.getElementById("qbank-col-mid");
     if (colMid && !document.getElementById("qbank-mid-edit-workspace")) {
         const ws = document.createElement("div");
@@ -68,6 +66,9 @@ function ensureQbankMidEditControlsInDOM() {
         setupQbEditResizerAndDrop();
         setupQbEditDualScrollSync();
     }
+    if (typeof ensureQbEditTopbarExtraTools === "function") {
+        ensureQbEditTopbarExtraTools();
+    }
 }
 
 function toggleQbankMidEditMode(focusQId = null) {
@@ -75,53 +76,102 @@ function toggleQbankMidEditMode(focusQId = null) {
     else openQbankMidEditMode(focusQId);
 }
 
-function openQbankMidEditMode(focusQId = null) {
+function openQbankMidEditMode(focusQId = null, options = {}) {
     if (!requireQbankAdminOrPrompt()) return;
 
     const nav = qbankState.pendingNav || { mode: "none", khoId: null, examId: null };
-    const hasPartOrLevelFilter = Boolean(qbankState.activeFilter.part || qbankState.activeFilter.level);
+    const hasPartOrLevelFilter = Boolean(
+        qbankState.activeFilter.part ||
+        qbankState.activeFilter.level ||
+        (qbankState.searchQuery || "").trim()
+    );
+
     if (!focusQId && (nav.mode === "root" || nav.mode === "kho") && !qbankState.activeFilter.folderId && !hasPartOrLevelFilter) {
-        showQbankToast("⚠️ Hãy bấm vào tên 1 Đề (hoặc chọn 1 thư mục bên trái) trước khi sửa!", "warning");
+        showQbankToast("⚠️ Hãy bấm vào tên 1 Đề (hoặc chọn 1 thư mục bên trái) trước khi sửa trang!", "warning");
         return;
     }
 
     ensureQbankMidEditControlsInDOM();
-    let visibleList = getFilteredAndSortedQuestions();
 
-    if (visibleList.length > 120) {
-        const pageSize = qbankState.pageSize || 50;
-        let targetPage = qbankState.currentMidPage || 1;
-        if (focusQId) {
-            const foundIdx = visibleList.findIndex(q => q && String(q.id) === String(focusQId));
-            if (foundIdx !== -1) {
-                targetPage = Math.floor(foundIdx / pageSize) + 1;
-            }
+    const allFiltered = getFilteredAndSortedQuestions();
+    let visibleList = [];
+    let editScope = "page";
+    let editingPageInfo = { page: 1, totalPages: 1, totalItems: 0, pageSize: qbankState.pageSize || 50 };
+
+    if (focusQId) {
+        // CHẾ ĐỘ 2: BẤM "✏️ SỬA" TRÊN 1 CÂU -> CHỈ MỞ CHIA ĐÔI SỬA ĐÚNG 1 CÂU ĐÓ
+        editScope = "single";
+        const singleTarget =
+            allFiltered.find(q => q && String(q.id) === String(focusQId)) ||
+            (qbankState.rawQuestions || []).find(q => q && String(q.id) === String(focusQId));
+        if (!singleTarget) {
+            showQbankToast("⚠️ Không tìm thấy câu hỏi cần sửa!", "warning");
+            return;
         }
-        const startIdx = (targetPage - 1) * pageSize;
-        visibleList = visibleList.slice(startIdx, startIdx + pageSize);
+        visibleList = [singleTarget];
+        editingPageInfo = {
+            page: qbankState.currentMidPage || 1,
+            totalPages: Math.max(1, Math.ceil(allFiltered.length / (qbankState.pageSize || 50))),
+            totalItems: 1,
+            pageSize: 1
+        };
+    } else {
+        // CHẾ ĐỘ 1: BẤM "✏️ SỬA TRANG" -> CHỈ NẠP ĐÚNG CÁC CÂU CỦA TRANG HIỆN TẠI (50 HOẶC 35 CÂU)
+        editScope = "page";
+        const paged = (typeof paginateQbankQuestionsList === "function")
+            ? paginateQbankQuestionsList(allFiltered)
+            : {
+                items: allFiltered.slice(0, qbankState.pageSize || 50),
+                page: 1,
+                pageSize: qbankState.pageSize || 50,
+                total: allFiltered.length,
+                totalPages: Math.max(1, Math.ceil(allFiltered.length / (qbankState.pageSize || 50)))
+            };
+        visibleList = paged.items || [];
+        editingPageInfo = {
+            page: paged.page || 1,
+            totalPages: paged.totalPages || 1,
+            totalItems: paged.total || 0,
+            pageSize: paged.pageSize || 50
+        };
+        if (visibleList.length === 0) {
+            showQbankToast("⚠️ Trang hiện tại chưa có câu hỏi nào để sửa!", "warning");
+            return;
+        }
     }
 
     const clonedQ = JSON.parse(JSON.stringify(visibleList));
 
     let activePendingExamId = null;
     let activePendingKhoId = null;
-    let activeTitle = qbankState.currentExamTitle || qbankState.activeFilter.folderName || "NGÂN HÀNG ĐỀ";
+    let allowRenamePendingExam = false;
+    let activeTitle = qbankState.activeFilter.folderName || qbankState.currentExamTitle || "NGÂN HÀNG ĐỀ";
 
     if (!qbankState.activeFilter.folderId && nav.mode === "exam" && nav.examId) {
         const ex = (qbankState.pendingExams || []).find(e => e.id === nav.examId);
         activePendingExamId = nav.examId;
         activePendingKhoId = (ex && ex.khoId) || nav.khoId || null;
         if (ex && ex.title) activeTitle = ex.title;
+        if (editScope === "page" && !hasPartOrLevelFilter) {
+            allowRenamePendingExam = true;
+        }
     } else if (focusQId) {
-        const focusedQ = clonedQ.find(q => q && String(q.id) === String(focusQId));
-        if (focusedQ && focusedQ.pendingExamId) {
-            activePendingExamId = focusedQ.pendingExamId;
-            activePendingKhoId = focusedQ.pendingKhoId || null;
+        const focusedQ = clonedQ[0];
+        if (focusedQ) {
+            if (focusedQ.pendingExamId) {
+                activePendingExamId = focusedQ.pendingExamId;
+                activePendingKhoId = focusedQ.pendingKhoId || null;
+            }
             if (focusedQ.sourceExam) activeTitle = focusedQ.sourceExam;
+            else if (focusedQ.folderName) activeTitle = focusedQ.folderName;
         }
     }
 
     qbankMidEditState.isActive = true;
+    qbankMidEditState.editScope = editScope;
+    qbankMidEditState.singleFocusQId = focusQId ? String(focusQId) : null;
+    qbankMidEditState.editingPageInfo = editingPageInfo;
+    qbankMidEditState.allowRenamePendingExam = allowRenamePendingExam;
     qbankMidEditState.questions = clonedQ;
     qbankMidEditState.images = JSON.parse(JSON.stringify(qbankState.imagesMap || {}));
     qbankMidEditState.editingSourceIds = new Set(clonedQ.map(q => String(q.id)));
@@ -132,6 +182,7 @@ function openQbankMidEditMode(focusQId = null) {
     qbankMidEditState.timeLimitMinutes = 90;
     qbankMidEditState.editorMode = "cards";
     qbankMidEditState.rawEditingCardIds = new Set();
+    qbankMidEditState.dirtyCardIds = new Set();
     qbankMidEditState.isDirty = false;
 
     const midExamBar = document.getElementById("qbank-mid-exam-bar"), matrixBar = document.getElementById("qbank-matrix-bar");
@@ -144,18 +195,26 @@ function openQbankMidEditMode(focusQId = null) {
     qbEditSetMode("cards");
     qbEditRenderBothSides();
 
+    if (typeof syncQbEditTopbarExtraUI === "function") syncQbEditTopbarExtraUI();
+    if (typeof updateQbankPageEditButtonUI === "function") updateQbankPageEditButtonUI();
+
     setTimeout(() => {
         qbEditAutoResizeAllTextareas();
+        const leftPane = document.getElementById("qb-edit-left-pane");
+        const rightPane = document.getElementById("qb-edit-right-pane");
         if (focusQId) {
-            qbEditScrollToLeftPreview(focusQId, true);
-            qbEditScrollToRightEditor(focusQId, true);
+            qbEditScrollToLeftPreview(focusQId, false);
+            qbEditScrollToRightEditor(focusQId, false);
+        } else {
+            if (leftPane) leftPane.scrollTop = 0;
+            if (rightPane) rightPane.scrollTop = 0;
         }
-    }, 80);
+    }, 60);
 
     showQbankToast(
-        focusQId
-            ? `✏️ Đã mở Sửa đề chia đôi ngay tại câu đang chọn (${clonedQ.length} câu)!`
-            : `✏️ Đã mở chế độ Sửa đề chia đôi màn hình (${clonedQ.length} câu)!`,
+        editScope === "single"
+            ? `✏️ Đang sửa riêng 1 câu (${clonedQ[0].matrixId || ("Câu " + (clonedQ[0].origIndex || 1))})!`
+            : `✏️ Đã mở Sửa Trang ${editingPageInfo.page}/${editingPageInfo.totalPages} (${clonedQ.length} câu)!`,
         "info"
     );
 }
@@ -170,8 +229,12 @@ async function closeQbankMidEditMode(forceSkipPrompt = false) {
     }
     qbankMidEditState.isActive = false;
     qbankMidEditState.isDirty = false;
+    qbankMidEditState.editScope = null;
+    qbankMidEditState.singleFocusQId = null;
+    qbankMidEditState.allowRenamePendingExam = false;
     qbankMidEditState.pendingExamId = null;
     qbankMidEditState.pendingKhoId = null;
+    if (qbankMidEditState.dirtyCardIds instanceof Set) qbankMidEditState.dirtyCardIds.clear();
 
     const midExamBar = document.getElementById("qbank-mid-exam-bar"), matrixBar = document.getElementById("qbank-matrix-bar");
     const qList = document.getElementById("qbank-questions-list"), ws = document.getElementById("qbank-mid-edit-workspace");
@@ -185,6 +248,7 @@ async function closeQbankMidEditMode(forceSkipPrompt = false) {
     renderQbankQuestions();
     updateQbankMatrixStats();
     if (typeof updateQbankBuilderStats === "function") updateQbankBuilderStats();
+    if (typeof updateQbankPageEditButtonUI === "function") updateQbankPageEditButtonUI();
 }
 
 function qbEditGetPartType(q) { return getQbankQuestionPart(q); }
@@ -284,10 +348,14 @@ function qbEditUpdateMeta() {
     if (m) qbankMidEditState.maDe = m.value;
     if (min) qbankMidEditState.timeLimitMinutes = parseInt(min.value, 10) || 90;
     qbankMidEditState.isDirty = true;
-    qbEditDebouncedLivePreview();
+    if (typeof updateQbEditDirtyIndicatorUI === "function") updateQbEditDirtyIndicatorUI();
 }
 
-function qbEditRenderBothSides() { qbEditRenderRightEditor(); qbEditRenderLeftLivePreview(); }
+function qbEditRenderBothSides() {
+    qbEditRenderRightEditor();
+    qbEditRenderLeftLivePreview();
+    if (typeof syncQbEditTopbarExtraUI === "function") syncQbEditTopbarExtraUI();
+}
 
 function qbEditRenderRightEditor() {
     const t = document.getElementById("qb-edit-meta-title"), m = document.getElementById("qb-edit-meta-made"), min = document.getElementById("qb-edit-meta-minutes");
@@ -299,11 +367,13 @@ function qbEditRenderRightEditor() {
     if (!cardsContainer) return;
     cardsContainer.innerHTML = "";
     const questions = qbankMidEditState.questions || [];
+    const dirtySet = (qbankMidEditState.dirtyCardIds instanceof Set) ? qbankMidEditState.dirtyCardIds : new Set();
 
     questions.forEach((q, qIdx) => {
         const palette = QBANK_EDIT_THEME_PALETTES[qIdx % QBANK_EDIT_THEME_PALETTES.length];
         const card = document.createElement("div");
-        card.className = "soide-editor-qcard";
+        const isDirtyCard = dirtySet.has(String(q.id));
+        card.className = "soide-editor-qcard" + (isDirtyCard ? " is-dirty-card" : "");
         card.id = `qb-edit-qcard-${q.id}`;
         card.dataset.qid = String(q.id);
         card.style.background = palette.bg;
@@ -321,7 +391,7 @@ function qbEditRenderRightEditor() {
             cardBodyHtml = `
                 <div class="soide-card-raw-box" id="qb-edit-card-raw-box-${escapeQbankAttr(q.id)}">
                     <div class="soide-card-raw-header"><span>💻 Mã nguồn thô câu ${qIdx + 1}:</span><span>(Dán JSON hoặc text Word)</span></div>
-                    <textarea class="soide-card-raw-textarea" id="qb-edit-card-raw-text-${escapeQbankAttr(q.id)}" spellcheck="false" oninput="qbEditMarkCardRawDirty()">${escapeQbankHtml(JSON.stringify(q, null, 2))}</textarea>
+                    <textarea class="soide-card-raw-textarea" id="qb-edit-card-raw-text-${escapeQbankAttr(q.id)}" spellcheck="false" oninput="qbEditMarkCardRawDirty('${safeQId}')">${escapeQbankHtml(JSON.stringify(q, null, 2))}</textarea>
                     <div class="soide-card-raw-btn-row">
                         <button type="button" class="btn-soide-mini" onclick="qbEditToggleCardRawBox('${safeQId}')" style="background:#475569; color:#fff;">✕ Thu gọn</button>
                         <button type="button" class="btn-soide-mini" onclick="qbEditApplyCardRawInput(${qIdx}, '${safeQId}')" style="background:linear-gradient(135deg, #10b981, #059669); color:#fff; font-weight:900;">⚡ Nhận diện &amp; Áp dụng</button>
@@ -385,7 +455,7 @@ function qbEditRenderRightEditor() {
         `;
         cardsContainer.appendChild(card);
     });
-    qbEditUpdateRawTextFromState();
+    if (qbankMidEditState.editorMode === "raw") qbEditUpdateRawTextFromState();
     setTimeout(qbEditAutoResizeAllTextareas, 20);
 }
 
@@ -437,6 +507,93 @@ function buildQbEditDriveBadgeHtml(q, imgUrl, safeQId) {
     return "";
 }
 
+function qbEditBuildSinglePreviewCardInnerHtml(q, qIdx) {
+    const imageMap = qbankMidEditState.images || {}, letters = ["A", "B", "C", "D"];
+    const displayIndex = qIdx + 1, qId = q.id, safeQId = safeQbankJsArg(qId);
+    const palette = QBANK_EDIT_THEME_PALETTES[qIdx % QBANK_EDIT_THEME_PALETTES.length];
+    const pNum = qbEditGetPartType(q);
+    const currentPartType = pNum === 4 ? "part4" : (pNum === 2 ? "true_false" : (pNum === 3 ? "short_answer" : "multiple_choice"));
+
+    const imgUrl = resolveQbankImageUrl(q, imageMap), imgKey = q.imageKey || `img_q_${qId}`, safeImgKey = safeQbankJsArg(imgKey);
+    const hasAnyImgOrDrive = Boolean(imgUrl || q.imageDriveFileId || q.imageBackupUrl || (q.imageDrivePath && q.imageDriveFilename));
+    const driveBadge = buildQbEditDriveBadgeHtml(q, imgUrl, safeQId);
+    const headerDriveBadge = buildQbEditHeaderDriveBadgeHtml(q, imgUrl, safeQId);
+
+    const imgHtml = imgUrl ? `<div class="quiz-img-container" id="qb-edit-img-box-${escapeQbankAttr(qId)}"><div class="quiz-img-wrapper" style="position:relative; display:inline-block;"><img id="qb-edit-img-el-${escapeQbankAttr(qId)}" src="${escapeQbankAttr(imgUrl)}" class="quiz-img" style="max-height:220px;" onerror="handleQbankImgError(this, '${safeQId}')" alt="Hình câu ${displayIndex}"></div></div>` : `<div class="quiz-img-container" id="qb-edit-img-box-${escapeQbankAttr(qId)}" style="display:none;"></div>`;
+    const uploaderHtml = `
+        <div class="admin-img-uploader-zone" id="qb-edit-zone-${escapeQbankAttr(qId)}" tabindex="0" style="margin:4px 0 6px 0; padding:4px 7px; background:rgba(255,255,255,0.75); border-radius:7px;">
+            <div class="admin-uploader-btn-group">
+                <button type="button" class="btn-admin-paste-img" style="padding:3px 9px; font-size:11px;" onclick="qbEditTriggerPastePrompt('${safeQId}', '${safeImgKey}')">📋 Dán ảnh (Ctrl+V)</button>
+                <button type="button" class="btn-admin-file-img" style="padding:3px 9px; font-size:11px;" onclick="document.getElementById('qb-edit-img-file-${safeQId}').click()">📁 Tệp ảnh</button>
+                ${hasAnyImgOrDrive ? `<button type="button" style="background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc; border-radius:6px; padding:3px 8px; font-size:11px; font-weight:800; cursor:pointer;" onclick="qbEditReloadQuestionImage('${safeQId}')">🔄 Tải lại ảnh</button>` : ""}
+                ${driveBadge}
+                ${hasAnyImgOrDrive ? `<button type="button" class="btn-admin-del-img" style="padding:3px 9px; font-size:11px;" onclick="qbEditDeleteQuestionImage('${safeQId}', '${safeImgKey}')">🗑️ Xóa ảnh</button>` : ""}
+                <input type="file" id="qb-edit-img-file-${escapeQbankAttr(qId)}" accept="image/*" style="display:none;" onchange="qbEditHandleImageSelected(this, '${safeQId}', '${safeImgKey}')">
+            </div>
+            <span class="admin-uploader-status" id="qb-edit-img-status-${escapeQbankAttr(qId)}"></span>
+        </div>`;
+
+    let bodyHtml = "";
+    if (currentPartType === "multiple_choice") {
+        const correctLetter = (typeof q.correct === "number") ? letters[q.correct] : String(q.correct || "A").toUpperCase();
+        const opts = q.options || [];
+        const maxLen = opts.reduce((m, o) => Math.max(m, String(o || "").length), 0);
+        const layoutClass = maxLen > 45 ? "opt-grid-1" : (maxLen > 18 ? "opt-grid-2" : "opt-grid-4");
+        bodyHtml = `<div class="options-list ${layoutClass}">${opts.map((opt, oIdx) => {
+            const L = letters[oIdx] || "", isCorrect = (L === correctLetter);
+            return `<div class="opt-label ${isCorrect ? "selected" : ""}" style="cursor:default; padding:5px 8px;"><span class="opt-circle" style="width:21px; height:21px; font-size:0.8rem;">${L}</span><span class="opt-text" style="font-size:12.5px;">${opt} ${isCorrect ? '<b style="color:#16a34a; margin-left:4px;">✓</b>' : ""}</span></div>`;
+        }).join("")}</div>`;
+    } else if (currentPartType === "true_false") {
+        bodyHtml = `<div class="tf-table-box" style="margin-top:4px;"><table class="tf-table"><thead><tr><th>Mệnh đề</th><th width="70" style="text-align:center;">Đáp án</th></tr></thead><tbody>${(q.statements || []).map(st => {
+            const isTrue = (st.correct === true || String(st.correct).toLowerCase() === "đúng" || String(st.correct).toLowerCase() === "true");
+            return `<tr><td style="font-size:12.5px;"><b>${escapeQbankHtml(st.id)})</b> ${st.statement}</td><td align="center" style="font-weight:900; font-size:12px; color:${isTrue ? "#16a34a" : "#dc2626"};">${isTrue ? "🟢 Đúng" : "🔴 Sai"}</td></tr>`;
+        }).join("")}</tbody></table></div>`;
+    } else {
+        bodyHtml = `<div style="background:#f0fdf4; border:1px solid #86efac; padding:5px 9px; border-radius:7px; font-weight:800; color:#166534; margin-top:4px; display:inline-block; font-size:12.5px;">🎯 Đáp số: <span style="color:#0f172a;">${escapeQbankHtml(q.correctAnswer || "(Chưa nhập)")}</span></div>`;
+    }
+
+    const explainHtml = q.explanation ? `<div class="explanation-box" style="margin-top:6px; padding:5px 9px; font-size:12px;">💡 <b>Lời giải chi tiết:</b> ${q.explanation}</div>` : "";
+    const redIdTag = q.matrixId ? `<span class="qbank-q-id-badge" style="font-size:10px; padding:1px 5px; margin-left:4px;">${escapeQbankHtml(q.matrixId)}</span>` : "";
+
+    return `
+        <div class="soide-preview-head-row" style="flex-wrap:wrap;">
+            <div class="soide-preview-title-badge" style="color:${palette.text}; font-size:12.5px; display:flex; align-items:center; flex-wrap:wrap; gap:4px;">
+                <b>Câu ${displayIndex}</b> <span style="font-size:10.5px; opacity:0.85; font-weight:700;">(ID: ${escapeQbankHtml(qId)})</span> ${redIdTag} ${headerDriveBadge}
+            </div>
+            <div class="soide-head-actions">
+                <select class="soide-part-select-mini" onchange="qbEditChangeQuestionType(${qIdx}, this.value)">
+                    <option value="multiple_choice" ${currentPartType === "multiple_choice" ? "selected" : ""}>Phần I</option>
+                    <option value="true_false" ${currentPartType === "true_false" ? "selected" : ""}>Phần II</option>
+                    <option value="short_answer" ${currentPartType === "short_answer" ? "selected" : ""}>Phần III</option>
+                    <option value="part4" ${currentPartType === "part4" ? "selected" : ""}>Phần IV</option>
+                </select>
+                <button type="button" class="btn-soide-mini btn-soide-add-inline" onclick="qbEditInsertQuestionAfter(${qIdx})">➕ Thêm</button>
+                <button type="button" class="btn-soide-mini btn-soide-del-inline" onclick="qbEditDeleteQuestionById('${safeQId}')">🗑️ Xóa</button>
+            </div>
+        </div>
+        <div class="q-content-text" style="margin-bottom:5px; font-size:13.5px;">${qbFormatQuestionText(q.question || "")}</div>
+        ${uploaderHtml}${imgHtml}${bodyHtml}${explainHtml}
+    `;
+}
+
+function qbEditUpdateSinglePreviewCard(qIdx) {
+    const questions = qbankMidEditState.questions || [];
+    const q = questions[qIdx];
+    if (!q) return false;
+
+    const cardEl = document.getElementById(`qb-edit-preview-card-${q.id}`);
+    if (!cardEl) return false;
+
+    const errors = qbEditValidateSyntax(questions);
+    qbEditSetValidationStatus(errors.length === 0, errors.length > 0 ? `⚠️ Có ${errors.length} cảnh báo: ${errors[0]}` : "✅ Cú pháp & công thức hợp lệ");
+
+    cardEl.innerHTML = qbEditBuildSinglePreviewCardInnerHtml(q, qIdx);
+    if (window.MathJax && MathJax.typesetPromise) {
+        MathJax.typesetPromise([cardEl]).catch(() => {});
+    }
+    return true;
+}
+
 function qbEditRenderLeftLivePreview() {
     const previewContainer = document.getElementById("qb-edit-preview-content"), countEl = document.getElementById("qb-edit-qcount");
     if (!previewContainer) return;
@@ -450,75 +607,13 @@ function qbEditRenderLeftLivePreview() {
         return;
     }
 
+    const dirtySet = (qbankMidEditState.dirtyCardIds instanceof Set) ? qbankMidEditState.dirtyCardIds : new Set();
     let html = "";
-    const imageMap = qbankMidEditState.images || {}, letters = ["A", "B", "C", "D"];
     questions.forEach((q, qIdx) => {
-        const displayIndex = qIdx + 1, qId = q.id, safeQId = safeQbankJsArg(qId);
+        const qId = q.id;
         const palette = QBANK_EDIT_THEME_PALETTES[qIdx % QBANK_EDIT_THEME_PALETTES.length];
-        const pNum = qbEditGetPartType(q);
-        const currentPartType = pNum === 4 ? "part4" : (pNum === 2 ? "true_false" : (pNum === 3 ? "short_answer" : "multiple_choice"));
-
-        const imgUrl = resolveQbankImageUrl(q, imageMap), imgKey = q.imageKey || `img_q_${qId}`, safeImgKey = safeQbankJsArg(imgKey);
-        const hasAnyImgOrDrive = Boolean(imgUrl || q.imageDriveFileId || q.imageBackupUrl || (q.imageDrivePath && q.imageDriveFilename));
-        const driveBadge = buildQbEditDriveBadgeHtml(q, imgUrl, safeQId);
-        const headerDriveBadge = buildQbEditHeaderDriveBadgeHtml(q, imgUrl, safeQId);
-
-        const imgHtml = imgUrl ? `<div class="quiz-img-container" id="qb-edit-img-box-${escapeQbankAttr(qId)}"><div class="quiz-img-wrapper" style="position:relative; display:inline-block;"><img id="qb-edit-img-el-${escapeQbankAttr(qId)}" src="${escapeQbankAttr(imgUrl)}" class="quiz-img" style="max-height:220px;" onerror="handleQbankImgError(this, '${safeQId}')" alt="Hình câu ${displayIndex}"></div></div>` : `<div class="quiz-img-container" id="qb-edit-img-box-${escapeQbankAttr(qId)}" style="display:none;"></div>`;
-        const uploaderHtml = `
-            <div class="admin-img-uploader-zone" id="qb-edit-zone-${escapeQbankAttr(qId)}" tabindex="0" style="margin:4px 0 6px 0; padding:4px 7px; background:rgba(255,255,255,0.75); border-radius:7px;">
-                <div class="admin-uploader-btn-group">
-                    <button type="button" class="btn-admin-paste-img" style="padding:3px 9px; font-size:11px;" onclick="qbEditTriggerPastePrompt('${safeQId}', '${safeImgKey}')">📋 Dán ảnh (Ctrl+V)</button>
-                    <button type="button" class="btn-admin-file-img" style="padding:3px 9px; font-size:11px;" onclick="document.getElementById('qb-edit-img-file-${safeQId}').click()">📁 Tệp ảnh</button>
-                    ${hasAnyImgOrDrive ? `<button type="button" style="background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc; border-radius:6px; padding:3px 8px; font-size:11px; font-weight:800; cursor:pointer;" onclick="qbEditReloadQuestionImage('${safeQId}')">🔄 Tải lại ảnh</button>` : ""}
-                    ${driveBadge}
-                    ${hasAnyImgOrDrive ? `<button type="button" class="btn-admin-del-img" style="padding:3px 9px; font-size:11px;" onclick="qbEditDeleteQuestionImage('${safeQId}', '${safeImgKey}')">🗑️ Xóa ảnh</button>` : ""}
-                    <input type="file" id="qb-edit-img-file-${escapeQbankAttr(qId)}" accept="image/*" style="display:none;" onchange="qbEditHandleImageSelected(this, '${safeQId}', '${safeImgKey}')">
-                </div>
-                <span class="admin-uploader-status" id="qb-edit-img-status-${escapeQbankAttr(qId)}"></span>
-            </div>`;
-
-        let bodyHtml = "";
-        if (currentPartType === "multiple_choice") {
-            const correctLetter = (typeof q.correct === "number") ? letters[q.correct] : String(q.correct || "A").toUpperCase();
-            const opts = q.options || [];
-            const maxLen = opts.reduce((m, o) => Math.max(m, String(o || "").length), 0);
-            const layoutClass = maxLen > 45 ? "opt-grid-1" : (maxLen > 18 ? "opt-grid-2" : "opt-grid-4");
-            bodyHtml = `<div class="options-list ${layoutClass}">${opts.map((opt, oIdx) => {
-                const L = letters[oIdx] || "", isCorrect = (L === correctLetter);
-                return `<div class="opt-label ${isCorrect ? "selected" : ""}" style="cursor:default; padding:5px 8px;"><span class="opt-circle" style="width:21px; height:21px; font-size:0.8rem;">${L}</span><span class="opt-text" style="font-size:12.5px;">${opt} ${isCorrect ? '<b style="color:#16a34a; margin-left:4px;">✓</b>' : ""}</span></div>`;
-            }).join("")}</div>`;
-        } else if (currentPartType === "true_false") {
-            bodyHtml = `<div class="tf-table-box" style="margin-top:4px;"><table class="tf-table"><thead><tr><th>Mệnh đề</th><th width="70" style="text-align:center;">Đáp án</th></tr></thead><tbody>${(q.statements || []).map(st => {
-                const isTrue = (st.correct === true || String(st.correct).toLowerCase() === "đúng" || String(st.correct).toLowerCase() === "true");
-                return `<tr><td style="font-size:12.5px;"><b>${escapeQbankHtml(st.id)})</b> ${st.statement}</td><td align="center" style="font-weight:900; font-size:12px; color:${isTrue ? "#16a34a" : "#dc2626"};">${isTrue ? "🟢 Đúng" : "🔴 Sai"}</td></tr>`;
-            }).join("")}</tbody></table></div>`;
-        } else {
-            bodyHtml = `<div style="background:#f0fdf4; border:1px solid #86efac; padding:5px 9px; border-radius:7px; font-weight:800; color:#166534; margin-top:4px; display:inline-block; font-size:12.5px;">🎯 Đáp số: <span style="color:#0f172a;">${escapeQbankHtml(q.correctAnswer || "(Chưa nhập)")}</span></div>`;
-        }
-
-        const explainHtml = q.explanation ? `<div class="explanation-box" style="margin-top:6px; padding:5px 9px; font-size:12px;">💡 <b>Lời giải chi tiết:</b> ${q.explanation}</div>` : "";
-        const redIdTag = q.matrixId ? `<span class="qbank-q-id-badge" style="font-size:10px; padding:1px 5px; margin-left:4px;">${escapeQbankHtml(q.matrixId)}</span>` : "";
-
-        html += `
-            <div class="soide-preview-card" id="qb-edit-preview-card-${escapeQbankAttr(qId)}" data-qid="${escapeQbankAttr(qId)}" style="background:${palette.bg}; border:1.8px solid ${palette.border};">
-                <div class="soide-preview-head-row" style="flex-wrap:wrap;">
-                    <div class="soide-preview-title-badge" style="color:${palette.text}; font-size:12.5px; display:flex; align-items:center; flex-wrap:wrap; gap:4px;">
-                        <b>Câu ${displayIndex}</b> <span style="font-size:10.5px; opacity:0.85; font-weight:700;">(ID: ${escapeQbankHtml(qId)})</span> ${redIdTag} ${headerDriveBadge}
-                    </div>
-                    <div class="soide-head-actions">
-                        <select class="soide-part-select-mini" onchange="qbEditChangeQuestionType(${qIdx}, this.value)">
-                            <option value="multiple_choice" ${currentPartType === "multiple_choice" ? "selected" : ""}>Phần I</option>
-                            <option value="true_false" ${currentPartType === "true_false" ? "selected" : ""}>Phần II</option>
-                            <option value="short_answer" ${currentPartType === "short_answer" ? "selected" : ""}>Phần III</option>
-                            <option value="part4" ${currentPartType === "part4" ? "selected" : ""}>Phần IV</option>
-                        </select>
-                        <button type="button" class="btn-soide-mini btn-soide-add-inline" onclick="qbEditInsertQuestionAfter(${qIdx})">➕ Thêm</button>
-                        <button type="button" class="btn-soide-mini btn-soide-del-inline" onclick="qbEditDeleteQuestionById('${safeQId}')">🗑️ Xóa</button>
-                    </div>
-                </div>
-                <div class="q-content-text" style="margin-bottom:5px; font-size:13.5px;">${qbFormatQuestionText(q.question || "")}</div>
-                ${uploaderHtml}${imgHtml}${bodyHtml}${explainHtml}
-            </div>`;
+        const isDirtyCard = dirtySet.has(String(qId));
+        html += `<div class="soide-preview-card${isDirtyCard ? " is-dirty-card" : ""}" id="qb-edit-preview-card-${escapeQbankAttr(qId)}" data-qid="${escapeQbankAttr(qId)}" style="background:${palette.bg}; border:1.8px solid ${palette.border};">${qbEditBuildSinglePreviewCardInnerHtml(q, qIdx)}</div>`;
     });
 
     previewContainer.innerHTML = html;
@@ -528,6 +623,8 @@ function qbEditRenderLeftLivePreview() {
 
 function qbEditSetupPreviewPasteListeners() {
     document.querySelectorAll("#qb-edit-left-pane .soide-preview-card").forEach(card => {
+        if (card.dataset.hasPasteListener === "true") return;
+        card.dataset.hasPasteListener = "true";
         card.addEventListener("paste", function(e) {
             const qId = this.dataset.qid;
             const q = (qbankMidEditState.questions || []).find(item => String(item.id) === String(qId));
@@ -559,14 +656,15 @@ async function qbEditBackupSingleImageToDrive(qId) {
     if (typeof ensureQbankImageBackupModuleLoaded === "function") {
         await ensureQbankImageBackupModuleLoaded();
     }
-    const targetQ = (qbankMidEditState.questions || []).find(item => String(item.id) === String(qId));
+    const targetIdx = (qbankMidEditState.questions || []).findIndex(item => String(item.id) === String(qId));
+    const targetQ = targetIdx !== -1 ? qbankMidEditState.questions[targetIdx] : null;
     if (!targetQ || typeof window.backupExistingImageToDrive !== "function") return;
     const statusEl = document.getElementById(`qb-edit-img-status-${qId}`);
     if (statusEl) { statusEl.className = "admin-uploader-status loading"; statusEl.innerText = "⏳ Đang lưu ngầm lên Drive..."; }
     targetQ._driveBackingUp = true;
     targetQ._driveJustSaved = false;
     targetQ._driveSaveFailed = false;
-    qbEditRenderLeftLivePreview();
+    qbEditUpdateSinglePreviewCard(targetIdx);
 
     try {
         const folderCtx = (typeof resolveQuestionTargetFolderNameForDrive === "function")
@@ -582,11 +680,11 @@ async function qbEditBackupSingleImageToDrive(qId) {
             try { await syncQbankDraftToCloud(); } catch (e) {}
         }
         if (typeof updateAutoBackupButtonUI === "function") updateAutoBackupButtonUI();
-        qbEditRenderLeftLivePreview();
+        qbEditUpdateSinglePreviewCard(targetIdx);
         setTimeout(() => {
             if (targetQ) {
                 targetQ._driveJustSaved = false;
-                if (qbankMidEditState.isActive) qbEditRenderLeftLivePreview();
+                if (qbankMidEditState.isActive) qbEditUpdateSinglePreviewCard(targetIdx);
             }
         }, 6000);
         showQbankToast(`✅ Đã lưu vào Drive (${folderCtx}): ${driveRes.filename}`, "success");
@@ -594,7 +692,7 @@ async function qbEditBackupSingleImageToDrive(qId) {
         targetQ._driveBackingUp = false;
         targetQ._driveJustSaved = false;
         targetQ._driveSaveFailed = true;
-        qbEditRenderLeftLivePreview();
+        qbEditUpdateSinglePreviewCard(targetIdx);
         const st = document.getElementById(`qb-edit-img-status-${qId}`);
         if (st) { st.className = "admin-uploader-status error"; st.innerText = "❌ Lỗi lưu Drive"; }
         alert("❌ Không thể sao lưu ảnh lên Drive: " + err.message);
@@ -608,7 +706,8 @@ async function qbEditUploadImage(file, qId, imgKey) {
     }
     const statusEl = document.getElementById(`qb-edit-img-status-${qId}`);
     if (statusEl) { statusEl.className = "admin-uploader-status loading"; statusEl.innerText = "⏳ Đang tải ảnh..."; }
-    const targetQ = (qbankMidEditState.questions || []).find(item => String(item.id) === String(qId));
+    const targetIdx = (qbankMidEditState.questions || []).findIndex(item => String(item.id) === String(qId));
+    const targetQ = targetIdx !== -1 ? qbankMidEditState.questions[targetIdx] : null;
     try {
         let directUrl = "";
         const folderCtx = (typeof resolveQuestionTargetFolderNameForDrive === "function" && targetQ)
@@ -636,13 +735,19 @@ async function qbEditUploadImage(file, qId, imgKey) {
                         if (typeof updateCardDriveBadgeInDOM === "function") updateCardDriveBadgeInDOM(qId, updatedQ);
                     } else {
                         qbankMidEditState.isDirty = true;
-                        qbEditRenderLeftLivePreview();
+                        if (typeof markQbEditCardDirty === "function") markQbEditCardDirty(qId);
+                        const liveIdx = (qbankMidEditState.questions || []).findIndex(x => String(x.id) === String(qId));
+                        if (liveIdx !== -1) qbEditUpdateSinglePreviewCard(liveIdx);
                     }
                     setTimeout(() => {
                         if (updatedQ) {
                             updatedQ._driveJustSaved = false;
-                            if (qbankMidEditState.isActive) qbEditRenderLeftLivePreview();
-                            else if (typeof updateCardDriveBadgeInDOM === "function") updateCardDriveBadgeInDOM(qId, updatedQ);
+                            if (qbankMidEditState.isActive) {
+                                const liveIdx = (qbankMidEditState.questions || []).findIndex(x => String(x.id) === String(qId));
+                                if (liveIdx !== -1) qbEditUpdateSinglePreviewCard(liveIdx);
+                            } else if (typeof updateCardDriveBadgeInDOM === "function") {
+                                updateCardDriveBadgeInDOM(qId, updatedQ);
+                            }
                         }
                     }, 6000);
                     if (typeof updateAutoBackupButtonUI === "function") updateAutoBackupButtonUI();
@@ -650,7 +755,10 @@ async function qbEditUploadImage(file, qId, imgKey) {
                 },
                 onBackupFailed: (updatedQ) => {
                     if (updatedQ) updatedQ._driveSaveFailed = true;
-                    if (qbankMidEditState.isActive) qbEditRenderLeftLivePreview();
+                    if (qbankMidEditState.isActive) {
+                        const liveIdx = (qbankMidEditState.questions || []).findIndex(x => String(x.id) === String(qId));
+                        if (liveIdx !== -1) qbEditUpdateSinglePreviewCard(liveIdx);
+                    }
                     if (typeof updateAutoBackupButtonUI === "function") updateAutoBackupButtonUI();
                     showQbankToast("⚠️ Ảnh đã lên ImgBB, nhưng sao lưu Drive tạm lỗi. Bấm [☁️ Lưu Drive] để thử lại!", "warning");
                 }
@@ -664,7 +772,12 @@ async function qbEditUploadImage(file, qId, imgKey) {
         qbankMidEditState.images[imgKey] = directUrl;
         if (targetQ) { targetQ.imageUrl = directUrl; targetQ.imageKey = imgKey; }
         qbankMidEditState.isDirty = true;
-        qbEditRenderBothSides();
+        if (typeof markQbEditCardDirty === "function") markQbEditCardDirty(qId);
+        if (targetIdx !== -1 && qbEditUpdateSinglePreviewCard(targetIdx)) {
+            if (qbankMidEditState.editorMode === "raw") qbEditUpdateRawTextFromState();
+        } else {
+            qbEditRenderBothSides();
+        }
         showQbankToast("🖼️ Đã chèn ảnh thành công! Đang lưu ngầm Drive, bấm ⚡ Update để chốt.", "success");
     } catch (err) {
         if (statusEl) { statusEl.className = "admin-uploader-status error"; statusEl.innerText = "❌ Lỗi: " + err.message; }
@@ -676,7 +789,8 @@ async function qbEditReloadQuestionImage(qId) {
     if (typeof ensureQbankImageBackupModuleLoaded === "function") {
         await ensureQbankImageBackupModuleLoaded();
     }
-    const targetQ = (qbankMidEditState.questions || []).find(item => String(item.id) === String(qId));
+    const targetIdx = (qbankMidEditState.questions || []).findIndex(item => String(item.id) === String(qId));
+    const targetQ = targetIdx !== -1 ? qbankMidEditState.questions[targetIdx] : null;
     if (!targetQ || typeof window.reloadQuestionImageAction !== "function") return;
     const statusEl = document.getElementById(`qb-edit-img-status-${qId}`);
     const res = await window.reloadQuestionImageAction(targetQ, {
@@ -692,6 +806,7 @@ async function qbEditReloadQuestionImage(qId) {
             }
             if (typeof syncDriveMetadataToAllActiveStores === "function") syncDriveMetadataToAllActiveStores(qId, targetQ);
             qbankMidEditState.isDirty = true;
+            if (typeof markQbEditCardDirty === "function") markQbEditCardDirty(qId);
             const imgEl = document.getElementById(`qb-edit-img-el-${targetQ.id}`);
             if (imgEl) {
                 const box = imgEl.parentElement && imgEl.parentElement.querySelector(".img-recovery-box");
@@ -699,7 +814,7 @@ async function qbEditReloadQuestionImage(qId) {
                 imgEl.style.display = "inline-block";
                 imgEl.src = info.displaySrc;
             } else {
-                qbEditRenderLeftLivePreview();
+                qbEditUpdateSinglePreviewCard(targetIdx);
             }
         }
     });
@@ -710,7 +825,8 @@ async function qbEditReloadQuestionImage(qId) {
 function qbEditDeleteQuestionImage(qId, imgKey) {
     if (!confirm("⚠️ Bạn có chắc chắn muốn XÓA ảnh của câu này không?")) return;
     if (qbankMidEditState.images) { delete qbankMidEditState.images[imgKey]; delete qbankMidEditState.images[`img_q_${qId}`]; }
-    const targetQ = (qbankMidEditState.questions || []).find(item => String(item.id) === String(qId));
+    const targetIdx = (qbankMidEditState.questions || []).findIndex(item => String(item.id) === String(qId));
+    const targetQ = targetIdx !== -1 ? qbankMidEditState.questions[targetIdx] : null;
     if (targetQ) {
         targetQ.imageUrl = "";
         targetQ.imageBackupUrl = "";
@@ -724,22 +840,37 @@ function qbEditDeleteQuestionImage(qId, imgKey) {
         targetQ._driveSaveFailed = false;
     }
     qbankMidEditState.isDirty = true;
-    qbEditRenderBothSides();
+    if (typeof markQbEditCardDirty === "function") markQbEditCardDirty(qId);
+    if (targetIdx !== -1 && qbEditUpdateSinglePreviewCard(targetIdx)) {
+        if (qbankMidEditState.editorMode === "raw") qbEditUpdateRawTextFromState();
+    } else {
+        qbEditRenderBothSides();
+    }
 }
 
-function qbEditDebouncedLivePreview() {
+function qbEditDebouncedLivePreview(qIdx = null) {
     if (qbankMidEditState.debounceTimer) clearTimeout(qbankMidEditState.debounceTimer);
-    qbankMidEditState.debounceTimer = setTimeout(() => { qbEditRenderLeftLivePreview(); qbEditUpdateRawTextFromState(); }, 220);
+    qbankMidEditState.debounceTimer = setTimeout(() => {
+        if (qIdx !== null && qIdx !== undefined && qbEditUpdateSinglePreviewCard(qIdx)) {
+            return;
+        }
+        qbEditRenderLeftLivePreview();
+        if (qbankMidEditState.editorMode === "raw") qbEditUpdateRawTextFromState();
+    }, 200);
 }
 
-function qbEditMarkCardRawDirty() { qbankMidEditState.isDirty = true; }
-function qbEditUpdateQuestionText(idx, val) { if (qbankMidEditState.questions[idx]) { qbankMidEditState.questions[idx].question = val; qbankMidEditState.isDirty = true; qbEditDebouncedLivePreview(); } }
-function qbEditUpdateOption(qIdx, oIdx, val) { const q = qbankMidEditState.questions[qIdx]; if (q && Array.isArray(q.options)) { q.options[oIdx] = val; qbankMidEditState.isDirty = true; qbEditDebouncedLivePreview(); } }
-function qbEditUpdateCorrectMC(qIdx, letter) { const q = qbankMidEditState.questions[qIdx]; if (q) { q.correct = ["A", "B", "C", "D"].indexOf(letter); qbankMidEditState.isDirty = true; qbEditDebouncedLivePreview(); } }
-function qbEditUpdateStatementText(qIdx, sIdx, val) { const q = qbankMidEditState.questions[qIdx]; if (q && q.statements && q.statements[sIdx]) { q.statements[sIdx].statement = val; qbankMidEditState.isDirty = true; qbEditDebouncedLivePreview(); } }
-function qbEditUpdateStatementCorrect(qIdx, sIdx, val) { const q = qbankMidEditState.questions[qIdx]; if (q && q.statements && q.statements[sIdx]) { q.statements[sIdx].correct = (val === "Đúng"); qbankMidEditState.isDirty = true; qbEditDebouncedLivePreview(); } }
-function qbEditUpdateShortAnswer(qIdx, val) { if (qbankMidEditState.questions[qIdx]) { qbankMidEditState.questions[qIdx].correctAnswer = val; qbankMidEditState.isDirty = true; qbEditDebouncedLivePreview(); } }
-function qbEditUpdateExplanation(qIdx, val) { if (qbankMidEditState.questions[qIdx]) { qbankMidEditState.questions[qIdx].explanation = val; qbankMidEditState.isDirty = true; qbEditDebouncedLivePreview(); } }
+function qbEditMarkCardRawDirty(qId = null) {
+    qbankMidEditState.isDirty = true;
+    if (qId && typeof markQbEditCardDirty === "function") markQbEditCardDirty(qId);
+    else if (typeof updateQbEditDirtyIndicatorUI === "function") updateQbEditDirtyIndicatorUI();
+}
+function qbEditUpdateQuestionText(idx, val) { const q = qbankMidEditState.questions[idx]; if (q) { q.question = val; qbankMidEditState.isDirty = true; if (typeof markQbEditCardDirty === "function") markQbEditCardDirty(q.id); qbEditDebouncedLivePreview(idx); } }
+function qbEditUpdateOption(qIdx, oIdx, val) { const q = qbankMidEditState.questions[qIdx]; if (q && Array.isArray(q.options)) { q.options[oIdx] = val; qbankMidEditState.isDirty = true; if (typeof markQbEditCardDirty === "function") markQbEditCardDirty(q.id); qbEditDebouncedLivePreview(qIdx); } }
+function qbEditUpdateCorrectMC(qIdx, letter) { const q = qbankMidEditState.questions[qIdx]; if (q) { q.correct = ["A", "B", "C", "D"].indexOf(letter); qbankMidEditState.isDirty = true; if (typeof markQbEditCardDirty === "function") markQbEditCardDirty(q.id); qbEditDebouncedLivePreview(qIdx); } }
+function qbEditUpdateStatementText(qIdx, sIdx, val) { const q = qbankMidEditState.questions[qIdx]; if (q && q.statements && q.statements[sIdx]) { q.statements[sIdx].statement = val; qbankMidEditState.isDirty = true; if (typeof markQbEditCardDirty === "function") markQbEditCardDirty(q.id); qbEditDebouncedLivePreview(qIdx); } }
+function qbEditUpdateStatementCorrect(qIdx, sIdx, val) { const q = qbankMidEditState.questions[qIdx]; if (q && q.statements && q.statements[sIdx]) { q.statements[sIdx].correct = (val === "Đúng"); qbankMidEditState.isDirty = true; if (typeof markQbEditCardDirty === "function") markQbEditCardDirty(q.id); qbEditDebouncedLivePreview(qIdx); } }
+function qbEditUpdateShortAnswer(qIdx, val) { const q = qbankMidEditState.questions[qIdx]; if (q) { q.correctAnswer = val; qbankMidEditState.isDirty = true; if (typeof markQbEditCardDirty === "function") markQbEditCardDirty(q.id); qbEditDebouncedLivePreview(qIdx); } }
+function qbEditUpdateExplanation(qIdx, val) { const q = qbankMidEditState.questions[qIdx]; if (q) { q.explanation = val; qbankMidEditState.isDirty = true; if (typeof markQbEditCardDirty === "function") markQbEditCardDirty(q.id); qbEditDebouncedLivePreview(qIdx); } }
 
 function qbEditChangeQuestionType(qIdx, newType) {
     const q = qbankMidEditState.questions[qIdx];
@@ -760,6 +891,7 @@ function qbEditChangeQuestionType(qIdx, newType) {
     }
     qbankMidEditState.questions = qbEditReorganizeQuestions(qbankMidEditState.questions);
     qbankMidEditState.isDirty = true;
+    if (typeof markQbEditCardDirty === "function") markQbEditCardDirty(q.id);
     qbEditRenderBothSides();
     showQbankToast("✅ Đã chuyển câu sang phần mới!", "info");
 }
@@ -774,6 +906,7 @@ function qbEditInsertQuestionAfter(qIdx) {
     qbEditInheritActiveFolderMeta(newQuestion);
     qbEditInsertOrganizedByPart([newQuestion]);
     qbankMidEditState.isDirty = true;
+    if (typeof markQbEditCardDirty === "function") markQbEditCardDirty(newId);
     qbEditRenderBothSides();
     setTimeout(() => { qbEditAutoResizeAllTextareas(); qbEditScrollToLeftPreview(newId, true); const card = document.getElementById(`qb-edit-qcard-${newId}`); if (card) card.scrollIntoView({ behavior: "smooth", block: "center" }); }, 60);
 }
@@ -784,6 +917,7 @@ function qbEditAddNewQuestion() {
     qbEditInheritActiveFolderMeta(newQ);
     qbEditInsertOrganizedByPart([newQ]);
     qbankMidEditState.isDirty = true;
+    if (typeof markQbEditCardDirty === "function") markQbEditCardDirty(newId);
     qbEditRenderBothSides();
     setTimeout(() => { qbEditAutoResizeAllTextareas(); qbEditScrollToLeftPreview(newId, true); const card = document.getElementById(`qb-edit-qcard-${newId}`); if (card) card.scrollIntoView({ behavior: "smooth", block: "center" }); showQbankToast("➕ Đã thêm câu mới vào Phần I!", "info"); }, 60);
 }
@@ -793,6 +927,7 @@ function qbEditDeleteQuestion(qIdx) {
     const removed = qbankMidEditState.questions.splice(qIdx, 1);
     if (removed && removed[0]) qbankMidEditState.rawEditingCardIds.delete(String(removed[0].id));
     qbankMidEditState.isDirty = true;
+    if (typeof updateQbEditDirtyIndicatorUI === "function") updateQbEditDirtyIndicatorUI();
     qbEditRenderBothSides();
 }
 
@@ -836,7 +971,7 @@ async function qbEditHandlePasteZoneClick(qIdx, mode) {
         qbEditRenderRightEditor();
         setTimeout(() => {
             const ta = document.getElementById(`qb-edit-card-raw-text-${targetQ.id}`);
-            if (ta) { if (clipboardText && clipboardText.trim()) { ta.value = clipboardText.trim(); qbankMidEditState.isDirty = true; showQbankToast(`📋 Đã nạp nội dung dán vào mã thô Câu ${qIdx + 1}!`, "info"); } ta.focus(); }
+            if (ta) { if (clipboardText && clipboardText.trim()) { ta.value = clipboardText.trim(); qbankMidEditState.isDirty = true; if (typeof markQbEditCardDirty === "function") markQbEditCardDirty(targetQ.id); showQbankToast(`📋 Đã nạp nội dung dán vào mã thô Câu ${qIdx + 1}!`, "info"); } ta.focus(); }
             qbEditScrollToLeftPreview(targetQ.id, true);
         }, 50);
     } else if (mode === "insert") {
@@ -844,7 +979,10 @@ async function qbEditHandlePasteZoneClick(qIdx, mode) {
         if (parsedQuestions.length === 0) parsedQuestions = [{ type: "multiple_choice", part: 1, isPart4: false, question: "Câu hỏi mới: ...", options: ["Phương án A", "Phương án B", "Phương án C", "Phương án D"], correct: 0, explanation: "" }];
         parsedQuestions.forEach(q => { q.id = qbEditGenerateNewUniqueId(); qbEditInheritActiveFolderMeta(q); });
         qbEditInsertOrganizedByPart(parsedQuestions);
-        parsedQuestions.forEach(q => qbankMidEditState.rawEditingCardIds.add(String(q.id)));
+        parsedQuestions.forEach(q => {
+            qbankMidEditState.rawEditingCardIds.add(String(q.id));
+            if (typeof markQbEditCardDirty === "function") markQbEditCardDirty(q.id);
+        });
         qbankMidEditState.isDirty = true;
         qbEditRenderBothSides();
         const firstId = parsedQuestions[0].id;
@@ -867,13 +1005,16 @@ function qbEditHandlePasteOnQuestion(event, qIdx, mode) {
         if (!targetQ) return;
         qbankMidEditState.rawEditingCardIds.add(String(targetQ.id));
         qbEditRenderRightEditor();
-        setTimeout(() => { const ta = document.getElementById(`qb-edit-card-raw-text-${targetQ.id}`); if (ta) { if (text) { ta.value = text.trim(); qbankMidEditState.isDirty = true; } ta.focus(); } showQbankToast(`📋 Đã dán vào mã thô Câu ${qIdx + 1}!`, "info"); }, 40);
+        setTimeout(() => { const ta = document.getElementById(`qb-edit-card-raw-text-${targetQ.id}`); if (ta) { if (text) { ta.value = text.trim(); qbankMidEditState.isDirty = true; if (typeof markQbEditCardDirty === "function") markQbEditCardDirty(targetQ.id); } ta.focus(); } showQbankToast(`📋 Đã dán vào mã thô Câu ${qIdx + 1}!`, "info"); }, 40);
     } else if (mode === "insert") {
         let parsedQuestions = qbEditParseMultipleQuestions(text);
         if (parsedQuestions.length === 0) parsedQuestions = [{ type: "multiple_choice", part: 1, isPart4: false, question: text || "Câu hỏi mới...", options: ["A", "B", "C", "D"], correct: 0, explanation: "" }];
         parsedQuestions.forEach(q => { q.id = qbEditGenerateNewUniqueId(); qbEditInheritActiveFolderMeta(q); });
         qbEditInsertOrganizedByPart(parsedQuestions);
-        parsedQuestions.forEach(q => qbankMidEditState.rawEditingCardIds.add(String(q.id)));
+        parsedQuestions.forEach(q => {
+            qbankMidEditState.rawEditingCardIds.add(String(q.id));
+            if (typeof markQbEditCardDirty === "function") markQbEditCardDirty(q.id);
+        });
         qbankMidEditState.isDirty = true;
         qbEditRenderBothSides();
         const firstId = parsedQuestions[0].id;
@@ -954,6 +1095,7 @@ function qbEditApplyCardRawInput(qIdx, qId) {
     qbankMidEditState.questions = qbEditReorganizeQuestions(qbankMidEditState.questions);
     qbankMidEditState.rawEditingCardIds.delete(String(qId));
     qbankMidEditState.isDirty = true;
+    if (typeof markQbEditCardDirty === "function") markQbEditCardDirty(qId);
     qbEditRenderBothSides();
     setTimeout(() => { qbEditAutoResizeAllTextareas(); qbEditScrollToLeftPreview(qId, true); }, 40);
     showQbankToast("✅ Đã nhận diện và áp dụng câu hỏi thành công!", "success");
@@ -986,6 +1128,16 @@ function qbEditFlushOpenRawCards() {
 }
 
 function qbEditSetMode(mode) {
+    if (qbankMidEditState.editorMode === "raw" && mode === "cards") {
+        const rawEditor = document.getElementById("qb-edit-raw-editor");
+        if (rawEditor && !qbEditSyncFromRawText(rawEditor.value)) {
+            showQbankToast("⚠️ Mã nguồn thô đang lỗi cú pháp, hãy sửa trước khi chuyển về Khối từng câu!", "warning");
+            return;
+        }
+    } else if (qbankMidEditState.editorMode === "cards" && mode === "raw") {
+        qbEditFlushOpenRawCards();
+    }
+
     qbankMidEditState.editorMode = mode;
     const btnCards = document.getElementById("qb-edit-btn-mode-cards"), btnRaw = document.getElementById("qb-edit-btn-mode-raw");
     const cardsBox = document.getElementById("qb-edit-cards-container"), rawBox = document.getElementById("qb-edit-raw-container");
@@ -1041,6 +1193,7 @@ function qbEditSyncFromRawText(text) {
 
 function qbEditHandleRawInput(text) {
     qbankMidEditState.isDirty = true;
+    if (typeof updateQbEditDirtyIndicatorUI === "function") updateQbEditDirtyIndicatorUI();
     if (qbankMidEditState.debounceTimer) clearTimeout(qbankMidEditState.debounceTimer);
     qbankMidEditState.debounceTimer = setTimeout(() => { qbEditSyncFromRawText(text); }, 350);
 }
@@ -1120,7 +1273,7 @@ async function commitQbankMidEditChanges(keepOpen = true) {
     if (btn) { btn.disabled = true; btn.innerText = "⏳ Đang lưu..."; }
 
     try {
-        pushQbankUndoState("Cập nhật từ trình Sửa đề");
+        pushQbankUndoState(qbankMidEditState.editScope === "single" ? "Cập nhật 1 câu từ trình Sửa" : "Cập nhật trang từ trình Sửa đề");
         const mergedImages = { ...(qbankState.imagesMap || {}), ...(qbankMidEditState.images || {}) };
         const usedIds = new Set();
         (qbankState.rawQuestions || []).forEach(q => {
@@ -1128,7 +1281,8 @@ async function commitQbankMidEditChanges(keepOpen = true) {
         });
 
         const updatedTitleTrimmed = (qbankMidEditState.title || "").trim();
-        if (qbankMidEditState.pendingExamId && updatedTitleTrimmed) {
+        const allowRenamePending = Boolean(qbankMidEditState.allowRenamePendingExam);
+        if (allowRenamePending && qbankMidEditState.pendingExamId && updatedTitleTrimmed) {
             const pEx = (qbankState.pendingExams || []).find(e => e.id === qbankMidEditState.pendingExamId);
             if (pEx) pEx.title = updatedTitleTrimmed;
         }
@@ -1146,7 +1300,7 @@ async function commitQbankMidEditChanges(keepOpen = true) {
             if (qbankMidEditState.pendingExamId) {
                 if (!q.pendingExamId) q.pendingExamId = qbankMidEditState.pendingExamId;
                 if (!q.pendingKhoId) q.pendingKhoId = qbankMidEditState.pendingKhoId || "pending_11";
-                if (updatedTitleTrimmed) q.sourceExam = updatedTitleTrimmed;
+                if (allowRenamePending && updatedTitleTrimmed) q.sourceExam = updatedTitleTrimmed;
             }
             normalizeQuestionAnswerOnTransfer(q);
             if (resolvedImg) {
@@ -1158,14 +1312,30 @@ async function commitQbankMidEditChanges(keepOpen = true) {
             return q;
         });
 
-        const untouchedQuestions = (qbankState.rawQuestions || []).filter(q => q && !qbankMidEditState.editingSourceIds.has(String(q.id)));
-        qbankState.rawQuestions = [...untouchedQuestions, ...normalizedEdited];
+        // Thay thế đúng vị trí ban đầu trong qbankState.rawQuestions (không làm xáo trộn thứ tự trang khác)
+        let insertAt = -1;
+        const remainingQuestions = [];
+        (qbankState.rawQuestions || []).forEach(q => {
+            if (!q) return;
+            if (qbankMidEditState.editingSourceIds.has(String(q.id))) {
+                if (insertAt === -1) insertAt = remainingQuestions.length;
+            } else {
+                remainingQuestions.push(q);
+            }
+        });
+        if (insertAt === -1) insertAt = remainingQuestions.length;
+        remainingQuestions.splice(insertAt, 0, ...normalizedEdited);
+
+        qbankState.rawQuestions = remainingQuestions;
         qbankState.imagesMap = mergedImages;
-        if (!qbankState.activeFilter.folderId && updatedTitleTrimmed) qbankState.currentExamTitle = updatedTitleTrimmed;
+        if (allowRenamePending && !qbankState.activeFilter.folderId && updatedTitleTrimmed) {
+            qbankState.currentExamTitle = updatedTitleTrimmed;
+        }
 
         qbankMidEditState.questions = JSON.parse(JSON.stringify(normalizedEdited));
         qbankMidEditState.images = JSON.parse(JSON.stringify(mergedImages));
         qbankMidEditState.editingSourceIds = new Set(normalizedEdited.map(q => String(q.id)));
+        if (qbankMidEditState.dirtyCardIds instanceof Set) qbankMidEditState.dirtyCardIds.clear();
         qbankMidEditState.isDirty = false;
 
         ensureQbankPendingExamsIntegrity();
@@ -1207,7 +1377,11 @@ async function commitQbankMidEditChanges(keepOpen = true) {
     } catch (err) {
         showQbankToast("❌ Lỗi lưu cập nhật: " + err.message, "error");
     } finally {
-        if (btn) { btn.disabled = false; btn.innerText = "⚡ Update"; }
+        if (btn) {
+            btn.disabled = false;
+            btn.innerText = "⚡ Update";
+            if (typeof updateQbEditDirtyIndicatorUI === "function") updateQbEditDirtyIndicatorUI();
+        }
     }
 }
 
@@ -1333,3 +1507,5 @@ window.qbEditReloadQuestionImage = qbEditReloadQuestionImage;
 window.qbEditDeleteQuestionImage = qbEditDeleteQuestionImage;
 window.buildQbEditHeaderDriveBadgeHtml = buildQbEditHeaderDriveBadgeHtml;
 window.buildQbEditDriveBadgeHtml = buildQbEditDriveBadgeHtml;
+window.qbEditScrollToLeftPreview = qbEditScrollToLeftPreview;
+window.qbEditScrollToRightEditor = qbEditScrollToRightEditor;
