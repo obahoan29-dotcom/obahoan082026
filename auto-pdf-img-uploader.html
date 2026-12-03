@@ -231,7 +231,6 @@
             b.innerHTML = html;
         }
 
-        // Khởi tạo tùy chọn mặc định theo ngữ cảnh nhúng modal hay mở độc lập
         (function initTargetSelectDefault() {
             const params = new URLSearchParams(window.location.search);
             const isEmbedded = params.get("embedded") === "1";
@@ -373,7 +372,6 @@
             setGlobalStatus(`🟡 Đã khoanh lại ảnh [${activeKey}] - Bấm [Up ImgBB+Drive] để cập nhật link!`);
         });
 
-        // Nhận phản hồi thực tế từ trang chủ khi nạp vào Kho chờ xếp
         window.addEventListener("message", (ev) => {
             const msg = ev && ev.data;
             if (!msg || msg.type !== "QBANK_AUTOPDF_IMPORT_ACK") return;
@@ -508,6 +506,15 @@
         // =========================================================================
         // PHÂN TÍCH ĐỊA CHỈ & NỘI DUNG CÂU HỎI HIỂN THỊ BÊN TRÁI
         // =========================================================================
+        function stripEditorTags(text) {
+            return String(text || "")
+                .replace(/\[\s*CÂU NÀY[^\]]*\]/gi, " ")
+                .replace(/\[\s*HÌNH[^\]]*\]/gi, " ")
+                .replace(/\*\*([^*]+)\*\*/g, "$1")
+                .replace(/\s+/g, " ")
+                .trim();
+        }
+
         function parseQuestionAddressInfo(q, imgKey) {
             const rawQ = String((q && q.question) || "");
             const lines = rawQ.split(/\r?\n/);
@@ -515,7 +522,6 @@
             const hasCommentHeader = /^\s*\/\//.test(firstLine);
             const commentText = hasCommentHeader ? firstLine.replace(/^\s*\/\/\s*/, "").trim() : "";
 
-            // Tách No, Đề, Phần, Trang, Câu từ comment hoặc imageKey
             const noM = commentText.match(/\b(No\s*\d+)\b/i) || String(imgKey || "").match(/^no(\d+)_/i);
             const noLabel = noM ? (noM[1].toLowerCase().startsWith("no") ? noM[1].replace(/\s+/g, "") : `No${noM[1]}`) : "";
 
@@ -546,11 +552,14 @@
             if (cauNum !== null) parts.push(`Câu ${cauNum}`);
 
             const bodyText = hasCommentHeader ? lines.slice(1).join("\n").trim() : rawQ.trim();
+            const cleanMatchText = stripEditorTags(bodyText || rawQ);
+
             return {
                 addressText: parts.join(" • "),
                 trangNum,
                 cauNum,
                 bodyText: bodyText || rawQ.trim(),
+                cleanMatchText,
                 commentText
             };
         }
@@ -631,7 +640,6 @@
             const bh = b.maxY - b.minY;
             if (bw > pageW * 0.85 && bh > pageH * 0.85) return true;
             if (bw > pageW * 0.55 && bh < 12) return true;
-            // Loại bỏ logo/số trang chân trang (vùng 9% dưới cùng) & tiêu đề chạy đầu trang (6% trên cùng)
             if (b.minY > pageH * 0.905 && bh < 110) return true;
             if (b.maxY < pageH * 0.06 && bh < 55) return true;
             return false;
@@ -795,6 +803,11 @@
                 .trim();
         }
 
+        // Bắt tiêu đề Câu / Bài bất kể ký tự icon đầu dòng (kể cả ký tự Wingdings map thành 1-2 chữ cái ASCII) hoặc lỗi font chữ â/à
+        const Q_HEADER_RE = /^(?:(?:[^\wÀ-ỹ]{1,12}|[A-Za-z]{1,2})\s+)?(?:C\s*[^\s\d]{0,3}\s*u|B\s*[^\s\d]{0,3}\s*i)\s*(\d{1,4})\s*(?:[:\.\)\-]|(?=\s+\S)|$)/i;
+        const PART_STOP_RE = /^(?:PHẦN\s*(?:I|II|III|IV)\b|BÀI\s*TẬP\s*TỰ\s*LUẬN|Chương\s*\d+)/i;
+        const GUIDE_RE = /^(?:[^A-Za-zÀ-ỹ0-9]{0,8}\s*)?(?:Hướng\s*dẫn\s*giải|Lời\s*giải|Giải\s*chi\s*tiết)\b/i;
+
         function ensurePageLinesAndBlocks(rec) {
             if (rec.blocks && rec.lines) return rec.blocks;
 
@@ -819,8 +832,9 @@
                 const last = lines[lines.length - 1];
                 if (last && Math.abs(last.y - it.y) <= 10) {
                     last.items.push(it);
+                    if (it.h > last.maxFontH) last.maxFontH = it.h;
                 } else {
-                    lines.push({ y: it.y, items: [it] });
+                    lines.push({ y: it.y, maxFontH: it.h, items: [it] });
                 }
             });
             lines.forEach(l => {
@@ -838,30 +852,30 @@
             }
             rec.printedPage = printedPage;
 
-            // Nhận diện cực nhạy tiêu đề Câu / Bài (kể cả NFD, tách chữ C âu, ký tự icon phía trước hoặc lỗi chữ â)
-            const qHeaderRe = /^(?:[^A-Za-zÀ-ỹ0-9]{0,12}\s*)?(?:C\s*[âa\u00a9\u00ae\ufffd\?\*]?\s*u|B\s*[àa\ufffd\?\*]?\s*i)\s*(\d{1,4})\s*(?:[:\.\)\-]|(?=\s+\S)|$)/i;
-            const partStopRe = /^(?:PHẦN\s*(?:I|II|III|IV)\b|BÀI\s*TẬP\s*TỰ\s*LUẬN|Chương\s*\d+)/i;
-            const guideRe = /^(?:[^A-Za-zÀ-ỹ0-9]{0,8}\s*)?(?:Hướng\s*dẫn\s*giải|Lời\s*giải|Giải\s*chi\s*tiết)\b/i;
+            const pageFullNorm = lines.map(l => l.text).join(" ");
+            const isSolutionPage = /Hướng\s*dẫn\s*giải|BẢNG\s*ĐÁP\s*ÁN|Trả\s*lời\s*:/i.test(pageFullNorm);
+            rec.isSolutionPage = isSolutionPage;
 
-            const safeMaxBottom = Math.floor(rec.canvas.height * 0.91);
+            const safeMaxBottom = Math.floor(rec.canvas.height * 0.905);
             const blocks = [];
 
             for (let i = 0; i < lines.length; i++) {
-                const mQ = lines[i].text.match(qHeaderRe);
+                const mQ = lines[i].text.match(Q_HEADER_RE);
                 if (!mQ) continue;
 
-                const yTop = Math.max(0, lines[i].y - 24);
+                const yTop = Math.max(0, lines[i].y - (lines[i].maxFontH || 20) - 6);
                 let yBottom = safeMaxBottom;
                 let yGuide = null;
 
                 for (let j = i + 1; j < lines.length; j++) {
                     const t = lines[j].text;
-                    if (qHeaderRe.test(t) || partStopRe.test(t)) {
-                        yBottom = Math.min(safeMaxBottom, Math.max(yTop + 20, lines[j].y - 14));
+                    if (Q_HEADER_RE.test(t) || PART_STOP_RE.test(t)) {
+                        // Cắt phía trên đỉnh chữ câu tiếp theo (không đè xuống dòng Câu 73)
+                        yBottom = Math.min(safeMaxBottom, Math.max(yTop + 20, lines[j].y - (lines[j].maxFontH || 20) - 6));
                         break;
                     }
-                    if (!yGuide && guideRe.test(t)) {
-                        yGuide = lines[j].y - 10;
+                    if (!yGuide && GUIDE_RE.test(t)) {
+                        yGuide = lines[j].y - (lines[j].maxFontH || 18) - 4;
                     }
                 }
                 const effectiveGuide = yGuide && yGuide > yTop + 16 ? Math.min(yGuide, yBottom) : yBottom;
@@ -875,7 +889,7 @@
                     yTop,
                     yGuide: effectiveGuide,
                     yBottom,
-                    isSolutionLike: /^\s*(?:Hướng\s*dẫn\s*giải|Lời\s*giải|Trả\s*lời\s*:)/i.test(stemText),
+                    isSolutionLike: isSolutionPage || /^\s*(?:Hướng\s*dẫn\s*giải|Lời\s*giải|Trả\s*lời\s*:)/i.test(stemText),
                     textNorm: normalizeWords(stemText),
                     fullTextNorm: normalizeWords(fullText),
                     rec
@@ -912,47 +926,48 @@
             return hit / Math.max(1, Math.min(wordsA.length, 18));
         }
 
-        // Dò trực tiếp bằng cửa sổ dòng chữ trên các trang nếu header Câu X bị mã font đặc biệt
+        // Dò trực tiếp bằng cửa sổ 12 dòng trên trang nếu tiêu đề Câu X bị mã hóa font đặc biệt
         function findQuestionBlockByTextLines(stemWords, allWords, pageHint, cauHint) {
             if (!stemWords.length && !allWords.length) return null;
             const searchWords = stemWords.length >= 3 ? stemWords : allWords;
             let bestWin = null;
-            let bestSim = 0;
+            let bestScore = 0;
 
             pageRecords.forEach(rec => {
                 ensurePageLinesAndBlocks(rec);
                 const lines = rec.lines || [];
                 for (let i = 0; i < lines.length; i++) {
-                    const winEnd = Math.min(lines.length, i + 6);
+                    const winEnd = Math.min(lines.length, i + 12);
                     const winWords = [];
                     for (let k = i; k < winEnd; k++) {
                         winWords.push(...lines[k].normWords);
                     }
-                    let sim = wordOverlapScore(searchWords, winWords);
-                    if (sim < 0.45) continue;
+                    const sim = wordOverlapScore(searchWords, winWords);
+                    if (sim < 0.48) continue;
 
-                    let bonus = 0;
+                    let score = sim;
                     if (pageHint) {
-                        if (rec.pageNum === pageHint || rec.printedPage === pageHint) bonus += 0.22;
-                        else if (Math.abs(rec.pageNum - pageHint) <= 4) bonus += 0.10;
+                        if (rec.pageNum === pageHint || rec.printedPage === pageHint) score += 0.45;
+                        else if (Math.abs(rec.pageNum - pageHint) <= 4) score += 0.18;
                     }
                     if (cauHint && new RegExp(`\\b${cauHint}\\b`).test(lines[i].text)) {
-                        bonus += 0.25;
+                        score += 0.35;
                     }
-                    const total = sim + bonus;
-                    if (total > bestSim) {
-                        bestSim = total;
-                        const yTop = Math.max(0, lines[i].y - 26);
-                        const safeBottom = Math.floor(rec.canvas.height * 0.91);
-                        let yBottom = Math.min(safeBottom, yTop + 560);
+                    if (rec.isSolutionPage) score -= 0.35;
+
+                    if (score > bestScore) {
+                        bestScore = score;
+                        const yTop = Math.max(0, lines[i].y - (lines[i].maxFontH || 20) - 6);
+                        const safeBottom = Math.floor(rec.canvas.height * 0.905);
+                        let yBottom = Math.min(safeBottom, yTop + 620);
                         let yGuide = yBottom;
                         for (let j = i + 1; j < lines.length; j++) {
-                            if (/^(?:[^A-Za-zÀ-ỹ0-9]{0,12}\s*)?(?:Câu|Bài)\s*\d+/i.test(lines[j].text)) {
-                                yBottom = Math.min(safeBottom, Math.max(yTop + 40, lines[j].y - 14));
+                            if (Q_HEADER_RE.test(lines[j].text) || PART_STOP_RE.test(lines[j].text)) {
+                                yBottom = Math.min(safeBottom, Math.max(yTop + 40, lines[j].y - (lines[j].maxFontH || 20) - 6));
                                 break;
                             }
-                            if (yGuide === yBottom && /^(?:Hướng\s*dẫn\s*giải|Lời\s*giải)\b/i.test(lines[j].text)) {
-                                yGuide = Math.max(yTop + 40, lines[j].y - 10);
+                            if (yGuide === yBottom && GUIDE_RE.test(lines[j].text)) {
+                                yGuide = Math.max(yTop + 40, lines[j].y - (lines[j].maxFontH || 18) - 4);
                             }
                         }
                         bestWin = {
@@ -964,7 +979,8 @@
                             yBottom,
                             textNorm: winWords,
                             fullTextNorm: winWords,
-                            rec
+                            rec,
+                            _score: score
                         };
                     }
                 }
@@ -1005,7 +1021,7 @@
             const addr = parseQuestionAddressInfo(q, imgKey);
             const allBlocks = pageRecords.flatMap(rec => extractPdfQuestionBlocks(rec));
 
-            const stemText = addr.bodyText;
+            const stemText = addr.cleanMatchText;
             const optText = Array.isArray(q.options) ? q.options.join(" ") : "";
             const qStemWords = normalizeWords(stemText);
             const qAllWords = normalizeWords(stemText + " " + optText);
@@ -1020,21 +1036,20 @@
                 const overlapFull = qAllWords.length ? wordOverlapScore(qAllWords, b.fullTextNorm) : 0;
                 const textSim = Math.max(overlapStem, overlapFull * 0.9);
 
-                // Nếu câu có đủ chữ (>= 4 từ) mà mức giống câu quá thấp và không trùng cả số Câu lẫn số Trang -> loại ngay
                 const sameCau = Boolean(cauHint && b.qNum === cauHint);
                 const samePage = Boolean(pageHint && (b.pageNum === pageHint || b.printedPage === pageHint));
-                if (qStemWords.length >= 4 && textSim < 0.28 && !(sameCau && samePage)) {
+                if (qStemWords.length >= 4 && textSim < 0.25 && !(sameCau && samePage)) {
                     return;
                 }
-                if (qStemWords.length >= 4 && !sameCau && textSim < 0.42) {
+                if (qStemWords.length >= 4 && !sameCau && textSim < 0.45) {
                     return;
                 }
 
                 let score = textSim;
                 if (sameCau) score += 0.55;
-                if (samePage) score += 0.35;
-                else if (pageHint && Math.abs(b.pageNum - pageHint) <= 3) score += 0.12;
-                if (b.isSolutionLike) score -= 0.25;
+                if (samePage) score += 0.50;
+                else if (pageHint && Math.abs(b.pageNum - pageHint) <= 4) score += 0.15;
+                if (b.isSolutionLike) score -= 0.45;
 
                 if (score > bestScore) {
                     bestScore = score;
@@ -1042,16 +1057,15 @@
                 }
             });
 
-            // Nếu chưa tìm được block khớp chắc chắn, dùng tìm trực tiếp theo cửa sổ dòng văn bản
-            if (!bestBlock || (cauHint && bestBlock.qNum !== cauHint && bestScore < 0.85)) {
+            if (!bestBlock || bestScore < 0.9 || (cauHint && bestBlock.qNum !== cauHint)) {
                 const directWin = findQuestionBlockByTextLines(qStemWords, qAllWords, pageHint, cauHint);
-                if (directWin) {
+                if (directWin && (!bestBlock || directWin._score > bestScore)) {
                     bestBlock = directWin;
-                    bestScore = Math.max(bestScore, 0.9);
+                    bestScore = directWin._score;
                 }
             }
 
-            if (!bestBlock || bestScore < 0.35) return null;
+            if (!bestBlock || bestScore < 0.45) return null;
             return bestBlock;
         }
 
@@ -1088,7 +1102,7 @@
 
                 let candBoxes = bestBlock.rec.visualBoxes.filter(vb => {
                     const cy = (vb.minY + vb.maxY) / 2;
-                    return cy >= bestBlock.yTop - 10 && cy <= bestBlock.yGuide + 10;
+                    return cy >= bestBlock.yTop - 6 && cy <= bestBlock.yGuide + 6;
                 });
 
                 if (candBoxes.length === 0) {
@@ -1098,7 +1112,7 @@
                 if (candBoxes.length === 0 && bestBlock.yBottom > bestBlock.yGuide + 10) {
                     candBoxes = bestBlock.rec.visualBoxes.filter(vb => {
                         const cy = (vb.minY + vb.maxY) / 2;
-                        return cy >= bestBlock.yTop - 10 && cy <= bestBlock.yBottom + 10;
+                        return cy >= bestBlock.yTop - 6 && cy <= bestBlock.yBottom;
                     });
                     if (candBoxes.length === 0) {
                         candBoxes = detectPixelVisualBoxesInBand(bestBlock.rec, bestBlock.yGuide, bestBlock.yBottom);
@@ -1114,11 +1128,11 @@
                 const chosen = picked.box;
                 const padLeft = picked.isMultiOption ? 44 : (chosen.isRaster ? 16 : 36);
                 const padRight = chosen.isRaster ? 16 : 36;
-                const padV = chosen.isRaster ? 12 : 30;
+                const padV = chosen.isRaster ? 10 : 24;
                 const x = Math.max(0, Math.floor(chosen.minX - padLeft));
-                const y = Math.max(Math.max(0, Math.floor(bestBlock.yTop - 8)), Math.floor(chosen.minY - padV));
+                const y = Math.max(Math.floor(bestBlock.yTop), Math.floor(chosen.minY - padV));
                 const x2 = Math.min(bestBlock.rec.canvas.width, Math.ceil(chosen.maxX + padRight));
-                const y2 = Math.min(Math.min(bestBlock.rec.canvas.height, Math.ceil(bestBlock.yBottom + 8)), Math.ceil(chosen.maxY + padV));
+                const y2 = Math.min(Math.floor(bestBlock.yBottom), Math.ceil(chosen.maxY + padV));
                 const w = Math.max(10, x2 - x), h = Math.max(10, y2 - y);
 
                 cropAndSaveSlot(imgKey, bestBlock.rec.canvas, x, y, w, h, bestBlock.pageNum, false);
@@ -1236,13 +1250,17 @@
             const q = examObj && examObj.questions.find(x => x.imageKey === k);
             if (!q) return null;
 
+            const addr = parseQuestionAddressInfo(q, k);
             const matched = findBestPdfMatchForQuestion(q, k);
             if (matched) {
+                // Nếu địa chỉ ghi rõ TRANG X mà kết quả tìm nhảy sang phần lời giải ở xa vô lý, vẫn ưu tiên trang chứa đề gốc
+                if (addr.trangNum && matched.isSolutionLike && Math.abs(matched.pageNum - addr.trangNum) > 12) {
+                    return { pageNum: Math.max(1, Math.min(pageRecords.length, addr.trangNum)), yTop: null };
+                }
                 matchedPageMap[k] = { pageNum: matched.pageNum, yTop: matched.yTop, qNum: matched.qNum };
                 return { pageNum: matched.pageNum, yTop: matched.yTop };
             }
 
-            const addr = parseQuestionAddressInfo(q, k);
             if (addr.trangNum) {
                 const byPrinted = pageRecords.find(r => {
                     ensurePageLinesAndBlocks(r);
