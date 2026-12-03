@@ -25,22 +25,81 @@
         .sel-class optgroup { background: #0f172a; color: #94a3b8; font-style: normal; font-weight: 900; }
         .sel-class option { background: #1e293b; color: #ffffff; font-weight: 700; }
         .status-strip { background: #1e293b; color: #fde047; padding: 5px 14px; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1.5px solid #334155; flex-shrink: 0; }
-        .main { flex: 1; display: grid; grid-template-columns: 420px 1fr; overflow: hidden; }
+        .main { flex: 1; display: grid; grid-template-columns: 450px 1fr; overflow: hidden; }
         .sidebar { background: #fff; border-right: 1.5px solid #cbd5e1; padding: 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
-        .slot-card { border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 9px; cursor: pointer; background: #f8fafc; transition: 0.15s; }
+        .slot-card { border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 9px 10px; cursor: pointer; background: #f8fafc; transition: 0.15s; }
         .slot-card.active { border-color: #0284c7; background: #e0f2fe; box-shadow: 0 0 0 2px rgba(2,132,199,0.2); }
         .slot-card.cropped { border-color: #f59e0b; background: #fffbeb; }
         .slot-card.done { border-color: #22c55e; background: #f0fdf4; }
         .slot-card.error { border-color: #ef4444; background: #fef2f2; }
         .slot-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
         .slot-key { font-family: monospace; font-weight: 900; color: #0369a1; font-size: 13px; }
-        .slot-qsnippet { font-size: 11px; color: #475569; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .slot-status { font-size: 11px; font-weight: 700; margin-top: 4px; word-break: break-all; line-height: 1.35; }
-        .slot-thumb { max-width: 100%; max-height: 130px; margin-top: 6px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; display: none; }
-        .mini-btn { padding: 3px 7px; font-size: 10.5px; font-weight: 800; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; color: #1e293b; cursor: pointer; }
+        .slot-address-badge { display: inline-flex; align-items: center; gap: 4px; margin-top: 5px; padding: 3px 8px; border-radius: 6px; background: #e0f2fe; border: 1px solid #7dd3fc; color: #0369a1; font-size: 11px; font-weight: 800; line-height: 1.3; flex-wrap: wrap; }
+        .slot-qfull { font-size: 12px; color: #1e293b; margin-top: 6px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; background: rgba(255,255,255,0.75); border: 1px solid #e2e8f0; border-radius: 7px; padding: 6px 8px; }
+        .slot-qopts { margin-top: 4px; font-size: 11.5px; color: #334155; display: flex; flex-direction: column; gap: 2px; border-top: 1px dashed #cbd5e1; padding-top: 4px; }
+        .slot-status { font-size: 11px; font-weight: 700; margin-top: 6px; word-break: break-all; line-height: 1.35; }
+        .slot-thumb { max-width: 100%; max-height: 150px; margin-top: 6px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; display: none; }
+        .mini-btn { padding: 3px 7px; font-size: 10.5px; font-weight: 800; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; color: #1e293b; cursor: pointer; flex-shrink: 0; }
         .mini-btn:hover { background: #e2e8f0; }
-        .viewer { overflow: auto; padding: 14px; display: flex; flex-direction: column; align-items: center; gap: 14px; background: #334155; }
+
+        /* CỘT PHẢI: THANH CHUYỂN TRANG PDF + KHUNG XEM PDF */
+        .viewer-col { display: flex; flex-direction: column; overflow: hidden; background: #334155; }
+        .viewer-nav-bar {
+            background: #1e293b;
+            color: #f8fafc;
+            padding: 6px 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            border-bottom: 1.5px solid #475569;
+            flex-shrink: 0;
+            flex-wrap: wrap;
+        }
+        .viewer-nav-group { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 800; }
+        .pdf-nav-btn {
+            background: #334155;
+            color: #fff;
+            border: 1px solid #64748b;
+            border-radius: 6px;
+            padding: 4px 10px;
+            font-size: 12px;
+            font-weight: 800;
+            cursor: pointer;
+            transition: 0.12s;
+        }
+        .pdf-nav-btn:hover:not(:disabled) { background: #0284c7; border-color: #38bdf8; }
+        .pdf-nav-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+        .pdf-page-input {
+            width: 64px;
+            padding: 4px 6px;
+            border-radius: 6px;
+            border: 1.5px solid #38bdf8;
+            background: #0f172a;
+            color: #fde047;
+            font-weight: 900;
+            font-size: 13px;
+            text-align: center;
+            outline: none;
+        }
+        .pdf-page-input:focus { border-color: #10b981; box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.35); }
+        .pdf-total-lbl { font-size: 13px; font-weight: 900; color: #e2e8f0; }
+
+        .viewer { flex: 1; overflow: auto; padding: 14px; display: flex; flex-direction: column; align-items: center; gap: 14px; background: #334155; }
         .page-wrap { position: relative; background: #fff; box-shadow: 0 10px 30px rgba(0,0,0,0.45); cursor: crosshair; }
+        .page-num-tag {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            background: rgba(15, 23, 42, 0.78);
+            color: #fde047;
+            font-size: 11px;
+            font-weight: 800;
+            padding: 2px 8px;
+            border-radius: 999px;
+            pointer-events: none;
+            z-index: 4;
+        }
         .crop-box { position: absolute; border: 2.5px dashed #ef4444; background: rgba(239, 68, 68, 0.16); pointer-events: none; display: none; }
         .auto-rect { position: absolute; border: 2px solid #10b981; background: rgba(16, 185, 129, 0.12); pointer-events: none; }
         .auto-rect-lbl { position: absolute; top: -18px; left: 0; background: #10b981; color: #fff; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
@@ -96,7 +155,25 @@
                 7. Bấm <b>[Nạp vào Kho-Lớp]</b> để nạp thẳng vào Kho chờ xếp hoặc đăng lên Lớp.
             </div>
         </div>
-        <div class="viewer" id="pdf-viewer"></div>
+        <div class="viewer-col">
+            <div class="viewer-nav-bar" id="viewer-nav-bar">
+                <div class="viewer-nav-group">
+                    <button type="button" class="pdf-nav-btn" id="btn-pdf-prev" onclick="stepPdfPage(-1)" disabled title="Trang trước">◀</button>
+                    <span>Trang:</span>
+                    <input type="number" class="pdf-page-input" id="pdf-page-jump-input" min="1" value="0" disabled
+                           title="Nhập số trang muốn đến rồi nhấn Enter"
+                           onkeydown="if(event.key==='Enter'){ event.preventDefault(); jumpToPdfPageInput(); }"
+                           onchange="jumpToPdfPageInput()">
+                    <span class="pdf-total-lbl">/ <span id="pdf-total-pages">0</span></span>
+                    <button type="button" class="pdf-nav-btn" id="btn-pdf-go" onclick="jumpToPdfPageInput()" disabled title="Nhảy tới trang đã nhập">Đi</button>
+                    <button type="button" class="pdf-nav-btn" id="btn-pdf-next" onclick="stepPdfPage(1)" disabled title="Trang sau">▶</button>
+                </div>
+                <div style="font-size:11.5px; color:#94a3b8; font-weight:600;" id="viewer-nav-hint">
+                    💡 Bấm vào câu hỏi bên trái để nhảy tới đúng trang PDF • Gõ số trang rồi Enter để chuyển trang
+                </div>
+            </div>
+            <div class="viewer" id="pdf-viewer"></div>
+        </div>
     </div>
 
     <script>
@@ -112,10 +189,12 @@
 
         let pdfDocRef = null;
         let pageRecords = [];
+        let currentVisiblePdfPage = 1;
         let examObj = null;
         let rawFooterComment = "";
         let activeKey = null;
         let croppedBase64Map = {}; // key -> { base64, dataUrl, pageNum, uploaded, errMsg, isManual }
+        let matchedPageMap = {};  // key -> { pageNum, yTop, qNum }
         let autoStatusNoteMap = {}; // key -> ghi chú chẩn đoán nếu chưa cắt tự động được
         let backupMeta = {};
         let isBusyWorking = false;
@@ -168,6 +247,104 @@
                 }
             }
         })();
+
+        // =========================================================================
+        // ĐIỀU KHIỂN TRANG PDF (HIỂN THỊ X/N & NHẬP SỐ TRANG NHẢY ĐẾN)
+        // =========================================================================
+        function updatePdfNavControls() {
+            const total = pageRecords.length;
+            const inp = document.getElementById("pdf-page-jump-input");
+            const totalEl = document.getElementById("pdf-total-pages");
+            const btnPrev = document.getElementById("btn-pdf-prev");
+            const btnNext = document.getElementById("btn-pdf-next");
+            const btnGo = document.getElementById("btn-pdf-go");
+
+            totalEl.textContent = String(total);
+            inp.disabled = total === 0;
+            btnGo.disabled = total === 0;
+            inp.max = String(Math.max(1, total));
+            if (total === 0) {
+                inp.value = "0";
+                btnPrev.disabled = true;
+                btnNext.disabled = true;
+                return;
+            }
+            if (document.activeElement !== inp) {
+                inp.value = String(currentVisiblePdfPage);
+            }
+            btnPrev.disabled = currentVisiblePdfPage <= 1;
+            btnNext.disabled = currentVisiblePdfPage >= total;
+        }
+
+        function jumpToPdfPage(pageNum, yOffsetInPage = null, smooth = false) {
+            if (!pageRecords.length) return;
+            const total = pageRecords.length;
+            const target = Math.max(1, Math.min(total, parseInt(pageNum, 10) || 1));
+            const viewer = document.getElementById("pdf-viewer");
+            const pageEl = document.getElementById(`pdf-page-${target}`);
+            if (!pageEl || !viewer) return;
+
+            currentVisiblePdfPage = target;
+            updatePdfNavControls();
+
+            let topPos = pageEl.offsetTop - viewer.offsetTop - 8;
+            if (yOffsetInPage !== null && isFinite(yOffsetInPage)) {
+                topPos += Math.max(0, yOffsetInPage - 40);
+            }
+            viewer.scrollTo({
+                top: Math.max(0, topPos),
+                behavior: smooth ? "smooth" : "auto"
+            });
+        }
+
+        function jumpToPdfPageInput() {
+            if (!pageRecords.length) return;
+            const inp = document.getElementById("pdf-page-jump-input");
+            const val = parseInt(inp.value, 10);
+            if (isNaN(val)) {
+                inp.value = String(currentVisiblePdfPage);
+                return;
+            }
+            const clamped = Math.max(1, Math.min(pageRecords.length, val));
+            inp.value = String(clamped);
+            jumpToPdfPage(clamped, null, false);
+        }
+
+        function stepPdfPage(delta) {
+            if (!pageRecords.length) return;
+            const target = Math.max(1, Math.min(pageRecords.length, currentVisiblePdfPage + delta));
+            const inp = document.getElementById("pdf-page-jump-input");
+            if (inp) inp.value = String(target);
+            jumpToPdfPage(target, null, false);
+        }
+
+        document.getElementById("pdf-viewer").addEventListener("scroll", () => {
+            if (!pageRecords.length) return;
+            const viewer = document.getElementById("pdf-viewer");
+            const viewCenter = viewer.scrollTop + viewer.clientHeight * 0.28;
+            let bestPage = currentVisiblePdfPage;
+            let bestDist = Infinity;
+
+            for (let i = 0; i < pageRecords.length; i++) {
+                const el = pageRecords[i].wrap;
+                const elTop = el.offsetTop - viewer.offsetTop;
+                const elBottom = elTop + el.offsetHeight;
+                if (viewCenter >= elTop && viewCenter <= elBottom) {
+                    bestPage = pageRecords[i].pageNum;
+                    break;
+                }
+                const dist = Math.abs((elTop + elBottom) / 2 - viewCenter);
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    bestPage = pageRecords[i].pageNum;
+                }
+            }
+
+            if (bestPage !== currentVisiblePdfPage) {
+                currentVisiblePdfPage = bestPage;
+                updatePdfNavControls();
+            }
+        });
 
         // Một bộ listener duy nhất cho thao tác khoanh tay
         window.addEventListener("mousemove", (e) => {
@@ -245,6 +422,9 @@
                 const viewer = document.getElementById("pdf-viewer");
                 viewer.innerHTML = "";
                 pageRecords = [];
+                matchedPageMap = {};
+                currentVisiblePdfPage = 1;
+                updatePdfNavControls();
 
                 for (let p = 1; p <= pdfDocRef.numPages; p++) {
                     setGlobalStatus(`⏳ Đang nạp trang PDF ${p}/${pdfDocRef.numPages}...`);
@@ -253,12 +433,16 @@
                     const wrap = document.createElement("div");
                     wrap.className = "page-wrap";
                     wrap.id = `pdf-page-${p}`;
+                    const pTag = document.createElement("div");
+                    pTag.className = "page-num-tag";
+                    pTag.textContent = `Trang ${p}/${pdfDocRef.numPages}`;
                     const canvas = document.createElement("canvas");
                     canvas.width = viewport.width;
                     canvas.height = viewport.height;
                     const box = document.createElement("div");
                     box.className = "crop-box";
                     wrap.appendChild(canvas);
+                    wrap.appendChild(pTag);
                     wrap.appendChild(box);
                     viewer.appendChild(wrap);
 
@@ -267,10 +451,17 @@
                     const opList = await page.getOperatorList();
                     const visualBoxes = extractVisualBoxesFromPage(opList, viewport, canvas.width, canvas.height);
 
-                    pageRecords.push({ pageNum: p, wrap, canvas, viewport, textItems: textContent.items || [], visualBoxes });
+                    const rec = { pageNum: p, wrap, canvas, viewport, textItems: textContent.items || [], visualBoxes, blocks: null, lines: null, printedPage: null };
+                    pageRecords.push(rec);
                     attachManualCrop(wrap, canvas, box, p);
+
+                    if (p === 1) {
+                        currentVisiblePdfPage = 1;
+                        updatePdfNavControls();
+                    }
                 }
 
+                updatePdfNavControls();
                 setGlobalStatus(examObj
                     ? `✅ Đã nạp đủ PDF (${pdfDocRef.numPages} trang) & JSON (${examObj.questions.length} câu) ➔ Bấm [Cắt ảnh tự động]!`
                     : `✅ Đã nạp PDF (${pdfDocRef.numPages} trang) ➔ Mời chọn tiếp [2. Chọn file json]`);
@@ -292,6 +483,7 @@
                 if (!examObj.images) examObj.images = {};
                 backupMeta = examObj.imagesBackup || {};
                 croppedBase64Map = {};
+                matchedPageMap = {};
                 autoStatusNoteMap = {};
                 activeKey = null;
                 renderSlots();
@@ -313,6 +505,56 @@
             document.getElementById("btn-upload-all").disabled = isBusyWorking || Object.keys(croppedBase64Map).length === 0;
         }
 
+        // =========================================================================
+        // PHÂN TÍCH ĐỊA CHỈ & NỘI DUNG CÂU HỎI HIỂN THỊ BÊN TRÁI
+        // =========================================================================
+        function parseQuestionAddressInfo(q, imgKey) {
+            const rawQ = String((q && q.question) || "");
+            const lines = rawQ.split(/\r?\n/);
+            const firstLine = lines[0] || "";
+            const hasCommentHeader = /^\s*\/\//.test(firstLine);
+            const commentText = hasCommentHeader ? firstLine.replace(/^\s*\/\/\s*/, "").trim() : "";
+
+            // Tách No, Đề, Phần, Trang, Câu từ comment hoặc imageKey
+            const noM = commentText.match(/\b(No\s*\d+)\b/i) || String(imgKey || "").match(/^no(\d+)_/i);
+            const noLabel = noM ? (noM[1].toLowerCase().startsWith("no") ? noM[1].replace(/\s+/g, "") : `No${noM[1]}`) : "";
+
+            const deM = commentText.match(/\b(Đề\s*\d+)\b/i);
+            const deLabel = deM ? deM[1].replace(/\s+/g, " ") : "";
+
+            const phanM = commentText.match(/\b(PHẦN\s*[IVX0-9]+)\b/i) || String(imgKey || "").match(/_p(\d+)_/i);
+            let phanLabel = "";
+            if (phanM) {
+                if (/^p/i.test(phanM[0]) && !/phần/i.test(phanM[0])) phanLabel = `Phần ${phanM[1]}`;
+                else phanLabel = phanM[1].replace(/PHẦN/i, "Phần").replace(/\s+/g, " ");
+            } else if (q && q.part) {
+                phanLabel = `Phần ${q.part}`;
+            }
+
+            const trangM = commentText.match(/\bTRANG\s*(\d+)\b/i) || rawQ.match(/\bTrang\s*(\d+)\b/i);
+            const trangNum = trangM ? parseInt(trangM[1], 10) : null;
+
+            const cauM = commentText.match(/\bCÂU\s*(\d+)\b/i) || String(imgKey || "").match(/_c(\d+)/i) || rawQ.match(/\bCâu\s*(\d+)\b/i);
+            const cauNum = cauM ? parseInt(cauM[1], 10) : null;
+
+            const parts = [];
+            if (noLabel && deLabel) parts.push(`${noLabel} - ${deLabel}`);
+            else if (noLabel) parts.push(noLabel);
+            else if (deLabel) parts.push(deLabel);
+            if (phanLabel) parts.push(phanLabel);
+            if (trangNum !== null) parts.push(`Trang ${trangNum}`);
+            if (cauNum !== null) parts.push(`Câu ${cauNum}`);
+
+            const bodyText = hasCommentHeader ? lines.slice(1).join("\n").trim() : rawQ.trim();
+            return {
+                addressText: parts.join(" • "),
+                trangNum,
+                cauNum,
+                bodyText: bodyText || rawQ.trim(),
+                commentText
+            };
+        }
+
         function applyMatrixPt(m, x, y) {
             return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
         }
@@ -331,7 +573,6 @@
             const opsArr = args[0];
             const coordsArr = args[1];
 
-            // Tính chính xác tuyệt đối từ tọa độ các lệnh vẽ trong constructPath
             if (opsArr && typeof opsArr.length === "number" && coordsArr && typeof coordsArr.length === "number") {
                 let lx1 = Infinity, ly1 = Infinity, lx2 = -Infinity, ly2 = -Infinity;
                 let cx = 0, cy = 0, ci = 0;
@@ -378,12 +619,22 @@
                 }
             }
 
-            // Fallback dùng args[2]: trong PDF.js 3.11.174 minMax là [minX, maxX, minY, maxY]
             const mm = args[2];
             if (mm && mm.length >= 4 && isFinite(mm[0]) && isFinite(mm[1]) && isFinite(mm[2]) && isFinite(mm[3])) {
                 return bboxFromCorners(totalM, mm[0], mm[2], mm[1], mm[3]);
             }
             return null;
+        }
+
+        function isHeaderOrFooterBox(b, pageW, pageH) {
+            const bw = b.maxX - b.minX;
+            const bh = b.maxY - b.minY;
+            if (bw > pageW * 0.85 && bh > pageH * 0.85) return true;
+            if (bw > pageW * 0.55 && bh < 12) return true;
+            // Loại bỏ logo/số trang chân trang (vùng 9% dưới cùng) & tiêu đề chạy đầu trang (6% trên cùng)
+            if (b.minY > pageH * 0.905 && bh < 110) return true;
+            if (b.maxY < pageH * 0.06 && bh < 55) return true;
+            return false;
         }
 
         function extractVisualBoxesFromPage(opList, viewport, pageW, pageH) {
@@ -418,7 +669,7 @@
                 } else if (imgOps.has(fn)) {
                     const b = bboxFromCorners(Util.transform(viewport.transform, ctm), 0, 0, 1, 1);
                     const bw = b.maxX - b.minX, bh = b.maxY - b.minY;
-                    if (bw >= 24 && bh >= 24 && !(bw > pageW * 0.9 && bh > pageH * 0.9)) {
+                    if (bw >= 24 && bh >= 24 && !isHeaderOrFooterBox(b, pageW, pageH)) {
                         rawBoxes.push({ ...b, isRaster: true });
                     }
                 } else if (fn === OPS.constructPath && args) {
@@ -428,9 +679,7 @@
                     pendingBox = null;
                 } else if (paintOps.has(fn) && pendingBox) {
                     const bw = pendingBox.maxX - pendingBox.minX, bh = pendingBox.maxY - pendingBox.minY;
-                    const isFullPageBg = (bw > pageW * 0.85 && bh > pageH * 0.85);
-                    const isHorizontalRule = (bw > pageW * 0.58 && bh < 10);
-                    if (!isFullPageBg && !isHorizontalRule && (bw >= 4 || bh >= 4)) {
+                    if (!isHeaderOrFooterBox(pendingBox, pageW, pageH) && (bw >= 4 || bh >= 4)) {
                         rawBoxes.push({ ...pendingBox, isRaster: false });
                     }
                     pendingBox = null;
@@ -439,11 +688,9 @@
 
             const rasters = rawBoxes.filter(b => b.isRaster);
             const vectors = clusterBoxes(rawBoxes.filter(b => !b.isRaster), 28).filter(b => {
+                if (isHeaderOrFooterBox(b, pageW, pageH)) return false;
                 const bw = b.maxX - b.minX;
                 const bh = b.maxY - b.minY;
-                if (bw > pageW * 0.85 && bh > pageH * 0.85) return false;
-                if (bw > pageW * 0.58 && bh < 12) return false;
-                // Giữ cả biểu đồ chuẩn (>= 42x42) lẫn các trục số nằm ngang (>= 80x14)
                 return (bw >= 42 && bh >= 42) || (bw >= 80 && bh >= 14);
             });
             return [...rasters, ...vectors];
@@ -472,14 +719,13 @@
             return list;
         }
 
-        // Lớp dự phòng: Quét trực tiếp điểm ảnh đậm nằm ngoài các khung chữ trong vùng câu hỏi trên Canvas
         function detectPixelVisualBoxesInBand(rec, yTop, yBottom) {
             const canvas = rec.canvas;
             const ctx = canvas.getContext("2d", { willReadFrequently: true });
             const w = canvas.width;
             const h = canvas.height;
-            const sy = Math.max(0, Math.floor(yTop));
-            const ey = Math.min(h - 1, Math.ceil(yBottom));
+            const sy = Math.max(Math.floor(h * 0.05), Math.floor(yTop));
+            const ey = Math.min(Math.floor(h * 0.90), Math.ceil(yBottom));
             if (ey - sy < 20) return [];
 
             const imgData = ctx.getImageData(0, sy, w, ey - sy + 1).data;
@@ -533,15 +779,25 @@
             }
 
             return clusterBoxes(cellBoxes, 26).filter(b => {
+                if (isHeaderOrFooterBox(b, w, h)) return false;
                 const bw = b.maxX - b.minX;
                 const bh = b.maxY - b.minY;
-                if (bw > w * 0.85 && bh > h * 0.85) return false;
-                if (bw > w * 0.58 && bh < 12) return false;
                 return (bw >= 44 && bh >= 44) || (bw >= 80 && bh >= 16);
             });
         }
 
-        function extractPdfQuestionBlocks(rec) {
+        function cleanPdfLineText(str) {
+            return String(str || "")
+                .normalize("NFC")
+                .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, "")
+                .replace(/\u00A0/g, " ")
+                .replace(/\s+/g, " ")
+                .trim();
+        }
+
+        function ensurePageLinesAndBlocks(rec) {
+            if (rec.blocks && rec.lines) return rec.blocks;
+
             const items = [];
             const textRects = [];
 
@@ -557,7 +813,6 @@
             });
             rec.textRects = textRects;
 
-            // Sắp xếp bắc cầu hoàn toàn (theo Y trước rồi mới gom dòng và sắp theo X)
             items.sort((a, b) => a.y - b.y);
             const lines = [];
             items.forEach(it => {
@@ -570,41 +825,46 @@
             });
             lines.forEach(l => {
                 l.items.sort((a, b) => a.x - b.x);
-                l.text = l.items.map(it => it.str).join(" ").replace(/\s+/g, " ").trim();
+                l.text = cleanPdfLineText(l.items.map(it => it.str).join(" "));
+                l.normWords = normalizeWords(l.text);
             });
+            rec.lines = lines;
 
-            // Nhận diện số trang in (ở đầu hoặc cuối trang PDF)
             let printedPage = null;
             const edgeLines = [...lines.slice(0, 2), ...lines.slice(-2)];
             for (let i = 0; i < edgeLines.length; i++) {
                 const pm = edgeLines[i].text.match(/^(?:Trang\s*)?(\d{1,4})$/i);
                 if (pm) { printedPage = parseInt(pm[1], 10); break; }
             }
+            rec.printedPage = printedPage;
 
-            const qHeaderRe = /^(?:[^\wÀ-ỹ]{0,4}\s*)?(?:Câu|Bài)\s*(\d+)\s*(?:[:\.\)\-]|(?=\s+\S)|$)/i;
-            const partStopRe = /^(?:PHẦN\s*(?:I|II|III|IV)\b|BÀI\s*TẬP\s*TỰ\s*LUẬN)/i;
-            const guideRe = /^(?:[^\wÀ-ỹ]{0,4}\s*)?(?:Hướng\s*dẫn\s*giải|Lời\s*giải|Giải\s*chi\s*tiết)\b/i;
+            // Nhận diện cực nhạy tiêu đề Câu / Bài (kể cả NFD, tách chữ C âu, ký tự icon phía trước hoặc lỗi chữ â)
+            const qHeaderRe = /^(?:[^A-Za-zÀ-ỹ0-9]{0,12}\s*)?(?:C\s*[âa\u00a9\u00ae\ufffd\?\*]?\s*u|B\s*[àa\ufffd\?\*]?\s*i)\s*(\d{1,4})\s*(?:[:\.\)\-]|(?=\s+\S)|$)/i;
+            const partStopRe = /^(?:PHẦN\s*(?:I|II|III|IV)\b|BÀI\s*TẬP\s*TỰ\s*LUẬN|Chương\s*\d+)/i;
+            const guideRe = /^(?:[^A-Za-zÀ-ỹ0-9]{0,8}\s*)?(?:Hướng\s*dẫn\s*giải|Lời\s*giải|Giải\s*chi\s*tiết)\b/i;
 
+            const safeMaxBottom = Math.floor(rec.canvas.height * 0.91);
             const blocks = [];
+
             for (let i = 0; i < lines.length; i++) {
                 const mQ = lines[i].text.match(qHeaderRe);
                 if (!mQ) continue;
 
                 const yTop = Math.max(0, lines[i].y - 24);
-                let yBottom = rec.canvas.height - 16;
+                let yBottom = safeMaxBottom;
                 let yGuide = null;
 
                 for (let j = i + 1; j < lines.length; j++) {
                     const t = lines[j].text;
                     if (qHeaderRe.test(t) || partStopRe.test(t)) {
-                        yBottom = Math.max(yTop + 20, lines[j].y - 14);
+                        yBottom = Math.min(safeMaxBottom, Math.max(yTop + 20, lines[j].y - 14));
                         break;
                     }
                     if (!yGuide && guideRe.test(t)) {
                         yGuide = lines[j].y - 10;
                     }
                 }
-                const effectiveGuide = yGuide && yGuide > yTop + 16 ? yGuide : yBottom;
+                const effectiveGuide = yGuide && yGuide > yTop + 16 ? Math.min(yGuide, yBottom) : yBottom;
 
                 const stemText = lines.filter(l => l.y >= yTop && l.y <= effectiveGuide).map(l => l.text).join(" ");
                 const fullText = lines.filter(l => l.y >= yTop && l.y <= yBottom).map(l => l.text).join(" ");
@@ -615,16 +875,24 @@
                     yTop,
                     yGuide: effectiveGuide,
                     yBottom,
+                    isSolutionLike: /^\s*(?:Hướng\s*dẫn\s*giải|Lời\s*giải|Trả\s*lời\s*:)/i.test(stemText),
                     textNorm: normalizeWords(stemText),
                     fullTextNorm: normalizeWords(fullText),
                     rec
                 });
             }
+
+            rec.blocks = blocks;
             return blocks;
+        }
+
+        function extractPdfQuestionBlocks(rec) {
+            return ensurePageLinesAndBlocks(rec);
         }
 
         function normalizeWords(str) {
             return String(str || "")
+                .normalize("NFC")
                 .replace(/\/\/[^\n]*/g, " ")
                 .replace(/\\[a-zA-Z]+/g, " ")
                 .toLowerCase()
@@ -644,6 +912,67 @@
             return hit / Math.max(1, Math.min(wordsA.length, 18));
         }
 
+        // Dò trực tiếp bằng cửa sổ dòng chữ trên các trang nếu header Câu X bị mã font đặc biệt
+        function findQuestionBlockByTextLines(stemWords, allWords, pageHint, cauHint) {
+            if (!stemWords.length && !allWords.length) return null;
+            const searchWords = stemWords.length >= 3 ? stemWords : allWords;
+            let bestWin = null;
+            let bestSim = 0;
+
+            pageRecords.forEach(rec => {
+                ensurePageLinesAndBlocks(rec);
+                const lines = rec.lines || [];
+                for (let i = 0; i < lines.length; i++) {
+                    const winEnd = Math.min(lines.length, i + 6);
+                    const winWords = [];
+                    for (let k = i; k < winEnd; k++) {
+                        winWords.push(...lines[k].normWords);
+                    }
+                    let sim = wordOverlapScore(searchWords, winWords);
+                    if (sim < 0.45) continue;
+
+                    let bonus = 0;
+                    if (pageHint) {
+                        if (rec.pageNum === pageHint || rec.printedPage === pageHint) bonus += 0.22;
+                        else if (Math.abs(rec.pageNum - pageHint) <= 4) bonus += 0.10;
+                    }
+                    if (cauHint && new RegExp(`\\b${cauHint}\\b`).test(lines[i].text)) {
+                        bonus += 0.25;
+                    }
+                    const total = sim + bonus;
+                    if (total > bestSim) {
+                        bestSim = total;
+                        const yTop = Math.max(0, lines[i].y - 26);
+                        const safeBottom = Math.floor(rec.canvas.height * 0.91);
+                        let yBottom = Math.min(safeBottom, yTop + 560);
+                        let yGuide = yBottom;
+                        for (let j = i + 1; j < lines.length; j++) {
+                            if (/^(?:[^A-Za-zÀ-ỹ0-9]{0,12}\s*)?(?:Câu|Bài)\s*\d+/i.test(lines[j].text)) {
+                                yBottom = Math.min(safeBottom, Math.max(yTop + 40, lines[j].y - 14));
+                                break;
+                            }
+                            if (yGuide === yBottom && /^(?:Hướng\s*dẫn\s*giải|Lời\s*giải)\b/i.test(lines[j].text)) {
+                                yGuide = Math.max(yTop + 40, lines[j].y - 10);
+                            }
+                        }
+                        bestWin = {
+                            pageNum: rec.pageNum,
+                            printedPage: rec.printedPage,
+                            qNum: cauHint || 0,
+                            yTop,
+                            yGuide: Math.min(yGuide, yBottom),
+                            yBottom,
+                            textNorm: winWords,
+                            fullTextNorm: winWords,
+                            rec
+                        };
+                    }
+                }
+            });
+
+            return bestWin;
+        }
+
         function chooseDiagramBoxForBlock(boxes, block) {
             if (!boxes || boxes.length === 0) return null;
             const rasters = boxes.filter(b => b.isRaster);
@@ -652,7 +981,6 @@
                 return { box: rasters[0], isMultiOption: false };
             }
 
-            // Nếu trong cùng vùng đề có 2..4 hình đáp án (VD: 4 trục số A, B, C, D), tự động gộp khung
             if (boxes.length >= 2 && boxes.length <= 4) {
                 const uMinX = Math.min(...boxes.map(b => b.minX));
                 const uMinY = Math.min(...boxes.map(b => b.minY));
@@ -672,13 +1000,67 @@
             return { box: sorted[0], isMultiOption: false };
         }
 
+        function findBestPdfMatchForQuestion(q, imgKey) {
+            if (!pageRecords.length || !q) return null;
+            const addr = parseQuestionAddressInfo(q, imgKey);
+            const allBlocks = pageRecords.flatMap(rec => extractPdfQuestionBlocks(rec));
+
+            const stemText = addr.bodyText;
+            const optText = Array.isArray(q.options) ? q.options.join(" ") : "";
+            const qStemWords = normalizeWords(stemText);
+            const qAllWords = normalizeWords(stemText + " " + optText);
+            const pageHint = addr.trangNum;
+            const cauHint = addr.cauNum;
+
+            let bestBlock = null;
+            let bestScore = -1;
+
+            allBlocks.forEach(b => {
+                const overlapStem = qStemWords.length ? wordOverlapScore(qStemWords, b.textNorm) : 0;
+                const overlapFull = qAllWords.length ? wordOverlapScore(qAllWords, b.fullTextNorm) : 0;
+                const textSim = Math.max(overlapStem, overlapFull * 0.9);
+
+                // Nếu câu có đủ chữ (>= 4 từ) mà mức giống câu quá thấp và không trùng cả số Câu lẫn số Trang -> loại ngay
+                const sameCau = Boolean(cauHint && b.qNum === cauHint);
+                const samePage = Boolean(pageHint && (b.pageNum === pageHint || b.printedPage === pageHint));
+                if (qStemWords.length >= 4 && textSim < 0.28 && !(sameCau && samePage)) {
+                    return;
+                }
+                if (qStemWords.length >= 4 && !sameCau && textSim < 0.42) {
+                    return;
+                }
+
+                let score = textSim;
+                if (sameCau) score += 0.55;
+                if (samePage) score += 0.35;
+                else if (pageHint && Math.abs(b.pageNum - pageHint) <= 3) score += 0.12;
+                if (b.isSolutionLike) score -= 0.25;
+
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestBlock = b;
+                }
+            });
+
+            // Nếu chưa tìm được block khớp chắc chắn, dùng tìm trực tiếp theo cửa sổ dòng văn bản
+            if (!bestBlock || (cauHint && bestBlock.qNum !== cauHint && bestScore < 0.85)) {
+                const directWin = findQuestionBlockByTextLines(qStemWords, qAllWords, pageHint, cauHint);
+                if (directWin) {
+                    bestBlock = directWin;
+                    bestScore = Math.max(bestScore, 0.9);
+                }
+            }
+
+            if (!bestBlock || bestScore < 0.35) return null;
+            return bestBlock;
+        }
+
         function runOneClickAutoExtract() {
             if (!examObj || pageRecords.length === 0) return 0;
             hideResultBanner();
             document.querySelectorAll(".auto-rect").forEach(el => el.remove());
             autoStatusNoteMap = {};
 
-            const allBlocks = pageRecords.flatMap(rec => extractPdfQuestionBlocks(rec));
             const targetKeys = new Set(Object.keys(examObj.images || {}));
             examObj.questions.forEach(q => { if (q.imageKey) targetKeys.add(q.imageKey); });
 
@@ -686,7 +1068,6 @@
             let skippedManual = 0;
 
             targetKeys.forEach(imgKey => {
-                // Giữ nguyên các ảnh thầy đã khoanh tay chỉnh sửa trước đó
                 if (croppedBase64Map[imgKey] && croppedBase64Map[imgKey].isManual) {
                     skippedManual++;
                     return;
@@ -695,40 +1076,25 @@
                 const q = examObj.questions.find(x => x.imageKey === imgKey);
                 if (!q) return;
 
-                const optText = Array.isArray(q.options) ? q.options.join(" ") : "";
-                const qWords = normalizeWords((q.question || "") + " " + optText);
-                const pageHintM = String(q.question || "").match(/Trang\s*(\d+)/i);
-                const cauHintM = String(q.question || "").match(/Câu\s*(\d+)/i);
-                const pageHint = pageHintM ? parseInt(pageHintM[1], 10) : null;
-                const cauHint = cauHintM ? parseInt(cauHintM[1], 10) : null;
+                const addr = parseQuestionAddressInfo(q, imgKey);
+                const bestBlock = findBestPdfMatchForQuestion(q, imgKey);
 
-                let bestBlock = null, bestScore = -1;
-                allBlocks.forEach(b => {
-                    const overlapStem = wordOverlapScore(qWords, b.textNorm);
-                    const overlapFull = wordOverlapScore(qWords, b.fullTextNorm);
-                    let score = Math.max(overlapStem, overlapFull * 0.9);
-                    if (cauHint && b.qNum === cauHint) score += 0.45;
-                    if (pageHint && (b.pageNum === pageHint || b.printedPage === pageHint)) score += 0.25;
-                    if (score > bestScore) { bestScore = score; bestBlock = b; }
-                });
-
-                if (!bestBlock || bestScore < 0.25) {
-                    autoStatusNoteMap[imgKey] = `⚠️ Không tìm thấy câu khớp trong PDF${cauHint ? ` (Câu ${cauHint})` : ''} — Bấm [Khoanh lại] để cắt tay`;
+                if (!bestBlock) {
+                    autoStatusNoteMap[imgKey] = `⚠️ Không tìm thấy câu khớp trong PDF${addr.cauNum ? ` (Câu ${addr.cauNum})` : ''} — Bấm vào thẻ để tới Trang ${addr.trangNum || '?'} và khoanh tay`;
                     return;
                 }
 
-                // Ưu tiên tìm hình nằm trong phần đề bài (trước "Hướng dẫn giải.")
+                matchedPageMap[imgKey] = { pageNum: bestBlock.pageNum, yTop: bestBlock.yTop, qNum: bestBlock.qNum || addr.cauNum };
+
                 let candBoxes = bestBlock.rec.visualBoxes.filter(vb => {
                     const cy = (vb.minY + vb.maxY) / 2;
                     return cy >= bestBlock.yTop - 10 && cy <= bestBlock.yGuide + 10;
                 });
 
-                // Nếu phần đề không có, thử quét pixel trên canvas ở phần đề
                 if (candBoxes.length === 0) {
                     candBoxes = detectPixelVisualBoxesInBand(bestBlock.rec, bestBlock.yTop, bestBlock.yGuide);
                 }
 
-                // Nếu vẫn chưa thấy, tìm tiếp xuống phần còn lại của block (kể cả phần lời giải)
                 if (candBoxes.length === 0 && bestBlock.yBottom > bestBlock.yGuide + 10) {
                     candBoxes = bestBlock.rec.visualBoxes.filter(vb => {
                         const cy = (vb.minY + vb.maxY) / 2;
@@ -741,7 +1107,7 @@
 
                 const picked = chooseDiagramBoxForBlock(candBoxes, bestBlock);
                 if (!picked || !picked.box) {
-                    autoStatusNoteMap[imgKey] = `⚠️ Đã thấy Câu ${bestBlock.qNum} (Trang ${bestBlock.pageNum}) nhưng không phát hiện khung hình — Bấm [Khoanh lại]`;
+                    autoStatusNoteMap[imgKey] = `⚠️ Đã khớp Câu ${bestBlock.qNum || addr.cauNum || ''} (Trang PDF ${bestBlock.pageNum}) nhưng chưa thấy khung hình — Bấm [Khoanh lại]`;
                     return;
                 }
 
@@ -773,7 +1139,7 @@
             if (matchedCount > 0 || skippedManual > 0) {
                 setGlobalStatus(`✂️ Đã cắt tự động ${matchedCount}/${targetKeys.size} ảnh${skippedManual ? ` (giữ ${skippedManual} ảnh đã khoanh tay)` : ''} ➔ Bấm [Up ImgBB+Drive] để tải ảnh lên!`);
             } else {
-                setGlobalStatus(`⚠️ Cắt tự động 0/${targetKeys.size} ảnh — Kiểm tra lại đúng file PDF/JSON hoặc bấm [Khoanh lại] trên từng thẻ!`);
+                setGlobalStatus(`⚠️ Cắt tự động 0/${targetKeys.size} ảnh — Bấm vào câu hỏi bên trái để nhảy sang trang PDF và [Khoanh lại]!`);
             }
             return totalDone;
         }
@@ -802,6 +1168,16 @@
             });
         }
 
+        function formatOptionsHtml(q) {
+            if (!q || !Array.isArray(q.options) || q.options.length === 0) return "";
+            const labels = q.part === 2 ? ["a)", "b)", "c)", "d)"] : ["A.", "B.", "C.", "D."];
+            const items = q.options.map((opt, idx) => {
+                const txt = (typeof opt === "object" && opt !== null) ? (opt.text || opt.content || JSON.stringify(opt)) : String(opt || "");
+                return `<div><b>${labels[idx] || `${idx + 1}.`}</b> ${escHtml(txt)}</div>`;
+            }).join("");
+            return `<div class="slot-qopts">${items}</div>`;
+        }
+
         function renderSlots() {
             const box = document.getElementById("slots-container");
             const keys = new Set(Object.keys(examObj.images || {}));
@@ -816,6 +1192,7 @@
 
             box.innerHTML = keyArr.map(k => {
                 const q = examObj.questions.find(x => x.imageKey === k);
+                const addr = parseQuestionAddressInfo(q, k);
                 const url = examObj.images[k] || "";
                 const isUploaded = url && !url.includes("placeholder");
                 const crop = croppedBase64Map[k];
@@ -823,14 +1200,13 @@
 
                 let cls = isUploaded && (!crop || crop.uploaded) ? "done" : (crop && crop.errMsg ? "error" : (crop ? "cropped" : ""));
                 const previewSrc = crop ? crop.dataUrl : (isUploaded ? url : "");
-                const qText = q ? String(q.question || "").replace(/\n/g, " ") : "";
 
-                let stHtml = autoStatusNoteMap[k] ? escHtml(autoStatusNoteMap[k]) : "⏳ Chưa có ảnh";
+                let stHtml = autoStatusNoteMap[k] ? escHtml(autoStatusNoteMap[k]) : "⏳ Chưa có ảnh (nhấn vào thẻ để tới trang PDF)";
                 if (crop && crop.errMsg) stHtml = `❌ ${escHtml(crop.errMsg)}`;
                 else if (isUploaded && (!crop || crop.uploaded)) {
                     stHtml = `✅ ImgBB: ${escHtml(url)}` + (bk && bk.driveDirectUrl ? `<br>☁️ Drive: ${escHtml(bk.driveDirectUrl)}` : "");
                 } else if (crop) {
-                    stHtml = `🟡 Đã cắt (Trang ${crop.pageNum}) - Bấm [Up ImgBB+Drive]`;
+                    stHtml = `🟡 Đã cắt (Trang PDF ${crop.pageNum}) - Bấm [Up ImgBB+Drive]`;
                 }
 
                 return `
@@ -839,29 +1215,59 @@
                             <span class="slot-key">🖼️ ${escHtml(k)} ${q ? `(Câu ID ${escHtml(q.id)})` : ''}</span>
                             <button class="mini-btn" onclick="event.stopPropagation(); focusCropPage('${escAttr(k)}')">✂️ Khoanh lại</button>
                         </div>
-                        <div class="slot-qsnippet" title="${escAttr(qText)}">${escHtml(qText)}</div>
+                        ${addr.addressText ? `<div class="slot-address-badge">📍 ${escHtml(addr.addressText)}</div>` : ''}
+                        <div class="slot-qfull">${escHtml(addr.bodyText)}${formatOptionsHtml(q)}</div>
                         <div class="slot-status" id="st-${escAttr(k)}">${stHtml}</div>
                         <img class="slot-thumb" src="${escAttr(previewSrc)}" style="display:${previewSrc ? 'block' : 'none'};">
                     </div>`;
             }).join("");
         }
 
-        function selectSlot(k) { activeKey = k; renderSlots(); }
-        function focusCropPage(k) {
-            selectSlot(k);
+        function resolveTargetPageForSlot(k) {
+            if (!pageRecords.length) return null;
             const crop = croppedBase64Map[k];
             if (crop && crop.pageNum) {
-                const el = document.getElementById(`pdf-page-${crop.pageNum}`);
-                if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
-                return;
+                return { pageNum: crop.pageNum, yTop: matchedPageMap[k] ? matchedPageMap[k].yTop : null };
             }
+            if (matchedPageMap[k] && matchedPageMap[k].pageNum) {
+                return { pageNum: matchedPageMap[k].pageNum, yTop: matchedPageMap[k].yTop };
+            }
+
             const q = examObj && examObj.questions.find(x => x.imageKey === k);
-            const pm = q && String(q.question || "").match(/Trang\s*(\d+)/i);
-            if (pm) {
-                const pNum = parseInt(pm[1], 10);
-                const el = document.getElementById(`pdf-page-${pNum}`);
-                if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+            if (!q) return null;
+
+            const matched = findBestPdfMatchForQuestion(q, k);
+            if (matched) {
+                matchedPageMap[k] = { pageNum: matched.pageNum, yTop: matched.yTop, qNum: matched.qNum };
+                return { pageNum: matched.pageNum, yTop: matched.yTop };
             }
+
+            const addr = parseQuestionAddressInfo(q, k);
+            if (addr.trangNum) {
+                const byPrinted = pageRecords.find(r => {
+                    ensurePageLinesAndBlocks(r);
+                    return r.printedPage === addr.trangNum;
+                });
+                if (byPrinted) return { pageNum: byPrinted.pageNum, yTop: null };
+                return { pageNum: Math.max(1, Math.min(pageRecords.length, addr.trangNum)), yTop: null };
+            }
+            return null;
+        }
+
+        function selectSlot(k) {
+            activeKey = k;
+            const prevScroll = document.getElementById("slots-container").scrollTop;
+            renderSlots();
+            document.getElementById("slots-container").scrollTop = prevScroll;
+
+            const target = resolveTargetPageForSlot(k);
+            if (target && target.pageNum) {
+                jumpToPdfPage(target.pageNum, target.yTop, true);
+            }
+        }
+
+        function focusCropPage(k) {
+            selectSlot(k);
         }
 
         // =========================================================================
@@ -1052,7 +1458,6 @@
             const cat = sel.value;
             const selectedLabel = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : cat;
 
-            // NHÁNH 1: NẠP THẲNG VÀO 1 TRONG 4 KHO CHỜ XẾP
             if (cat.startsWith("kho:")) {
                 const outObj = buildOutputExamObj();
                 const pureJsonStr = JSON.stringify(outObj, null, 2);
@@ -1099,7 +1504,6 @@
                 return;
             }
 
-            // NHÁNH 2: ĐĂNG THẲNG LÊN 1 TRONG 8 LỚP TRANG CHỦ
             const { cleanImages, cleanQuestions } = sanitizeExamForOutput();
             isBusyWorking = true;
             checkReadyButtons();
