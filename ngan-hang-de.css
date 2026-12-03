@@ -1,13 +1,6 @@
 /* =========================================================
    FILE: ngan-hang-de.css
    GIAO DIỆN NÚT TRIGGER, DROPDOWN & MA TRẬN 3 CỘT CO GIÃN (HOÀN CHỈNH 100%)
-   ĐÃ BỔ SUNG:
-   - NÚT SIÊU NHỎ & MENU TÙY CHỌN ẨN CÁC NÚT CUỐI MỖI THƯ MỤC CỘT TRÁI
-   - MENU XÒE 4 KHO CHỜ XẾP Ở NÚT UPLOAD FILE JSON ĐỀ
-   - POPUP CHỌN 4 KHO KHI CHUYỂN ĐỀ TỪ 8 LỚP NGOÀI TRANG CHỦ
-   - BỘ DUYỆT THƯ MỤC 3 CẤP + THANH BACK + BREADCRUMB + THẺ ĐỀ THU GỌN
-   - THU GỌN TỐI ĐA CHIỀU CAO THANH TOP CỘT GIỮA ĐỂ NHƯỜNG KHÔNG GIAN CÂU HỎI
-   - NÚT "UP FILE ĐỀ CÓ ẢNH" & MODAL NHÚNG AUTO PDF
 ========================================================= */
 
 /* =========================================
@@ -581,7 +574,7 @@
 }
 
 /* =========================================
-   4. CỘT GIỮA: CÂU HỎI, MENU 4 KHO & MA TRẬN THỐNG KÊ (THU GỌN TỐI ĐA CHIỀU DỌC)
+   4. CỘT GIỮA: CÂU HỎI, MENU 4 KHO & MA TRẬN THỐNG KÊ
 ========================================= */
 .qbank-col-mid { 
     display: flex; 
@@ -1249,7 +1242,7 @@
 }
 .btn-act-delete:hover { background: #fee2e2; border-color: #ef4444; }
 
-/* NÚT SỬA ĐỀ CHIA ĐÔI NGAY TRONG CỘT GIỮA */
+/* NÚT SỬA ĐỀ / SỬA TRANG CHIA ĐÔI NGAY TRONG CỘT GIỮA */
 .btn-qbank-edit-mid {
     background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
     color: #ffffff !important;
@@ -1490,6 +1483,10 @@
     font-weight: 900;
     box-shadow: 0 2px 6px rgba(245, 158, 11, 0.35);
 }
+.btn-qb-edit-save.has-pending-changes {
+    background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+    box-shadow: 0 0 0 2px rgba(253, 224, 71, 0.65), 0 3px 10px rgba(234, 88, 12, 0.5);
+}
 .btn-qb-edit-upload { background: linear-gradient(135deg, #10b981 0%, #059669 100%); }
 .btn-qb-edit-add { background: linear-gradient(135deg, #14b8a6 0%, #0f766e 100%); }
 .btn-qb-edit-json { background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%); }
@@ -1635,6 +1632,67 @@
 }
 .qbank-mid-edit-workspace .soide-raw-textarea {
     min-height: 360px;
+}
+
+/* THANH CHUYỂN TRANG & NHẢY NHANH CÂU TRONG CHẾ ĐỘ SỬA TRANG */
+.qb-edit-page-nav-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: #1e293b;
+    border: 1px solid #38bdf8;
+    border-radius: 6px;
+    padding: 1px 5px;
+    font-size: 10.5px;
+    font-weight: 900;
+    color: #fde047;
+}
+.qb-edit-pg-btn {
+    background: #334155;
+    color: #ffffff;
+    border: none;
+    border-radius: 4px;
+    width: 18px;
+    height: 18px;
+    font-size: 9.5px;
+    font-weight: 900;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+}
+.qb-edit-pg-btn:hover:not(:disabled) {
+    background: #0284c7;
+}
+.qb-edit-pg-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+.qb-edit-jump-wrap {
+    display: inline-flex;
+    align-items: center;
+}
+.qb-edit-jump-input {
+    width: 120px;
+    padding: 2px 7px;
+    border-radius: 5px;
+    border: 1px solid #475569;
+    background: #0f172a;
+    color: #f8fafc;
+    font-size: 10.5px;
+    font-weight: 700;
+    outline: none;
+    font-family: inherit;
+    height: 22px;
+}
+.qb-edit-jump-input:focus {
+    border-color: #38bdf8;
+    box-shadow: 0 0 0 1.5px rgba(56, 189, 248, 0.35);
+}
+.soide-editor-qcard.is-dirty-card,
+.soide-preview-card.is-dirty-card {
+    box-shadow: inset 4px 0 0 #f59e0b, 0 2px 8px rgba(245, 158, 11, 0.16) !important;
 }
 
 /* =========================================
@@ -1888,7 +1946,7 @@
 .qbank-export-format-item .fmt-text span { display: block; font-size: 10.5px; font-weight: 600; color: #64748b; margin-top: 2px; }
 .qbank-export-format-divider { height: 1px; background: #e2e8f0; margin: 2px 4px; }
 
-/* THANH HIỂN THỊ TÊN ĐỀ GỐC Ở CỘT GIỮA (THU GỌN TỐI ĐA CHIỀU DỌC) */
+/* THANH HIỂN THỊ TÊN ĐỀ GỐC Ở CỘT GIỮA */
 .qbank-mid-exam-bar {
     display: flex;
     align-items: center;
