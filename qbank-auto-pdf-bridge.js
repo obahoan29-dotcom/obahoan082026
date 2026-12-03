@@ -1,6 +1,6 @@
 // =============================================================================
 // FILE: qbank-auto-pdf-bridge.js
-// CẦU NỐI GIỮA MODAL HỆ THỐNG BIÊN SOẠN & AUTO PDF UPLOADER (KHÔNG ĐỤNG FILE CŨ)
+// CẦU NỐI GIỮA MODAL HỆ THỐNG BIÊN SOẠN & AUTO PDF UPLOADER (XÁC NHẬN THẬT 100%)
 // =============================================================================
 
 (function () {
@@ -55,20 +55,7 @@
             .replace(/đ/g, "d");
     }
 
-    function findQbankUploadMenuItem(khoTarget) {
-        let items = Array.from(document.querySelectorAll(".qbank-upload-menu .qbank-upload-menu-item"));
-        if (items.length === 0) {
-            const uploadBtn = document.getElementById("btn-qbank-upload-json");
-            if (uploadBtn) {
-                uploadBtn.click();
-                items = Array.from(document.querySelectorAll(".qbank-upload-menu .qbank-upload-menu-item"));
-                const menu = document.querySelector(".qbank-upload-menu");
-                if (menu) menu.classList.remove("show");
-                uploadBtn.classList.remove("is-open");
-            }
-        }
-        if (items.length === 0) return null;
-
+    function matchKhoMenuElement(items, khoTarget) {
         return items.find((el) => {
             const t = normalizeText(el.textContent);
             if (khoTarget === "kho:hsg11") return t.includes("hsg");
@@ -79,7 +66,21 @@
         }) || null;
     }
 
-    function dispatchFileIntoQbankKho(khoTarget, fileName, fileContent) {
+    function getUploadButtonElement() {
+        return (
+            document.getElementById("btn-qbank-upload-json") ||
+            document.querySelector('#qbank-col-mid button[onclick*="triggerQbankUpload"]') ||
+            document.querySelector('#modal-qbank-creator button[onclick*="triggerQbankUpload"]')
+        );
+    }
+
+    function closeAnyUploadDropdownMenu() {
+        document.querySelectorAll(".qbank-upload-menu.show").forEach((m) => m.classList.remove("show"));
+        const uploadBtn = getUploadButtonElement();
+        if (uploadBtn) uploadBtn.classList.remove("is-open");
+    }
+
+    async function dispatchFileIntoQbankKho(khoTarget, fileName, fileContent) {
         const file = new File([fileContent], fileName || "de_co_anh.json", { type: "application/json" });
         const dt = new DataTransfer();
         dt.items.add(file);
@@ -101,45 +102,66 @@
         HTMLInputElement.prototype.click = function () {
             if (!intercepted && this && this.type === "file") {
                 intercepted = true;
+                const targetInput = this;
                 restore();
-                try {
-                    this.files = dt.files;
-                    this.dispatchEvent(new Event("change", { bubbles: true }));
-                } catch (err) {
-                    console.error("Bridge file dispatch error:", err);
-                }
+                setTimeout(() => {
+                    try {
+                        targetInput.files = dt.files;
+                        targetInput.dispatchEvent(new Event("change", { bubbles: true }));
+                    } catch (err) {
+                        console.error("[AutoPDF Bridge] Lỗi gán file vào input:", err);
+                    }
+                }, 25);
                 return;
             }
             return origClick.apply(this, arguments);
         };
 
-        restoreTimer = setTimeout(restore, 2000);
+        restoreTimer = setTimeout(restore, 2200);
 
-        const menuItem = findQbankUploadMenuItem(khoTarget);
-        if (menuItem) {
-            menuItem.click();
-            const menu = document.querySelector(".qbank-upload-menu");
-            if (menu) menu.classList.remove("show");
-            const uploadBtn = document.getElementById("btn-qbank-upload-json");
-            if (uploadBtn) uploadBtn.classList.remove("is-open");
-            return true;
+        // Bước 1: Tìm các mục Kho trong menu của nút Upload file JSON đề
+        let items = Array.from(document.querySelectorAll(".qbank-upload-menu .qbank-upload-menu-item, .qbank-upload-menu-item"));
+        let menuItem = matchKhoMenuElement(items, khoTarget);
+
+        // Bước 2: Nếu menu chưa được tạo/mở, bấm nút Upload file JSON đề để dựng menu
+        if (!menuItem) {
+            const uploadBtn = getUploadButtonElement();
+            if (uploadBtn) {
+                uploadBtn.click();
+            } else if (typeof window.triggerQbankUpload === "function") {
+                window.triggerQbankUpload();
+            }
+            await new Promise((r) => setTimeout(r, 90));
+
+            if (!intercepted) {
+                items = Array.from(document.querySelectorAll(".qbank-upload-menu .qbank-upload-menu-item, .qbank-upload-menu-item"));
+                menuItem = matchKhoMenuElement(items, khoTarget);
+            }
         }
 
-        if (typeof window.triggerQbankUpload === "function") {
-            window.triggerQbankUpload();
-            return true;
+        // Bước 3: Bấm đúng mục Kho lớp 10 / 11 / 12 / HSG11 chờ xếp
+        if (menuItem && !intercepted) {
+            menuItem.click();
+            closeAnyUploadDropdownMenu();
+        }
+
+        // Bước 4: Đợi tối đa 450ms xem input[type=file].click() có thực sự được gọi chưa
+        for (let i = 0; i < 9; i++) {
+            if (intercepted) break;
+            await new Promise((r) => setTimeout(r, 50));
         }
 
         restore();
-        return false;
+        closeAnyUploadDropdownMenu();
+        return intercepted;
     }
 
-    window.addEventListener("message", (event) => {
+    window.addEventListener("message", async (event) => {
         const msg = event && event.data;
         if (!msg || typeof msg !== "object") return;
 
         if (msg.type === "QBANK_AUTOPDF_IMPORT_TO_KHO") {
-            const ok = dispatchFileIntoQbankKho(msg.khoTarget, msg.fileName, msg.fileContent);
+            const ok = await dispatchFileIntoQbankKho(msg.khoTarget, msg.fileName, msg.fileContent);
             const label = msg.khoLabel || msg.khoTarget;
 
             if (event.source && typeof event.source.postMessage === "function") {
@@ -148,12 +170,12 @@
                     ok,
                     message: ok
                         ? `Đã nạp đề có ảnh thật vào ${label} thành công!`
-                        : `Không tìm thấy bộ nạp của ${label}. Hãy tải file .js về rồi chọn thủ công.`
+                        : `Không mở được hộp nạp file tự động của ${label}. Hãy bấm [Tải .js (có link ảnh)] rồi nạp thủ công vào Kho.`
                 }, "*");
             }
 
             if (ok) {
-                window.closeAutoPdfModal();
+                setTimeout(() => window.closeAutoPdfModal(), 500);
                 if (typeof window.showQbankToast === "function") {
                     window.showQbankToast(`🎉 Đã nạp đề có ảnh vào ${label}!`, "success");
                 }
@@ -177,7 +199,6 @@
         }
     });
 
-    // Hỗ trợ tự nạp nếu trước đó Thầy dùng trang Auto PDF rời ngoài tab
     window.addEventListener("load", () => {
         if (typeof window.openQbankCreatorModal === "function") {
             const origOpenCreator = window.openQbankCreatorModal;
@@ -189,9 +210,9 @@
                         const data = JSON.parse(raw);
                         if (data && data.savedAt && (Date.now() - data.savedAt < 15 * 60 * 1000)) {
                             localStorage.removeItem("pending_autopdf_qbank_import");
-                            setTimeout(() => {
+                            setTimeout(async () => {
                                 if (confirm(`📦 Phát hiện đề vừa xử lý ảnh từ Auto PDF:\n"${data.fileName}"\n\nThầy có muốn nạp thẳng vào [${data.khoLabel || data.khoTarget}] ngay không?`)) {
-                                    dispatchFileIntoQbankKho(data.khoTarget, data.fileName, data.fileContent);
+                                    await dispatchFileIntoQbankKho(data.khoTarget, data.fileName, data.fileContent);
                                 }
                             }, 350);
                         } else {
