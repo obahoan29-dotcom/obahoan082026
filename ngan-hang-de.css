@@ -7,6 +7,7 @@
    - POPUP CHỌN 4 KHO KHI CHUYỂN ĐỀ TỪ 8 LỚP NGOÀI TRANG CHỦ
    - BỘ DUYỆT THƯ MỤC 3 CẤP + THANH BACK + BREADCRUMB + THẺ ĐỀ THU GỌN
    - THU GỌN TỐI ĐA CHIỀU CAO THANH TOP CỘT GIỮA ĐỂ NHƯỜNG KHÔNG GIAN CÂU HỎI
+   - NÚT "UP FILE ĐỀ CÓ ẢNH" & MODAL NHÚNG AUTO PDF
 ========================================================= */
 
 /* =========================================
@@ -613,6 +614,17 @@
     border-radius: 5px;
     gap: 3px;
     min-height: 22px;
+}
+
+/* NÚT UP FILE ĐỀ CÓ ẢNH (MỞ MODAL AUTO PDF) */
+.btn-qbank-auto-pdf {
+    background: linear-gradient(135deg, #f43f5e 0%, #e11d48 100%) !important;
+    color: #ffffff !important;
+    border: 1.2px solid #fda4af !important;
+    box-shadow: 0 2px 6px rgba(225, 29, 72, 0.3) !important;
+}
+.btn-qbank-auto-pdf:hover {
+    filter: brightness(1.08);
 }
 
 /* MENU XÒE 4 KHO CHỜ XẾP Ở NÚT UPLOAD FILE JSON ĐỀ */
@@ -1275,6 +1287,9 @@
     align-items: center;
 }
 .btn-qbank-delete-multi {
+    background: #fef2f2 !important;
+    color:
+       .btn-qbank-delete-multi {
     background: #fef2f2 !important;
     color: #b91c1c !important;
     border: 1.2px solid #fca5a5 !important;
@@ -2277,7 +2292,26 @@
 .btn-qbank-danger { background: linear-gradient(135deg, #ef4444, #b91c1c); }
 
 /* =========================================
-   8. RESPONSIVE
+   8. MODAL AUTO PDF (NHÚNG TRONG TRANG CHỦ)
+========================================= */
+.autopdf-modal-overlay {
+    z-index: 10000100 !important;
+    padding: 6px !important;
+}
+.autopdf-modal-container {
+    width: 98vw;
+    height: 96vh;
+    border-color: #f43f5e;
+}
+.autopdf-iframe {
+    width: 100%;
+    flex: 1;
+    border: none;
+    background: #f1f5f9;
+}
+
+/* =========================================
+   9. RESPONSIVE
 ========================================= */
 @media (max-width: 900px) {
     .qbank-body-3cols { flex-direction: column; overflow-y: auto; }
