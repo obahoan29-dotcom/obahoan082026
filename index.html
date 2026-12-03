@@ -275,6 +275,8 @@
     <script src="qbank-export-bank.js"></script>
     <script src="qbank-preview-pagination.js"></script>
     <script src="qbank-preview-pdf-exporter.js"></script>
+    <!-- CẦU NỐI AUTO PDF MODAL -> KHO CHỜ XẾP -->
+    <script src="qbank-auto-pdf-bridge.js"></script>
 </head>
 <body>
 
@@ -1376,6 +1378,11 @@
                             <span>↩️</span> <span>Lùi</span>
                         </button>
 
+                        <!-- NÚT MỞ MODAL AUTO PDF NGAY BÊN TRÁI NÚT UPLOAD FILE JSON ĐỀ -->
+                        <button type="button" class="btn-qbank btn-qbank-auto-pdf" id="btn-qbank-open-auto-pdf" onclick="openAutoPdfModal(event)" title="Mở công cụ Auto PDF: tự cắt ảnh từ PDF, up ImgBB + Drive và nạp thẳng vào Kho chờ xếp hoặc 8 Lớp">
+                            🖼️ Up file đề có ảnh
+                        </button>
+
                         <button type="button" class="btn-qbank btn-qbank-primary" onclick="triggerQbankUpload()">📥 Upload file JSON đề</button>
                         
                         <!-- NÚT LƯU TỰ ĐỘNG NGẦM TẤT CẢ ẢNH NGÂN HÀNG LÊN GOOGLE DRIVE QUA GAS -->
@@ -1537,6 +1544,25 @@
         <div style="display:flex; justify-content:flex-end; margin-top:14px;">
             <button type="button" class="btn-qbank" style="background:#f1f5f9; color:#475569; border:1px solid #cbd5e1;" onclick="closeQbankRestoreModal()">Đóng</button>
         </div>
+    </div>
+</div>
+
+<!-- ============================================== -->
+<!-- 12. MODAL AUTO PDF (NHÚNG auto-pdf-img-uploader.html) -->
+<!-- ============================================== -->
+<div class="qbank-modal-overlay autopdf-modal-overlay" id="modal-auto-pdf-uploader" onclick="if(event.target===this) closeAutoPdfModal();">
+    <div class="qbank-modal-container autopdf-modal-container" onclick="event.stopPropagation()">
+        <div class="qbank-header">
+            <div style="font-size:14px; font-weight:900; display:flex; align-items:center; gap:8px; min-width:0;">
+                <span style="font-size:19px;">⚡</span>
+                <span>AUTO PDF ➔ CẮT ẢNH TỰ ĐỘNG &amp; NẠP VÀO KHO / LỚP HỌC</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+                <button type="button" class="btn-qbank" style="background:#1e293b; border:1px solid #475569; padding:4px 10px; font-size:11.5px;" onclick="reloadAutoPdfIframe()" title="Làm mới công cụ Auto PDF">🔄 Làm mới</button>
+                <button type="button" onclick="closeAutoPdfModal()" style="background:none; border:none; color:#fff; font-size:21px; font-weight:900; cursor:pointer; padding:0 6px;">✕</button>
+            </div>
+        </div>
+        <iframe id="auto-pdf-iframe" class="autopdf-iframe" title="Công cụ Auto PDF Upload Ảnh"></iframe>
     </div>
 </div>
 
