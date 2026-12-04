@@ -1,8 +1,9 @@
+
 // =========================================================
 // FILE: soide-actions-cloud.js
 // MODULE 3/3 CỦA HỆ THỐNG SOI ĐỀ THỜI GIAN THỰC:
 // - UPLOAD / ĐỌC FILE ĐỀ (.JSON / .JS / .TXT)
-// - DÁN ẢNH 2 TẦNG (IMGBB + NGẦM DRIVE 5TB) & XÓA ẢNH (CHẶN BASE64)
+// - DÁN ẢNH 2 TẦNG (CLOUDINARY + NGẦM DRIVE 5TB) & XÓA ẢNH (CHẶN BASE64)
 // - NÚT ⚡ UPDATE LƯU NGƯỢC VỀ SUPABASE / NGÂN HÀNG CÂU HỎI / PHÒNG THI
 // - TẢI FILE .JSON & ĐĂNG ĐỀ TRỰC TIẾP LÊN CÁC LỚP
 // =========================================================
@@ -126,13 +127,17 @@ async function uploadSoiDeImage(file, qId, imgKey) {
                 });
             }
 
-            if (typeof IMGBB_API_KEY !== "undefined" && IMGBB_API_KEY && !IMGBB_API_KEY.includes("THAY_API_KEY")) {
+            const cloudName = (typeof CLOUDINARY_CLOUD_NAME !== "undefined" && CLOUDINARY_CLOUD_NAME) ? CLOUDINARY_CLOUD_NAME : "e8subgsp";
+            const uploadPreset = (typeof CLOUDINARY_UPLOAD_PRESET !== "undefined" && CLOUDINARY_UPLOAD_PRESET) ? CLOUDINARY_UPLOAD_PRESET : "web_thi_toan_cloudinary041226";
+
+            if (cloudName && uploadPreset) {
                 const controller = new AbortController();
-                const timer = setTimeout(() => { try { controller.abort(); } catch (e) {} }, 6500);
+                const timer = setTimeout(() => { try { controller.abort(); } catch (e) {} }, 12000);
                 try {
                     const formData = new FormData();
-                    formData.append("image", b64);
-                    const res = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`, {
+                    formData.append("upload_preset", uploadPreset);
+                    formData.append("file", `data:${mimeType};base64,${b64}`);
+                    const res = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`, {
                         method: "POST",
                         body: formData,
                         signal: controller.signal
@@ -140,8 +145,8 @@ async function uploadSoiDeImage(file, qId, imgKey) {
                     clearTimeout(timer);
                     if (res && res.ok) {
                         const json = await res.json().catch(() => null);
-                        if (json && json.success && json.data) {
-                            directUrl = json.data.display_url || json.data.url || "";
+                        if (json && (json.secure_url || json.url)) {
+                            directUrl = json.secure_url || json.url;
                         }
                     }
                 } catch (imgErr) {
@@ -177,7 +182,7 @@ async function uploadSoiDeImage(file, qId, imgKey) {
             }
 
             if (!directUrl || /^\s*data:/i.test(directUrl)) {
-                throw new Error("Không thể tải ảnh lên ImgBB và Google Drive (lỗi mạng hoặc quá giờ). Đã chặn lưu Base64 để tránh làm đầy Database!");
+                throw new Error("Không thể tải ảnh lên Cloudinary và Google Drive (lỗi mạng hoặc quá giờ). Đã chặn lưu Base64 để tránh làm đầy Database!");
             }
         }
 
