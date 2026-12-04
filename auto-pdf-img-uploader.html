@@ -38,7 +38,8 @@
         .slot-qfull { font-size: 12px; color: #1e293b; margin-top: 6px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; background: rgba(255,255,255,0.75); border: 1px solid #e2e8f0; border-radius: 7px; padding: 6px 8px; }
         .slot-qopts { margin-top: 4px; font-size: 11.5px; color: #334155; display: flex; flex-direction: column; gap: 2px; border-top: 1px dashed #cbd5e1; padding-top: 4px; }
         .slot-status { font-size: 11px; font-weight: 700; margin-top: 6px; word-break: break-all; line-height: 1.35; }
-        .slot-thumb { max-width: 100%; max-height: 150px; margin-top: 6px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; display: none; }
+        .slot-thumb { max-width: 100%; max-height: 160px; margin-top: 6px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; display: none; cursor: zoom-in; transition: transform 0.12s; }
+        .slot-thumb:hover { transform: scale(1.02); border-color: #0284c7; }
         .mini-btn { padding: 3px 7px; font-size: 10.5px; font-weight: 800; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; color: #1e293b; cursor: pointer; flex-shrink: 0; }
         .mini-btn:hover { background: #e2e8f0; }
 
@@ -100,11 +101,28 @@
             pointer-events: none;
             z-index: 4;
         }
-        .crop-box { position: absolute; border: 2.5px dashed #ef4444; background: rgba(239, 68, 68, 0.16); pointer-events: none; display: none; }
-        .auto-rect { position: absolute; border: 2px solid #10b981; background: rgba(16, 185, 129, 0.12); pointer-events: none; }
+        .crop-box { position: absolute; border: 2.5px dashed #ef4444; background: rgba(239, 68, 68, 0.16); pointer-events: none; display: none; z-index: 5; }
+        .auto-rect { position: absolute; border: 2px solid #10b981; background: rgba(16, 185, 129, 0.12); pointer-events: none; z-index: 3; transition: box-shadow 0.2s, border-color 0.2s; }
+        .auto-rect.is-highlighted { border-color: #ef4444; background: rgba(239, 68, 68, 0.14); box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.3); z-index: 4; }
         .auto-rect-lbl { position: absolute; top: -18px; left: 0; background: #10b981; color: #fff; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+        .auto-rect.is-highlighted .auto-rect-lbl { background: #ef4444; }
         .result-banner { display: none; background: #dcfce7; border-bottom: 2px solid #16a34a; color: #14532d; padding: 8px 14px; font-size: 13px; font-weight: 800; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
         .result-banner.is-error { background: #fee2e2; border-bottom-color: #dc2626; color: #991b1b; }
+
+        /* LIGHTBOX XEM TO ẢNH ĐÃ CẮT */
+        .thumb-lightbox {
+            position: fixed; inset: 0; background: rgba(15, 23, 42, 0.85);
+            display: none; align-items: center; justify-content: center;
+            z-index: 99999; padding: 20px;
+        }
+        .thumb-lightbox.show { display: flex; }
+        .thumb-lightbox-card {
+            background: #fff; border-radius: 12px; padding: 12px 14px;
+            max-width: 92vw; max-height: 92vh; display: flex; flex-direction: column; gap: 8px;
+            box-shadow: 0 24px 60px rgba(0,0,0,0.5);
+        }
+        .thumb-lightbox-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 800; font-size: 13px; }
+        .thumb-lightbox-img { max-width: 85vw; max-height: 78vh; object-fit: contain; border: 1.5px solid #cbd5e1; border-radius: 6px; background: #fff; }
     </style>
 </head>
 <body>
@@ -148,7 +166,7 @@
                 <b>Hướng dẫn thao tác 7 bước rõ ràng:</b><br>
                 1. Bấm <b>[1. Chọn file pdf]</b> để nạp đề gốc.<br>
                 2. Bấm <b>[2. Chọn file json]</b> để nạp file <code>.json / .js</code> câu hỏi.<br>
-                3. Bấm <b>[Cắt ảnh tự động]</b> (nếu ảnh nào chưa ưng thì bấm <i>Khoanh lại</i> rồi rê chuột trên trang PDF).<br>
+                3. Bấm <b>[Cắt ảnh tự động]</b> (bấm vào ảnh nhỏ để xem to kiểm tra viền; nếu cần chỉnh thêm thì bấm <i>Khoanh lại</i> rồi rê chuột trên trang PDF).<br>
                 4. Bấm <b>[Up ImgBB+Drive]</b> để đẩy toàn bộ ảnh lên ImgBB &amp; Google Drive.<br>
                 5. Chọn nơi nhận ở ô xòe <b>12 nơi đăng đề</b> (4 Kho chờ xếp hoặc 8 Lớp).<br>
                 6. Bấm <b>[Tải .js (có link ảnh)]</b> nếu muốn lưu file về máy.<br>
@@ -176,6 +194,17 @@
         </div>
     </div>
 
+    <!-- LIGHTBOX XEM TO ẢNH ĐÃ CẮT -->
+    <div class="thumb-lightbox" id="thumb-lightbox" onclick="if(event.target===this) closeSlotLightbox()">
+        <div class="thumb-lightbox-card" onclick="event.stopPropagation()">
+            <div class="thumb-lightbox-head">
+                <span id="thumb-lightbox-title">Xem ảnh đã cắt</span>
+                <button type="button" class="mini-btn" onclick="closeSlotLightbox()">✕ Đóng</button>
+            </div>
+            <img id="thumb-lightbox-img" class="thumb-lightbox-img" src="" alt="Preview">
+        </div>
+    </div>
+
     <script>
         const CFG_IMGBB = (typeof IMGBB_API_KEY !== "undefined" && IMGBB_API_KEY) ? IMGBB_API_KEY : "548b05b895acef8ad88e645fd274c574";
         const CFG_GAS = (typeof GOOGLE_DRIVE_UPLOAD_GAS_URL !== "undefined" && GOOGLE_DRIVE_UPLOAD_GAS_URL) ? GOOGLE_DRIVE_UPLOAD_GAS_URL : "https://script.google.com/macros/s/AKfycbw7FcB-bU6IsHquCwbNeBsJ_ysoPDm-220dnQirzyHYwHwRmHcuxU-5WHogLpExHJMm/exec";
@@ -193,7 +222,7 @@
         let examObj = null;
         let rawFooterComment = "";
         let activeKey = null;
-        let croppedBase64Map = {}; // key -> { base64, dataUrl, pageNum, uploaded, errMsg, isManual }
+        let croppedBase64Map = {}; // key -> { base64, dataUrl, pageNum, width, height, uploaded, errMsg, isManual }
         let matchedPageMap = {};  // key -> { pageNum, yTop, qNum }
         let autoStatusNoteMap = {}; // key -> ghi chú chẩn đoán nếu chưa cắt tự động được
         let backupMeta = {};
@@ -229,6 +258,21 @@
             b.className = isError ? "result-banner is-error" : "result-banner";
             b.style.display = "flex";
             b.innerHTML = html;
+        }
+
+        function openSlotLightbox(k) {
+            const crop = croppedBase64Map[k];
+            const url = examObj && examObj.images ? examObj.images[k] : "";
+            const src = crop ? crop.dataUrl : url;
+            if (!src) return;
+            const dim = (crop && crop.width && crop.height) ? ` (${crop.width}×${crop.height} px)` : "";
+            document.getElementById("thumb-lightbox-title").textContent = `🖼️ ${k}${dim}`;
+            document.getElementById("thumb-lightbox-img").src = src;
+            document.getElementById("thumb-lightbox").classList.add("show");
+        }
+
+        function closeSlotLightbox() {
+            document.getElementById("thumb-lightbox").classList.remove("show");
         }
 
         (function initTargetSelectDefault() {
@@ -360,13 +404,21 @@
 
         window.addEventListener("mouseup", () => {
             if (!activeCropDrag) return;
-            const { canvas, box, pageNum } = activeCropDrag;
+            const { wrap, canvas, box, pageNum } = activeCropDrag;
             activeCropDrag = null;
             const w = parseFloat(box.style.width), h = parseFloat(box.style.height);
             const x = parseFloat(box.style.left), y = parseFloat(box.style.top);
             box.style.display = "none";
             if (w < 12 || h < 12 || !activeKey) return;
             cropAndSaveSlot(activeKey, canvas, x, y, w, h, pageNum, true);
+            document.querySelectorAll(`.auto-rect[data-key="${CSS.escape(activeKey)}"]`).forEach(el => el.remove());
+            const rectDiv = document.createElement("div");
+            rectDiv.className = "auto-rect is-highlighted";
+            rectDiv.dataset.key = activeKey;
+            rectDiv.style.left = x + "px"; rectDiv.style.top = y + "px";
+            rectDiv.style.width = w + "px"; rectDiv.style.height = h + "px";
+            rectDiv.innerHTML = `<span class="auto-rect-lbl">${escHtml(activeKey)} (tay)</span>`;
+            wrap.appendChild(rectDiv);
             renderSlots();
             checkReadyButtons();
             setGlobalStatus(`🟡 Đã khoanh lại ảnh [${activeKey}] - Bấm [Up ImgBB+Drive] để cập nhật link!`);
@@ -449,7 +501,19 @@
                     const opList = await page.getOperatorList();
                     const visualBoxes = extractVisualBoxesFromPage(opList, viewport, canvas.width, canvas.height);
 
-                    const rec = { pageNum: p, wrap, canvas, viewport, textItems: textContent.items || [], visualBoxes, blocks: null, lines: null, printedPage: null };
+                    const rec = {
+                        pageNum: p,
+                        wrap,
+                        canvas,
+                        viewport,
+                        textItems: textContent.items || [],
+                        visualBoxes,
+                        blocks: null,
+                        lines: null,
+                        segments: null,
+                        printedPage: null,
+                        safeMaxBottom: Math.floor(canvas.height * 0.945)
+                    };
                     pageRecords.push(rec);
                     attachManualCrop(wrap, canvas, box, p);
 
@@ -640,8 +704,8 @@
             const bh = b.maxY - b.minY;
             if (bw > pageW * 0.85 && bh > pageH * 0.85) return true;
             if (bw > pageW * 0.55 && bh < 12) return true;
-            if (b.minY > pageH * 0.905 && bh < 110) return true;
-            if (b.maxY < pageH * 0.06 && bh < 55) return true;
+            if (b.minY > pageH * 0.935 && bh < 95) return true;
+            if (b.maxY < pageH * 0.055 && bh < 55) return true;
             return false;
         }
 
@@ -695,7 +759,7 @@
             }
 
             const rasters = rawBoxes.filter(b => b.isRaster);
-            const vectors = clusterBoxes(rawBoxes.filter(b => !b.isRaster), 28).filter(b => {
+            const vectors = clusterBoxes(rawBoxes.filter(b => !b.isRaster), 18).filter(b => {
                 if (isHeaderOrFooterBox(b, pageW, pageH)) return false;
                 const bw = b.maxX - b.minX;
                 const bh = b.maxY - b.minY;
@@ -704,7 +768,7 @@
             return [...rasters, ...vectors];
         }
 
-        function clusterBoxes(boxes, gapPx = 28) {
+        function clusterBoxes(boxes, gapPx = 18) {
             const list = boxes.map(b => ({ ...b }));
             let changed = true;
             while (changed) {
@@ -732,8 +796,9 @@
             const ctx = canvas.getContext("2d", { willReadFrequently: true });
             const w = canvas.width;
             const h = canvas.height;
-            const sy = Math.max(Math.floor(h * 0.05), Math.floor(yTop));
-            const ey = Math.min(Math.floor(h * 0.90), Math.ceil(yBottom));
+            const safeMax = rec.safeMaxBottom || Math.floor(h * 0.945);
+            const sy = Math.max(Math.floor(h * 0.045), Math.floor(yTop));
+            const ey = Math.min(safeMax, Math.ceil(yBottom));
             if (ey - sy < 20) return [];
 
             const imgData = ctx.getImageData(0, sy, w, ey - sy + 1).data;
@@ -786,12 +851,62 @@
                 }
             }
 
-            return clusterBoxes(cellBoxes, 26).filter(b => {
+            return clusterBoxes(cellBoxes, 22).filter(b => {
                 if (isHeaderOrFooterBox(b, w, h)) return false;
                 const bw = b.maxX - b.minX;
                 const bh = b.maxY - b.minY;
                 return (bw >= 44 && bh >= 44) || (bw >= 80 && bh >= 16);
             });
+        }
+
+        // Nếu phát hiện ảnh dạng pixel ở cột bên (không có prose chặn bên dưới) chạm mép dưới yGuide thì mở rộng xuống đúng đáy thật
+        function extendSidePixelBoxDownward(rec, box, yBoundary) {
+            const w = rec.canvas.width;
+            const safeMax = rec.safeMaxBottom || Math.floor(rec.canvas.height * 0.945);
+            const bw = box.maxX - box.minX;
+            if (box.maxY < yBoundary - 14 || bw >= w * 0.56 || yBoundary >= safeMax - 10) return box;
+
+            const xScan1 = Math.max(0, Math.floor(box.minX - 14));
+            const xScan2 = Math.min(w - 1, Math.ceil(box.maxX + 14));
+            let yLimit = Math.min(safeMax, Math.ceil(yBoundary + 220));
+
+            (rec.segments || []).forEach(seg => {
+                if (seg.isProse && seg.minY >= box.maxY - 6 && seg.maxX > xScan1 && seg.minX < xScan2) {
+                    yLimit = Math.min(yLimit, Math.floor(seg.minY - 4));
+                }
+            });
+            if (yLimit <= Math.ceil(box.maxY)) return box;
+
+            const ctx = rec.canvas.getContext("2d", { willReadFrequently: true });
+            const startY = Math.max(0, Math.floor(box.maxY) - 4);
+            const scanW = xScan2 - xScan1 + 1;
+            const scanH = yLimit - startY + 1;
+            if (scanW <= 0 || scanH <= 0) return box;
+
+            const data = ctx.getImageData(xScan1, startY, scanW, scanH).data;
+            let lastInkY = box.maxY;
+            let emptyRun = 0;
+
+            for (let dy = 0; dy < scanH; dy++) {
+                let rowHasInk = false;
+                const rowBase = dy * scanW * 4;
+                for (let dx = 0; dx < scanW; dx += 2) {
+                    const idx = rowBase + dx * 4;
+                    if (data[idx + 3] > 35 && (data[idx] < 238 || data[idx + 1] < 238 || data[idx + 2] < 238)) {
+                        rowHasInk = true;
+                        break;
+                    }
+                }
+                if (rowHasInk) {
+                    lastInkY = startY + dy;
+                    emptyRun = 0;
+                } else {
+                    emptyRun++;
+                    if (emptyRun >= 18 && (startY + dy) > yBoundary + 8) break;
+                }
+            }
+
+            return { ...box, maxY: Math.max(box.maxY, lastInkY) };
         }
 
         function cleanPdfLineText(str) {
@@ -808,8 +923,27 @@
         const PART_STOP_RE = /^(?:PHẦN\s*(?:I|II|III|IV)\b|BÀI\s*TẬP\s*TỰ\s*LUẬN|Chương\s*\d+)/i;
         const GUIDE_RE = /^(?:[^A-Za-zÀ-ỹ0-9]{0,8}\s*)?(?:Hướng\s*dẫn\s*giải|Lời\s*giải|Giải\s*chi\s*tiết)\b/i;
 
+        function classifySegmentAsProse(text) {
+            const t = String(text || "").trim();
+            if (!t) return false;
+            if (Q_HEADER_RE.test(t) || PART_STOP_RE.test(t) || GUIDE_RE.test(t)) return true;
+            if (/^(?:[A-D]\s*[\.\)]|[a-d]\s*\))\s*\S/.test(t)) return true;
+            if (/^(?:TỔ\s+TOÁN|ĐỀ\s+THAM\s+KHẢO|Trang\s*\d+|TRANG\s*\d+)/i.test(t)) return true;
+            if (/[:\?…]$/.test(t) && t.length >= 4) return true;
+
+            const words = t.split(/\s+/).filter(Boolean);
+            const hasViAccent = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i.test(t);
+            const hasLowerWord = /[a-zàáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]{2,}/.test(t);
+
+            if (words.length >= 3 && hasLowerWord) return true;
+            if (words.length >= 2 && hasViAccent) return true;
+            if (words.length >= 2 && t.length >= 12 && hasLowerWord) return true;
+            if (t.length >= 15 && hasLowerWord) return true;
+            return false;
+        }
+
         function ensurePageLinesAndBlocks(rec) {
-            if (rec.blocks && rec.lines) return rec.blocks;
+            if (rec.blocks && rec.lines && rec.segments) return rec.blocks;
 
             const items = [];
             const textRects = [];
@@ -817,7 +951,8 @@
             (rec.textItems || []).forEach(it => {
                 if (!it.str || !it.str.trim()) return;
                 const m = pdfjsLib.Util.transform(rec.viewport.transform, it.transform);
-                const fontH = Math.max(12, Math.abs((it.height || 10) * RENDER_SCALE));
+                const matH = Math.hypot(m[2], m[3]) || Math.hypot(m[0], m[1]) || 0;
+                const fontH = Math.max(11, Math.abs((it.height || 0) * RENDER_SCALE) || matH || 14);
                 const boxW = Math.max(6, Math.abs((it.width || 0) * RENDER_SCALE) || it.str.length * (fontH * 0.48));
                 const x = m[4];
                 const y = m[5];
@@ -837,12 +972,49 @@
                     lines.push({ y: it.y, maxFontH: it.h, items: [it] });
                 }
             });
+
+            const segments = [];
             lines.forEach(l => {
                 l.items.sort((a, b) => a.x - b.x);
                 l.text = cleanPdfLineText(l.items.map(it => it.str).join(" "));
                 l.normWords = normalizeWords(l.text);
+
+                // Tách thành từng đoạn ngang độc lập khi khoảng hở X > 24px (tách cột chữ trái vs nhãn đồ thị phải)
+                let curItems = [];
+                let curMaxX = -Infinity;
+                let curMaxH = 12;
+
+                const flushSeg = () => {
+                    if (!curItems.length) return;
+                    const txt = cleanPdfLineText(curItems.map(k => k.str).join(" "));
+                    if (!txt) { curItems = []; return; }
+                    const minX = Math.min(...curItems.map(k => k.x));
+                    const maxX = Math.max(...curItems.map(k => k.x + k.w));
+                    const minY = Math.min(...curItems.map(k => k.y - k.h * 0.9));
+                    const maxY = Math.max(...curItems.map(k => k.y + k.h * 0.28));
+                    segments.push({
+                        minX, minY, maxX, maxY,
+                        text: txt,
+                        isOptionMarker: /^[A-D]\s*[\.\)]$/.test(txt),
+                        isProse: classifySegmentAsProse(txt)
+                    });
+                    curItems = [];
+                };
+
+                l.items.forEach(it => {
+                    const gapLimit = Math.max(24, curMaxH * 1.25);
+                    if (curItems.length > 0 && (it.x - curMaxX) > gapLimit) {
+                        flushSeg();
+                    }
+                    curItems.push(it);
+                    curMaxX = Math.max(curMaxX, it.x + it.w);
+                    if (it.h > curMaxH) curMaxH = it.h;
+                });
+                flushSeg();
             });
+
             rec.lines = lines;
+            rec.segments = segments;
 
             let printedPage = null;
             const edgeLines = [...lines.slice(0, 2), ...lines.slice(-2)];
@@ -852,11 +1024,21 @@
             }
             rec.printedPage = printedPage;
 
+            // Tính giới hạn đáy trang an toàn ngay phía trên dòng chân trang (nếu có)
+            const footerCutoff = rec.canvas.height * 0.915;
+            let safeMaxBottom = Math.floor(rec.canvas.height * 0.945);
+            for (let i = lines.length - 1; i >= 0; i--) {
+                if (lines[i].y < footerCutoff) break;
+                if (/^(?:TỔ\s+TOÁN|ĐỀ\s+THAM\s+KHẢO|Trang\s*\d+|TRANG\s*\d+)/i.test(lines[i].text) || lines[i].y > rec.canvas.height * 0.935) {
+                    safeMaxBottom = Math.min(safeMaxBottom, Math.floor(lines[i].y - (lines[i].maxFontH || 16) - 4));
+                }
+            }
+            rec.safeMaxBottom = safeMaxBottom;
+
             const pageFullNorm = lines.map(l => l.text).join(" ");
             const isSolutionPage = /Hướng\s*dẫn\s*giải|BẢNG\s*ĐÁP\s*ÁN|Trả\s*lời\s*:/i.test(pageFullNorm);
             rec.isSolutionPage = isSolutionPage;
 
-            const safeMaxBottom = Math.floor(rec.canvas.height * 0.905);
             const blocks = [];
 
             for (let i = 0; i < lines.length; i++) {
@@ -870,7 +1052,6 @@
                 for (let j = i + 1; j < lines.length; j++) {
                     const t = lines[j].text;
                     if (Q_HEADER_RE.test(t) || PART_STOP_RE.test(t)) {
-                        // Cắt phía trên đỉnh chữ câu tiếp theo (không đè xuống dòng Câu 73)
                         yBottom = Math.min(safeMaxBottom, Math.max(yTop + 20, lines[j].y - (lines[j].maxFontH || 20) - 6));
                         break;
                     }
@@ -936,6 +1117,7 @@
             pageRecords.forEach(rec => {
                 ensurePageLinesAndBlocks(rec);
                 const lines = rec.lines || [];
+                const safeBottom = rec.safeMaxBottom || Math.floor(rec.canvas.height * 0.945);
                 for (let i = 0; i < lines.length; i++) {
                     const winEnd = Math.min(lines.length, i + 12);
                     const winWords = [];
@@ -958,7 +1140,6 @@
                     if (score > bestScore) {
                         bestScore = score;
                         const yTop = Math.max(0, lines[i].y - (lines[i].maxFontH || 20) - 6);
-                        const safeBottom = Math.floor(rec.canvas.height * 0.905);
                         let yBottom = Math.min(safeBottom, yTop + 620);
                         let yGuide = yBottom;
                         for (let j = i + 1; j < lines.length; j++) {
@@ -1014,6 +1195,176 @@
 
             const sorted = [...boxes].sort((a, b) => ((b.maxX - b.minX) * (b.maxY - b.minY)) - ((a.maxX - a.minX) * (a.maxY - a.minY)));
             return { box: sorted[0], isMultiOption: false };
+        }
+
+        // =========================================================================
+        // BỘ TINH CHỈNH VIỀN CẮT CHUẨN XÁC (CHỐNG CẮT MẤT ĐÁY & CHỐNG LẸM CHỮ)
+        // =========================================================================
+        function isBoundedTableBox(box, rec) {
+            if (!box) return false;
+            if (box.isRaster) return true;
+            const segsInside = (rec.segments || []).filter(s => {
+                const cx = (s.minX + s.maxX) / 2;
+                const cy = (s.minY + s.maxY) / 2;
+                return cx >= box.minX - 2 && cx <= box.maxX + 2 && cy >= box.minY - 2 && cy <= box.maxY + 2;
+            });
+            const hasMultiWordCell = segsInside.some(s => s.text.split(/\s+/).filter(Boolean).length >= 2);
+            return segsInside.length >= 4 && hasMultiWordCell;
+        }
+
+        function isSegmentExternalToBox(seg, box) {
+            const segW = Math.max(1, seg.maxX - seg.minX);
+            const segH = Math.max(1, seg.maxY - seg.minY);
+            const ix1 = Math.max(seg.minX, box.minX);
+            const iy1 = Math.max(seg.minY, box.minY);
+            const ix2 = Math.min(seg.maxX, box.maxX);
+            const iy2 = Math.min(seg.maxY, box.maxY);
+            if (ix2 <= ix1 || iy2 <= iy1) return true;
+            const interArea = (ix2 - ix1) * (iy2 - iy1);
+            return interArea < (segW * segH * 0.35);
+        }
+
+        function computeProseGuards(rec, bestBlock, box, isMultiOption) {
+            const pageW = rec.canvas.width;
+            const pageH = rec.canvas.height;
+            const safeBottom = rec.safeMaxBottom || Math.floor(pageH * 0.945);
+
+            let guardMinX = 0;
+            let guardMaxX = pageW;
+            let guardMinY = Math.max(0, bestBlock.yTop - 16);
+            let guardMaxY = safeBottom;
+
+            (rec.segments || []).forEach(seg => {
+                if (!seg.isProse) return;
+                if (isMultiOption && seg.isOptionMarker) return;
+                if (!isSegmentExternalToBox(seg, box)) return;
+
+                const hOverlap = (seg.maxX > box.minX - 6) && (seg.minX < box.maxX + 6);
+                const vOverlap = (seg.maxY > box.minY - 6) && (seg.minY < box.maxY + 6);
+
+                if (hOverlap) {
+                    if (seg.maxY <= box.minY + 8) {
+                        guardMinY = Math.max(guardMinY, Math.ceil(seg.maxY + 3));
+                    } else if (seg.minY >= box.maxY - 8) {
+                        guardMaxY = Math.min(guardMaxY, Math.floor(seg.minY - 3));
+                    }
+                }
+                if (vOverlap) {
+                    if (seg.maxX <= box.minX + 8) {
+                        guardMinX = Math.max(guardMinX, Math.ceil(seg.maxX + 4));
+                    } else if (seg.minX >= box.maxX - 8) {
+                        guardMaxX = Math.min(guardMaxX, Math.floor(seg.minX - 4));
+                    }
+                }
+            });
+
+            if (guardMinX >= guardMaxX - 16) {
+                guardMinX = Math.max(0, Math.floor(box.minX - 6));
+                guardMaxX = Math.min(pageW, Math.ceil(box.maxX + 6));
+            }
+            if (guardMinY >= guardMaxY - 16) {
+                guardMinY = Math.max(0, Math.floor(box.minY - 6));
+                guardMaxY = Math.min(pageH, Math.ceil(box.maxY + 6));
+            }
+
+            return { guardMinX, guardMinY, guardMaxX, guardMaxY };
+        }
+
+        function tightenBoxToCanvasInk(canvas, sx1, sy1, sx2, sy2) {
+            const x1 = Math.max(0, Math.floor(sx1));
+            const y1 = Math.max(0, Math.floor(sy1));
+            const x2 = Math.min(canvas.width - 1, Math.ceil(sx2));
+            const y2 = Math.min(canvas.height - 1, Math.ceil(sy2));
+            const w = x2 - x1 + 1;
+            const h = y2 - y1 + 1;
+            if (w <= 2 || h <= 2) return null;
+
+            const ctx = canvas.getContext("2d", { willReadFrequently: true });
+            const data = ctx.getImageData(x1, y1, w, h).data;
+
+            let minX = w, minY = h, maxX = -1, maxY = -1;
+            for (let dy = 0; dy < h; dy++) {
+                const rowBase = dy * w * 4;
+                for (let dx = 0; dx < w; dx++) {
+                    const idx = rowBase + dx * 4;
+                    const a = data[idx + 3];
+                    if (a > 30 && (data[idx] < 240 || data[idx + 1] < 240 || data[idx + 2] < 240)) {
+                        if (dx < minX) minX = dx;
+                        if (dx > maxX) maxX = dx;
+                        if (dy < minY) minY = dy;
+                        if (dy > maxY) maxY = dy;
+                    }
+                }
+            }
+
+            if (maxX <= minX || maxY <= minY) return null;
+            return {
+                minX: x1 + minX,
+                minY: y1 + minY,
+                maxX: x1 + maxX + 1,
+                maxY: y1 + maxY + 1
+            };
+        }
+
+        function refineDiagramCropBox(rec, bestBlock, picked) {
+            const chosen = picked.box;
+            const isTableOrRaster = Boolean(chosen.isRaster || isBoundedTableBox(chosen, rec));
+            const guards = computeProseGuards(rec, bestBlock, chosen, picked.isMultiOption);
+
+            let rx1 = chosen.minX;
+            let ry1 = chosen.minY;
+            let rx2 = chosen.maxX;
+            let ry2 = chosen.maxY;
+
+            // Chỉ tìm nhãn rời ngắn (x, y, O, -4, -2, 800 m...) cho đồ thị/hình học, KHÔNG tìm cho bảng thống kê đóng kín
+            if (!isTableOrRaster) {
+                const labelRadius = 24;
+                (rec.segments || []).forEach(seg => {
+                    if (seg.isProse) return;
+                    if (!picked.isMultiOption && seg.isOptionMarker) return;
+                    if (seg.text.length > 10) return;
+                    if (seg.minX < guards.guardMinX || seg.maxX > guards.guardMaxX) return;
+                    if (seg.minY < guards.guardMinY || seg.maxY > guards.guardMaxY) return;
+                    if (seg.maxX >= chosen.minX - labelRadius && seg.minX <= chosen.maxX + labelRadius &&
+                        seg.maxY >= chosen.minY - labelRadius && seg.minY <= chosen.maxY + labelRadius) {
+                        rx1 = Math.min(rx1, seg.minX);
+                        ry1 = Math.min(ry1, seg.minY);
+                        rx2 = Math.max(rx2, seg.maxX);
+                        ry2 = Math.max(ry2, seg.maxY);
+                    }
+                });
+            }
+
+            const searchPadX = picked.isMultiOption ? 32 : (isTableOrRaster ? 5 : 10);
+            const searchPadY = isTableOrRaster ? 5 : 10;
+
+            const sx1 = Math.max(guards.guardMinX, Math.floor(rx1 - searchPadX));
+            const sy1 = Math.max(guards.guardMinY, Math.floor(ry1 - searchPadY));
+            const sx2 = Math.min(guards.guardMaxX, Math.ceil(rx2 + (isTableOrRaster ? 5 : 10)));
+            const sy2 = Math.min(guards.guardMaxY, Math.ceil(ry2 + searchPadY));
+
+            const inkBox = tightenBoxToCanvasInk(rec.canvas, sx1, sy1, sx2, sy2);
+            const padOut = isTableOrRaster ? 5 : 6;
+
+            let finalX1, finalY1, finalX2, finalY2;
+            if (inkBox) {
+                finalX1 = Math.max(guards.guardMinX, Math.floor(inkBox.minX - padOut));
+                finalY1 = Math.max(guards.guardMinY, Math.floor(inkBox.minY - padOut));
+                finalX2 = Math.min(guards.guardMaxX, Math.ceil(inkBox.maxX + padOut));
+                finalY2 = Math.min(guards.guardMaxY, Math.ceil(inkBox.maxY + padOut));
+            } else {
+                finalX1 = Math.max(guards.guardMinX, Math.floor(rx1 - padOut));
+                finalY1 = Math.max(guards.guardMinY, Math.floor(ry1 - padOut));
+                finalX2 = Math.min(guards.guardMaxX, Math.ceil(rx2 + padOut));
+                finalY2 = Math.min(guards.guardMaxY, Math.ceil(ry2 + padOut));
+            }
+
+            return {
+                x: finalX1,
+                y: finalY1,
+                w: Math.max(12, finalX2 - finalX1),
+                h: Math.max(12, finalY2 - finalY1)
+            };
         }
 
         function findBestPdfMatchForQuestion(q, imgKey) {
@@ -1102,20 +1453,23 @@
 
                 let candBoxes = bestBlock.rec.visualBoxes.filter(vb => {
                     const cy = (vb.minY + vb.maxY) / 2;
-                    return cy >= bestBlock.yTop - 6 && cy <= bestBlock.yGuide + 6;
+                    return cy >= bestBlock.yTop - 10 && cy <= bestBlock.yGuide + 14;
                 });
 
+                let usedPixelFallback = false;
                 if (candBoxes.length === 0) {
                     candBoxes = detectPixelVisualBoxesInBand(bestBlock.rec, bestBlock.yTop, bestBlock.yGuide);
+                    usedPixelFallback = true;
                 }
 
                 if (candBoxes.length === 0 && bestBlock.yBottom > bestBlock.yGuide + 10) {
                     candBoxes = bestBlock.rec.visualBoxes.filter(vb => {
                         const cy = (vb.minY + vb.maxY) / 2;
-                        return cy >= bestBlock.yTop - 6 && cy <= bestBlock.yBottom;
+                        return cy >= bestBlock.yTop - 10 && cy <= bestBlock.yBottom + 14;
                     });
                     if (candBoxes.length === 0) {
                         candBoxes = detectPixelVisualBoxesInBand(bestBlock.rec, bestBlock.yGuide, bestBlock.yBottom);
+                        usedPixelFallback = true;
                     }
                 }
 
@@ -1125,22 +1479,18 @@
                     return;
                 }
 
-                const chosen = picked.box;
-                const padLeft = picked.isMultiOption ? 44 : (chosen.isRaster ? 16 : 36);
-                const padRight = chosen.isRaster ? 16 : 36;
-                const padV = chosen.isRaster ? 10 : 24;
-                const x = Math.max(0, Math.floor(chosen.minX - padLeft));
-                const y = Math.max(Math.floor(bestBlock.yTop), Math.floor(chosen.minY - padV));
-                const x2 = Math.min(bestBlock.rec.canvas.width, Math.ceil(chosen.maxX + padRight));
-                const y2 = Math.min(Math.floor(bestBlock.yBottom), Math.ceil(chosen.maxY + padV));
-                const w = Math.max(10, x2 - x), h = Math.max(10, y2 - y);
+                if (usedPixelFallback && !picked.isMultiOption) {
+                    picked.box = extendSidePixelBoxDownward(bestBlock.rec, picked.box, bestBlock.yGuide);
+                }
 
-                cropAndSaveSlot(imgKey, bestBlock.rec.canvas, x, y, w, h, bestBlock.pageNum, false);
+                const refined = refineDiagramCropBox(bestBlock.rec, bestBlock, picked);
+                cropAndSaveSlot(imgKey, bestBlock.rec.canvas, refined.x, refined.y, refined.w, refined.h, bestBlock.pageNum, false);
 
                 const rectDiv = document.createElement("div");
-                rectDiv.className = "auto-rect";
-                rectDiv.style.left = x + "px"; rectDiv.style.top = y + "px";
-                rectDiv.style.width = w + "px"; rectDiv.style.height = h + "px";
+                rectDiv.className = "auto-rect" + (imgKey === activeKey ? " is-highlighted" : "");
+                rectDiv.dataset.key = imgKey;
+                rectDiv.style.left = refined.x + "px"; rectDiv.style.top = refined.y + "px";
+                rectDiv.style.width = refined.w + "px"; rectDiv.style.height = refined.h + "px";
                 rectDiv.innerHTML = `<span class="auto-rect-lbl">${escHtml(imgKey)}</span>`;
                 bestBlock.rec.wrap.appendChild(rectDiv);
 
@@ -1159,11 +1509,22 @@
         }
 
         function cropAndSaveSlot(imgKey, sourceCanvas, x, y, w, h, pageNum, isManual = false) {
+            const cw = Math.max(1, Math.round(w));
+            const ch = Math.max(1, Math.round(h));
             const c = document.createElement("canvas");
-            c.width = w; c.height = h;
-            c.getContext("2d").drawImage(sourceCanvas, x, y, w, h, 0, 0, w, h);
+            c.width = cw; c.height = ch;
+            c.getContext("2d").drawImage(sourceCanvas, x, y, w, h, 0, 0, cw, ch);
             const dataUrl = c.toDataURL("image/png");
-            croppedBase64Map[imgKey] = { base64: dataUrl.split(",")[1], dataUrl, pageNum, uploaded: false, errMsg: "", isManual };
+            croppedBase64Map[imgKey] = {
+                base64: dataUrl.split(",")[1],
+                dataUrl,
+                pageNum,
+                width: cw,
+                height: ch,
+                uploaded: false,
+                errMsg: "",
+                isManual
+            };
             delete autoStatusNoteMap[imgKey];
         }
 
@@ -1214,13 +1575,14 @@
 
                 let cls = isUploaded && (!crop || crop.uploaded) ? "done" : (crop && crop.errMsg ? "error" : (crop ? "cropped" : ""));
                 const previewSrc = crop ? crop.dataUrl : (isUploaded ? url : "");
+                const dimTxt = (crop && crop.width && crop.height) ? ` • ${crop.width}×${crop.height}px` : "";
 
                 let stHtml = autoStatusNoteMap[k] ? escHtml(autoStatusNoteMap[k]) : "⏳ Chưa có ảnh (nhấn vào thẻ để tới trang PDF)";
                 if (crop && crop.errMsg) stHtml = `❌ ${escHtml(crop.errMsg)}`;
                 else if (isUploaded && (!crop || crop.uploaded)) {
                     stHtml = `✅ ImgBB: ${escHtml(url)}` + (bk && bk.driveDirectUrl ? `<br>☁️ Drive: ${escHtml(bk.driveDirectUrl)}` : "");
                 } else if (crop) {
-                    stHtml = `🟡 Đã cắt (Trang PDF ${crop.pageNum}) - Bấm [Up ImgBB+Drive]`;
+                    stHtml = `🟡 Đã cắt (Trang PDF ${crop.pageNum}${dimTxt}) - Bấm ảnh để phóng to hoặc [Up ImgBB+Drive]`;
                 }
 
                 return `
@@ -1232,7 +1594,7 @@
                         ${addr.addressText ? `<div class="slot-address-badge">📍 ${escHtml(addr.addressText)}</div>` : ''}
                         <div class="slot-qfull">${escHtml(addr.bodyText)}${formatOptionsHtml(q)}</div>
                         <div class="slot-status" id="st-${escAttr(k)}">${stHtml}</div>
-                        <img class="slot-thumb" src="${escAttr(previewSrc)}" style="display:${previewSrc ? 'block' : 'none'};">
+                        <img class="slot-thumb" src="${escAttr(previewSrc)}" style="display:${previewSrc ? 'block' : 'none'};" title="Bấm để phóng to kiểm tra viền ảnh" onclick="event.stopPropagation(); openSlotLightbox('${escAttr(k)}')">
                     </div>`;
             }).join("");
         }
@@ -1253,7 +1615,6 @@
             const addr = parseQuestionAddressInfo(q, k);
             const matched = findBestPdfMatchForQuestion(q, k);
             if (matched) {
-                // Nếu địa chỉ ghi rõ TRANG X mà kết quả tìm nhảy sang phần lời giải ở xa vô lý, vẫn ưu tiên trang chứa đề gốc
                 if (addr.trangNum && matched.isSolutionLike && Math.abs(matched.pageNum - addr.trangNum) > 12) {
                     return { pageNum: Math.max(1, Math.min(pageRecords.length, addr.trangNum)), yTop: null };
                 }
@@ -1277,6 +1638,10 @@
             const prevScroll = document.getElementById("slots-container").scrollTop;
             renderSlots();
             document.getElementById("slots-container").scrollTop = prevScroll;
+
+            document.querySelectorAll(".auto-rect").forEach(el => {
+                el.classList.toggle("is-highlighted", el.dataset.key === k);
+            });
 
             const target = resolveTargetPageForSlot(k);
             if (target && target.pageNum) {
@@ -1578,7 +1943,7 @@
                         quizId,
                         title: examObj.title
                     }, "*");
-                }
+                    }
             } catch (err) {
                 alert("❌ Lỗi đăng lên Supabase: " + err.message);
                 setGlobalStatus("❌ Lỗi đăng Web: " + err.message);
