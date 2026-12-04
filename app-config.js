@@ -1,3 +1,4 @@
+
 // =========================================================
 // FILE: app-config.js (BẢN FIX TRIỆT ĐỂ CHUYỂN HƯỚNG, BẢO VỆ PHÒNG THI & TỐI ƯU BĂNG THÔNG)
 // =========================================================
@@ -181,10 +182,12 @@ function initGlobalSiteRedirectWatcher() {
 
 initGlobalSiteRedirectWatcher();
 
-// CẤU HÌNH GOOGLE DRIVE & IMGBB
+// CẤU HÌNH GOOGLE DRIVE & CLOUDINARY (CHUYỂN TỪ IMGBB SANG CLOUDINARY)
 const GOOGLE_DRIVE_UPLOAD_GAS_URL = "https://script.google.com/macros/s/AKfycbw7FcB-bU6IsHquCwbNeBsJ_ysoPDm-220dnQirzyHYwHwRmHcuxU-5WHogLpExHJMm/exec";
 const GOOGLE_DRIVE_TULUAN_GAS_URL = "https://script.google.com/macros/s/AKfycbw7FcB-bU6IsHquCwbNeBsJ_ysoPDm-220dnQirzyHYwHwRmHcuxU-5WHogLpExHJMm/exec";
-const IMGBB_API_KEY = "548b05b895acef8ad88e645fd274c574"; 
+const CLOUDINARY_CLOUD_NAME = "e8subgsp";
+const CLOUDINARY_UPLOAD_PRESET = "web_thi_toan_cloudinary041226";
+const IMGBB_API_KEY = ""; // Đã chuyển sang Cloudinary, giữ biến rỗng để tránh lỗi tham chiếu cũ
 
 const TEACHER_ZALO_LINK = "https://zalo.me/0972952128";
 const TEACHER_MESSENGER_LINK = "https://m.me/?locale=vi_VN";
