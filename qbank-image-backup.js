@@ -3,7 +3,8 @@
 // FILE: qbank-image-backup.js (BẢN CHUẨN CLOUDINARY + GOOGLE DRIVE 5TB)
 // - NHÃN PHÍA TRÊN (CẠNH TÊN BÀI): "✅ Đã lưu Drive"
 // - NÚT PHÍA DƯỚI (THANH CÔNG CỤ ẢNH): "🔗 Xem đường dẫn"
-//   (RÊ CHUỘT HOẶC BẤM VÀO HIỆN BẢNG ĐƯỜNG DẪN CHI TIẾT & MỞ DRIVE)
+//   (HIỆN ĐỦ LINK CLOUDINARY + IMGBB CŨ + DRIVE, BẤM LINK NÀO MỞ NGAY LINK ĐÓ)
+// - HUY HIỆU NGUỒN NGOÀI GÓC TRÊN PHẢI ẢNH: C / B / D / C+D / B+D
 // - THANH NGẮN TRÊN CÙNG CỘT GIỮA "☁️ Cập nhật Drive:":
 //   CHẠY TIẾN TRÌNH THEO THỜI GIAN THỰC -> XONG TỰ ĐỘNG ẨN ĐI
 // =========================================================
@@ -41,7 +42,7 @@
                 box-shadow: 0 2px 6px rgba(16, 185, 129, 0.28) !important;
             }
 
-            /* NÚT XEM ĐƯỜNG DẪN Ở THANH CÔNG CỤ ẢNH PHÍA DƯỚI */
+            /* NÚT XEM ĐƯỜNG DẪN Ở THANH CÔNG CỤ ẢNH PHÍA TRÊN/DƯỚI */
             .btn-drive-saved-status {
                 background: #dcfce7 !important;
                 color: #15803d !important;
@@ -227,7 +228,7 @@
             .qb-drive-path-popover {
                 display: none;
                 position: fixed !important;
-                width: 410px;
+                width: 430px;
                 max-width: 94vw;
                 background: #ffffff;
                 border: 1.8px solid #16a34a;
@@ -301,6 +302,30 @@
                 line-height: 1.35;
                 user-select: text !important;
             }
+            a.qb-dp-code.qb-dp-link {
+                text-decoration: underline !important;
+                cursor: pointer !important;
+                transition: background 0.14s ease, border-color 0.14s ease, filter 0.14s ease;
+            }
+            a.qb-dp-code.qb-dp-link:hover {
+                filter: brightness(0.97);
+                border-color: #0284c7 !important;
+            }
+            a.qb-dp-code.qb-dp-link.is-cloud {
+                background: #f0f9ff;
+                border-color: #7dd3fc;
+                color: #0284c7;
+            }
+            a.qb-dp-code.qb-dp-link.is-imgbb {
+                background: #fffbeb;
+                border-color: #fcd34d;
+                color: #b45309;
+            }
+            a.qb-dp-code.qb-dp-link.is-drive {
+                background: #f0fdf4;
+                border-color: #86efac;
+                color: #15803d;
+            }
             .qb-dp-actions {
                 display: flex;
                 align-items: center;
@@ -345,6 +370,68 @@
                 border-color: #cbd5e1;
             }
 
+            /* HUY HIỆU NGUỒN ẢNH C / B / D / C+D / B+D NGOÀI GÓC TRÊN BÊN PHẢI ẢNH */
+            .qb-img-outer-wrap {
+                position: relative;
+                display: inline-flex;
+                align-items: flex-start;
+                max-width: 100%;
+            }
+            .qb-img-outer-wrap img {
+                display: block;
+                max-width: calc(100% - 42px);
+            }
+            .qb-img-source-badge {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                margin-left: 5px;
+                margin-top: 0;
+                padding: 2px 6px;
+                min-width: 22px;
+                height: 22px;
+                border-radius: 6px;
+                font-size: 11px;
+                font-weight: 900;
+                line-height: 1;
+                letter-spacing: 0.2px;
+                white-space: nowrap;
+                flex-shrink: 0;
+                user-select: none;
+                cursor: pointer;
+                box-shadow: 0 1px 4px rgba(15, 23, 42, 0.14);
+                transition: transform 0.12s ease, filter 0.12s ease;
+            }
+            .qb-img-source-badge:hover {
+                transform: scale(1.08);
+                filter: brightness(0.96);
+            }
+            .qb-img-source-badge.is-c {
+                background: #e0f2fe;
+                color: #0369a1;
+                border: 1.5px solid #38bdf8;
+            }
+            .qb-img-source-badge.is-b {
+                background: #fef3c7;
+                color: #b45309;
+                border: 1.5px solid #f59e0b;
+            }
+            .qb-img-source-badge.is-d {
+                background: #dcfce7;
+                color: #15803d;
+                border: 1.5px solid #22c55e;
+            }
+            .qb-img-source-badge.is-cd {
+                background: linear-gradient(135deg, #e0f2fe 0%, #dcfce7 100%);
+                color: #065f46;
+                border: 1.5px solid #10b981;
+            }
+            .qb-img-source-badge.is-bd {
+                background: linear-gradient(135deg, #fef3c7 0%, #dcfce7 100%);
+                color: #854d0e;
+                border: 1.5px solid #eab308;
+            }
+
             #qbank-drive-sync-banner {
                 display: none !important;
             }
@@ -371,6 +458,140 @@
         `;
     }
     injectQbankAutoDriveStyles();
+
+    // =========================================================================
+    // 0. NHẬN DIỆN NGUỒN ẢNH (CLOUDINARY = C, IMGBB = B, DRIVE = D, KÉP = C+D / B+D)
+    // =========================================================================
+    function isCloudinaryUrl(url) {
+        return typeof url === "string" && /(?:res\.cloudinary\.com|cloudinary\.com)/i.test(url);
+    }
+
+    function isImgbbUrl(url) {
+        return typeof url === "string" && /(?:ibb\.co|imgbb\.com)/i.test(url);
+    }
+
+    function isDriveHostUrl(url) {
+        return typeof url === "string" && /(?:googleusercontent\.com|drive\.google\.com)/i.test(url);
+    }
+
+    function pickFirstValidUrl(candidates, predicateFn = null) {
+        for (let i = 0; i < candidates.length; i++) {
+            const raw = candidates[i];
+            if (!raw || typeof raw !== "string") continue;
+            const clean = raw.trim();
+            if (!clean || isDataUrl(clean)) continue;
+            if (!predicateFn || predicateFn(clean)) return clean;
+        }
+        return "";
+    }
+
+    function getQuestionImageSourceInfo(q, fallbackImgUrl = "") {
+        if (!q) {
+            return {
+                cloudinaryUrl: "",
+                imgbbUrl: "",
+                hasDrive: false,
+                code: "",
+                badgeClass: "",
+                tooltip: ""
+            };
+        }
+
+        const backupMap = (typeof qbankState !== "undefined" && qbankState.imagesBackupMap) ? qbankState.imagesBackupMap : {};
+        const imagesMap = (typeof qbankState !== "undefined" && qbankState.imagesMap) ? qbankState.imagesMap : {};
+        const imgKey = q.imageKey || `img_q_${q.id}`;
+        const bm = (imgKey && backupMap[imgKey]) ? backupMap[imgKey] : {};
+        const mappedUrl = (imgKey && imagesMap[imgKey]) ? imagesMap[imgKey] : "";
+
+        const cloudinaryUrl = pickFirstValidUrl([
+            q.imageCloudinaryUrl,
+            bm.cloudinaryUrl,
+            q.imageUrl,
+            mappedUrl,
+            fallbackImgUrl,
+            bm.primaryUrl
+        ], isCloudinaryUrl);
+
+        const imgbbUrl = pickFirstValidUrl([
+            q.imageImgbbUrl,
+            bm.imgbbUrl,
+            q.imageUrl,
+            mappedUrl,
+            fallbackImgUrl,
+            bm.primaryUrl
+        ], isImgbbUrl);
+
+        const hasDrive = Boolean(
+            isQuestionImageBackedUpOnDrive(q) ||
+            isDriveHostUrl(q.imageUrl) ||
+            isDriveHostUrl(mappedUrl) ||
+            isDriveHostUrl(fallbackImgUrl) ||
+            isDriveHostUrl(bm.backupUrl) ||
+            isDriveHostUrl(bm.primaryUrl) ||
+            (bm.driveFileId && String(bm.driveFileId).trim() !== "")
+        );
+
+        let code = "";
+        let badgeClass = "";
+        let tooltip = "";
+
+        if (cloudinaryUrl && hasDrive) {
+            code = "C+D";
+            badgeClass = "is-cd";
+            tooltip = "Ảnh đã up lên Cloudinary (C) và sao lưu dự phòng Google Drive (D) • Bấm để xem đường dẫn";
+        } else if (cloudinaryUrl) {
+            code = "C";
+            badgeClass = "is-c";
+            tooltip = "Ảnh đã up lên Cloudinary (C) • Bấm để xem đường dẫn";
+        } else if (imgbbUrl && hasDrive) {
+            code = "B+D";
+            badgeClass = "is-bd";
+            tooltip = "Ảnh ImgBB trước đây (B) và đã sao lưu dự phòng Google Drive (D) • Bấm để xem đường dẫn";
+        } else if (imgbbUrl) {
+            code = "B";
+            badgeClass = "is-b";
+            tooltip = "Ảnh ImgBB trước đây (B) • Bấm để xem đường dẫn";
+        } else if (hasDrive) {
+            code = "D";
+            badgeClass = "is-d";
+            tooltip = "Ảnh lưu trên dự phòng Google Drive (D) • Bấm để xem đường dẫn";
+        }
+
+        return {
+            cloudinaryUrl,
+            imgbbUrl,
+            hasDrive,
+            code,
+            badgeClass,
+            tooltip
+        };
+    }
+
+    function buildQbankImageSourceBadgeHtml(q, imgUrl = "", badgePrefix = "qbank") {
+        if (!q) return "";
+        const info = getQuestionImageSourceInfo(q, imgUrl);
+        if (!info.code) return "";
+        const attrQId = escHtmlLocal(q.id);
+        const safeQId = String(q.id).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+        const domId = `img-source-badge-${badgePrefix}-${attrQId}`;
+        return `<span id="${domId}" class="qb-img-source-badge ${info.badgeClass}" onclick="showQuestionDrivePathPopover(this, '${safeQId}', true, event)" title="${escHtmlLocal(info.tooltip)}">${escHtmlLocal(info.code)}</span>`;
+    }
+
+    function updateQuestionImageSourceBadgeInDOM(qId, qObj, badgePrefix = "qbank", imgUrl = "") {
+        if (!qObj) return;
+        const domId = `img-source-badge-${badgePrefix}-${qId}`;
+        const existing = document.getElementById(domId);
+        const newHtml = buildQbankImageSourceBadgeHtml(qObj, imgUrl, badgePrefix);
+        if (existing) {
+            if (newHtml) {
+                const temp = document.createElement("div");
+                temp.innerHTML = newHtml;
+                if (temp.firstElementChild) existing.replaceWith(temp.firstElementChild);
+            } else {
+                existing.remove();
+            }
+        }
+    }
 
     // =========================================================================
     // 1. THANH NGẮN TRÊN CÙNG CỘT GIỮA: "☁️ Cập nhật Drive:"
@@ -549,8 +770,10 @@
         const fullLogicalPath = `${folderPath}/${filename}`;
         const folderUrl = q.imageDriveFolderUrl || "";
         const fileId = q.imageDriveFileId || (typeof extractGoogleDriveFileId === "function" ? extractGoogleDriveFileId(q.imageBackupUrl || q.imageDriveUrl || q.imageUrl || "") : "");
-        const fileUrl = q.imageDriveUrl || (fileId ? `https://drive.google.com/file/d/${fileId}/view` : (q.imageBackupUrl || q.imageUrl || ""));
-        const directUrl = q.imageBackupUrl || (fileId ? `https://lh3.googleusercontent.com/d/${fileId}` : (q.imageUrl || ""));
+        const fileUrl = q.imageDriveUrl || (fileId ? `https://drive.google.com/file/d/${fileId}/view` : (isDriveHostUrl(q.imageBackupUrl) ? q.imageBackupUrl : (isDriveHostUrl(q.imageUrl) ? q.imageUrl : "")));
+        const directUrl = q.imageBackupUrl || (fileId ? `https://lh3.googleusercontent.com/d/${fileId}` : (isDriveHostUrl(q.imageUrl) ? q.imageUrl : ""));
+
+        const srcInfo = getQuestionImageSourceInfo(q, q.imageUrl || "");
 
         return {
             qLabel: q.matrixId || `Câu ${q.origIndex || q.id}`,
@@ -559,7 +782,10 @@
             fullLogicalPath,
             folderUrl,
             fileUrl,
-            directUrl
+            directUrl,
+            cloudinaryUrl: srcInfo.cloudinaryUrl,
+            imgbbUrl: srcInfo.imgbbUrl,
+            sourceCode: srcInfo.code
         };
     }
 
@@ -583,10 +809,38 @@
         const safeQId = String(qId).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 
         const folderBtnHtml = info.folderUrl
-            ? `<a href="${escHtmlLocal(info.folderUrl)}" target="_blank" class="qb-dp-btn is-folder">📁 Mở thư mục Drive</a>`
+            ? `<a href="${escHtmlLocal(info.folderUrl)}" target="_blank" rel="noopener noreferrer" class="qb-dp-btn is-folder">📁 Mở thư mục Drive</a>`
             : "";
         const fileBtnHtml = info.fileUrl
-            ? `<a href="${escHtmlLocal(info.fileUrl)}" target="_blank" class="qb-dp-btn is-file">🖼️ Mở ảnh trên Drive</a>`
+            ? `<a href="${escHtmlLocal(info.fileUrl)}" target="_blank" rel="noopener noreferrer" class="qb-dp-btn is-file">🖼️ Mở ảnh trên Drive</a>`
+            : "";
+
+        const cloudinaryRowHtml = info.cloudinaryUrl
+            ? `
+            <div class="qb-dp-row">
+                <span class="qb-dp-lbl">☁️ Link ảnh Cloudinary (bấm để mở ngay):</span>
+                <a href="${escHtmlLocal(info.cloudinaryUrl)}" target="_blank" rel="noopener noreferrer" class="qb-dp-code qb-dp-link is-cloud" title="Bấm để mở ảnh Cloudinary trong tab mới">${escHtmlLocal(info.cloudinaryUrl)}</a>
+            </div>`
+            : `
+            <div class="qb-dp-row">
+                <span class="qb-dp-lbl">☁️ Link ảnh Cloudinary:</span>
+                <code class="qb-dp-code" style="color:#94a3b8; font-style:italic;">Chưa có link Cloudinary${info.imgbbUrl ? " (ảnh đang lưu trên ImgBB cũ)" : ""}</code>
+            </div>`;
+
+        const imgbbRowHtml = info.imgbbUrl
+            ? `
+            <div class="qb-dp-row">
+                <span class="qb-dp-lbl">🟠 Link ảnh ImgBB cũ (bấm để mở ngay):</span>
+                <a href="${escHtmlLocal(info.imgbbUrl)}" target="_blank" rel="noopener noreferrer" class="qb-dp-code qb-dp-link is-imgbb" title="Bấm để mở ảnh ImgBB trong tab mới">${escHtmlLocal(info.imgbbUrl)}</a>
+            </div>`
+            : "";
+
+        const driveDirectRowHtml = info.directUrl
+            ? `
+            <div class="qb-dp-row">
+                <span class="qb-dp-lbl">🌐 Link ảnh trực tiếp (Drive — bấm để mở ngay):</span>
+                <a href="${escHtmlLocal(info.directUrl)}" target="_blank" rel="noopener noreferrer" class="qb-dp-code qb-dp-link is-drive" style="font-size:10.5px;" title="Bấm để mở ảnh trực tiếp từ Google Drive trong tab mới">${escHtmlLocal(info.directUrl)}</a>
+            </div>`
             : "";
 
         pop.innerHTML = `
@@ -602,11 +856,9 @@
                 <span class="qb-dp-lbl">📄 Tên file ảnh dự phòng:</span>
                 <code class="qb-dp-code" style="color:#15803d;">${escHtmlLocal(info.filename)}</code>
             </div>
-            ${info.directUrl ? `
-            <div class="qb-dp-row">
-                <span class="qb-dp-lbl">🌐 Link ảnh trực tiếp:</span>
-                <code class="qb-dp-code" style="color:#475569; font-size:10.5px;">${escHtmlLocal(info.directUrl)}</code>
-            </div>` : ""}
+            ${cloudinaryRowHtml}
+            ${imgbbRowHtml}
+            ${driveDirectRowHtml}
             <div class="qb-dp-actions">
                 <button type="button" class="qb-dp-btn is-copy" onclick="copyQuestionDrivePath('${safeQId}')">📋 Copy đường dẫn</button>
                 ${folderBtnHtml}
@@ -618,8 +870,8 @@
 
         if (anchorEl && anchorEl.getBoundingClientRect) {
             const rect = anchorEl.getBoundingClientRect();
-            const popW = Math.min(410, window.innerWidth - 16);
-            const popH = pop.offsetHeight || 210;
+            const popW = Math.min(430, window.innerWidth - 16);
+            const popH = pop.offsetHeight || 250;
             let left = Math.max(8, Math.min(rect.left, window.innerWidth - popW - 8));
             let top = rect.bottom + 6;
             if (top + popH > window.innerHeight - 8 && rect.top > popH + 10) {
@@ -635,11 +887,16 @@
         if (!q) return;
         const info = getQuestionDrivePathDetails(q);
         if (!info) return;
-        const textToCopy = `${info.fullLogicalPath}${info.fileUrl ? "\nLink Drive: " + info.fileUrl : ""}`;
+        const lines = [info.fullLogicalPath];
+        if (info.cloudinaryUrl) lines.push("Link Cloudinary: " + info.cloudinaryUrl);
+        if (info.imgbbUrl) lines.push("Link ImgBB: " + info.imgbbUrl);
+        if (info.directUrl) lines.push("Link trực tiếp Drive: " + info.directUrl);
+        if (info.fileUrl && info.fileUrl !== info.directUrl) lines.push("Link Drive: " + info.fileUrl);
+        const textToCopy = lines.join("\n");
         if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(textToCopy).then(() => {
                 if (typeof showQbankToast === "function") {
-                    showQbankToast("📋 Đã sao chép đường dẫn ảnh trên Google Drive!", "success");
+                    showQbankToast("📋 Đã sao chép đầy đủ đường dẫn ảnh!", "success");
                 }
             }).catch(() => {});
         }
@@ -648,7 +905,7 @@
     document.addEventListener("click", (e) => {
         const pop = document.getElementById("qb-drive-path-popover");
         if (pop && pop.classList.contains("show")) {
-            if (!pop.contains(e.target) && !e.target.closest(".js-drive-path-trigger")) {
+            if (!pop.contains(e.target) && !e.target.closest(".js-drive-path-trigger") && !e.target.closest(".qb-img-source-badge")) {
                 hideDrivePathPopover();
             }
         }
@@ -974,6 +1231,8 @@
         if (!q) return;
         if (primaryUrl && !isDataUrl(primaryUrl)) {
             q.imageUrl = primaryUrl;
+            if (isCloudinaryUrl(primaryUrl)) q.imageCloudinaryUrl = primaryUrl;
+            else if (isImgbbUrl(primaryUrl)) q.imageImgbbUrl = primaryUrl;
         }
         if (imgKey) q.imageKey = imgKey;
         if (driveRes) {
@@ -1003,6 +1262,8 @@
         const driveMeta = buildQuestionImageDriveMeta(q, contextTitle, comp.ext);
 
         if (q) {
+            q.imageCloudinaryUrl = "";
+            q.imageImgbbUrl = "";
             q.imageBackupUrl = "";
             q.imageDriveFileId = "";
             q.imageDriveUrl = "";
@@ -1304,6 +1565,8 @@
         if (gasRes && (gasRes.dataUrl || gasRes.directUrl)) {
             const freshDirect = normalizeDriveDirect(gasRes.directUrl || gasRes.fileUrl || "");
             if (freshDirect) {
+                if (isCloudinaryUrl(qObj.imageUrl) && !qObj.imageCloudinaryUrl) qObj.imageCloudinaryUrl = qObj.imageUrl;
+                else if (isImgbbUrl(qObj.imageUrl) && !qObj.imageImgbbUrl) qObj.imageImgbbUrl = qObj.imageUrl;
                 qObj.imageBackupUrl = freshDirect;
                 if (!qObj.imageUrl || opts.replacePrimaryWithDrive) {
                     qObj.imageUrl = freshDirect;
@@ -1599,6 +1862,12 @@
     }
 
     // Xuất các hàm ra window
+    window.isCloudinaryUrl = isCloudinaryUrl;
+    window.isImgbbUrl = isImgbbUrl;
+    window.isDriveHostUrl = isDriveHostUrl;
+    window.getQuestionImageSourceInfo = getQuestionImageSourceInfo;
+    window.buildQbankImageSourceBadgeHtml = buildQbankImageSourceBadgeHtml;
+    window.updateQuestionImageSourceBadgeInDOM = updateQuestionImageSourceBadgeInDOM;
     window.getBackupGasUrl = getBackupGasUrl;
     window.isQuestionImageBackedUpOnDrive = isQuestionImageBackedUpOnDrive;
     window.applyBackupMetadataToQuestion = applyBackupMetadataToQuestion;
