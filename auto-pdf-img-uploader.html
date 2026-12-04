@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -19,6 +20,7 @@
         .btn-amber { background: #d97706; }
         .btn-teal { background: #0d9488; }
         .btn-green { background: #10b981; }
+        .btn-slate { background: #334155; border: 1px solid #64748b; }
         .btn-orange { background: linear-gradient(135deg, #f97316, #ea580c); box-shadow: 0 2px 8px rgba(234,88,12,0.35); }
         .btn:disabled { opacity: 0.45; cursor: not-allowed; }
         .sel-class { padding: 7px 9px; border-radius: 8px; border: 1.5px solid #38bdf8; font-weight: 800; font-size: 12px; background: #1e293b; color: #fff; max-width: 225px; cursor: pointer; outline: none; }
@@ -31,13 +33,14 @@
         .slot-card.active { border-color: #0284c7; background: #e0f2fe; box-shadow: 0 0 0 2px rgba(2,132,199,0.2); }
         .slot-card.cropped { border-color: #f59e0b; background: #fffbeb; }
         .slot-card.done { border-color: #22c55e; background: #f0fdf4; }
+        .slot-card.warn-drive { border-color: #f59e0b; background: #fffbeb; }
         .slot-card.error { border-color: #ef4444; background: #fef2f2; }
         .slot-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
         .slot-key { font-family: monospace; font-weight: 900; color: #0369a1; font-size: 13px; }
         .slot-address-badge { display: inline-flex; align-items: center; gap: 4px; margin-top: 5px; padding: 3px 8px; border-radius: 6px; background: #e0f2fe; border: 1px solid #7dd3fc; color: #0369a1; font-size: 11px; font-weight: 800; line-height: 1.3; flex-wrap: wrap; }
         .slot-qfull { font-size: 12px; color: #1e293b; margin-top: 6px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; background: rgba(255,255,255,0.75); border: 1px solid #e2e8f0; border-radius: 7px; padding: 6px 8px; }
         .slot-qopts { margin-top: 4px; font-size: 11.5px; color: #334155; display: flex; flex-direction: column; gap: 2px; border-top: 1px dashed #cbd5e1; padding-top: 4px; }
-        .slot-status { font-size: 11px; font-weight: 700; margin-top: 6px; word-break: break-all; line-height: 1.35; }
+        .slot-status { font-size: 11px; font-weight: 700; margin-top: 6px; word-break: break-all; line-height: 1.4; }
         .slot-thumb { max-width: 100%; max-height: 160px; margin-top: 6px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; display: none; cursor: zoom-in; transition: transform 0.12s; }
         .slot-thumb:hover { transform: scale(1.02); border-color: #0284c7; }
         .mini-btn { padding: 3px 7px; font-size: 10.5px; font-weight: 800; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; color: #1e293b; cursor: pointer; flex-shrink: 0; }
@@ -131,6 +134,7 @@
         <label class="btn btn-purple" title="Bước 2: Chọn file đề JSON / JS">📜 2. Chọn file json <input type="file" id="in-js" accept=".js,.json,.txt" hidden></label>
         <button class="btn btn-amber" id="btn-auto-extract" onclick="runOneClickAutoExtract()" disabled title="Bước 3: Tự động dò và cắt toàn bộ ảnh từ PDF">✂️ Cắt ảnh tự động</button>
         <button class="btn btn-teal" id="btn-upload-all" onclick="handleUploadAllClick()" disabled title="Bước 4: Upload ngay tất cả ảnh đã cắt lên ImgBB + Google Drive">☁️ Up ImgBB+Drive</button>
+        <button class="btn btn-slate" id="btn-imgbb-key" onclick="configureImgbbApiKey()" title="Xem hoặc đổi API Key ImgBB mới nếu Key cũ hết hạn/bị giới hạn">🔑 Key ImgBB</button>
         <select class="sel-class" id="target-class-select" title="Bước 5: Chọn 1 trong 4 Kho chờ xếp hoặc 1 trong 8 Lớp để đăng">
             <optgroup label="📦 Kho chờ xếp (Ngân hàng câu hỏi)">
                 <option value="kho:10">📥 Kho lớp 10 chờ xếp</option>
@@ -167,7 +171,7 @@
                 1. Bấm <b>[1. Chọn file pdf]</b> để nạp đề gốc.<br>
                 2. Bấm <b>[2. Chọn file json]</b> để nạp file <code>.json / .js</code> câu hỏi.<br>
                 3. Bấm <b>[Cắt ảnh tự động]</b> (bấm vào ảnh nhỏ để xem to kiểm tra viền; nếu cần chỉnh thêm thì bấm <i>Khoanh lại</i> rồi rê chuột trên trang PDF).<br>
-                4. Bấm <b>[Up ImgBB+Drive]</b> để đẩy toàn bộ ảnh lên ImgBB &amp; Google Drive.<br>
+                4. Bấm <b>[Up ImgBB+Drive]</b> để đẩy toàn bộ ảnh lên ImgBB &amp; Google Drive (nếu ImgBB báo lỗi key, bấm <i>🔑 Key ImgBB</i> để dán key mới).<br>
                 5. Chọn nơi nhận ở ô xòe <b>12 nơi đăng đề</b> (4 Kho chờ xếp hoặc 8 Lớp).<br>
                 6. Bấm <b>[Tải .js (có link ảnh)]</b> nếu muốn lưu file về máy.<br>
                 7. Bấm <b>[Nạp vào Kho-Lớp]</b> để nạp thẳng vào Kho chờ xếp hoặc đăng lên Lớp.
@@ -206,7 +210,7 @@
     </div>
 
     <script>
-        const CFG_IMGBB = (typeof IMGBB_API_KEY !== "undefined" && IMGBB_API_KEY) ? IMGBB_API_KEY : "548b05b895acef8ad88e645fd274c574";
+        const DEFAULT_IMGBB_KEY = (typeof IMGBB_API_KEY !== "undefined" && IMGBB_API_KEY) ? IMGBB_API_KEY : "548b05b895acef8ad88e645fd274c574";
         const CFG_GAS = (typeof GOOGLE_DRIVE_UPLOAD_GAS_URL !== "undefined" && GOOGLE_DRIVE_UPLOAD_GAS_URL) ? GOOGLE_DRIVE_UPLOAD_GAS_URL : "https://script.google.com/macros/s/AKfycbw7FcB-bU6IsHquCwbNeBsJ_ysoPDm-220dnQirzyHYwHwRmHcuxU-5WHogLpExHJMm/exec";
         const CFG_SUPA_URL = (typeof SUPABASE_URL !== "undefined" && SUPABASE_URL) ? SUPABASE_URL : "https://vvjstcftecorvmepdkbi.supabase.co";
         const CFG_SUPA_KEY = (typeof SUPABASE_ANON_KEY !== "undefined" && SUPABASE_ANON_KEY) ? SUPABASE_ANON_KEY : "sb_publishable_pLAoa3B4c6Z0N19kbLA9NA_3_npZyaC";
@@ -222,13 +226,40 @@
         let examObj = null;
         let rawFooterComment = "";
         let activeKey = null;
-        let croppedBase64Map = {}; // key -> { base64, dataUrl, pageNum, width, height, uploaded, errMsg, isManual }
+        let croppedBase64Map = {}; // key -> { base64, dataUrl, pageNum, width, height, uploaded, errMsg, imgbbErr, isManual }
         let matchedPageMap = {};  // key -> { pageNum, yTop, qNum }
         let autoStatusNoteMap = {}; // key -> ghi chú chẩn đoán nếu chưa cắt tự động được
         let backupMeta = {};
         let isBusyWorking = false;
         let activeCropDrag = null;
         let pendingAckTimer = null;
+
+        function getActiveImgbbKey() {
+            try {
+                const custom = localStorage.getItem("autopdf_custom_imgbb_key");
+                if (custom && custom.trim()) return custom.trim();
+            } catch (e) {}
+            return DEFAULT_IMGBB_KEY;
+        }
+
+        function configureImgbbApiKey() {
+            const cur = getActiveImgbbKey();
+            const val = prompt(
+                "🔑 Nhập API Key ImgBB mới (lấy miễn phí tại https://api.imgbb.com/):\n(Để trống và bấm OK để quay lại Key mặc định của hệ thống)",
+                cur
+            );
+            if (val === null) return;
+            const trimmed = val.trim();
+            try {
+                if (!trimmed || trimmed === DEFAULT_IMGBB_KEY) {
+                    localStorage.removeItem("autopdf_custom_imgbb_key");
+                    setGlobalStatus("🔑 Đã đặt lại API Key ImgBB mặc định.");
+                } else {
+                    localStorage.setItem("autopdf_custom_imgbb_key", trimmed);
+                    setGlobalStatus("🔑 Đã lưu API Key ImgBB mới! Bấm [Up ImgBB+Drive] để thử tải lại.");
+                }
+            } catch (e) {}
+        }
 
         function escHtml(s) {
             return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -389,7 +420,6 @@
             }
         });
 
-        // Một bộ listener duy nhất cho thao tác khoanh tay
         window.addEventListener("mousemove", (e) => {
             if (!activeCropDrag) return;
             const { wrap, box, sx, sy } = activeCropDrag;
@@ -859,7 +889,6 @@
             });
         }
 
-        // Nếu phát hiện ảnh dạng pixel ở cột bên (không có prose chặn bên dưới) chạm mép dưới yGuide thì mở rộng xuống đúng đáy thật
         function extendSidePixelBoxDownward(rec, box, yBoundary) {
             const w = rec.canvas.width;
             const safeMax = rec.safeMaxBottom || Math.floor(rec.canvas.height * 0.945);
@@ -918,7 +947,6 @@
                 .trim();
         }
 
-        // Bắt tiêu đề Câu / Bài bất kể ký tự icon đầu dòng (kể cả ký tự Wingdings map thành 1-2 chữ cái ASCII) hoặc lỗi font chữ â/à
         const Q_HEADER_RE = /^(?:(?:[^\wÀ-ỹ]{1,12}|[A-Za-z]{1,2})\s+)?(?:C\s*[^\s\d]{0,3}\s*u|B\s*[^\s\d]{0,3}\s*i)\s*(\d{1,4})\s*(?:[:\.\)\-]|(?=\s+\S)|$)/i;
         const PART_STOP_RE = /^(?:PHẦN\s*(?:I|II|III|IV)\b|BÀI\s*TẬP\s*TỰ\s*LUẬN|Chương\s*\d+)/i;
         const GUIDE_RE = /^(?:[^A-Za-zÀ-ỹ0-9]{0,8}\s*)?(?:Hướng\s*dẫn\s*giải|Lời\s*giải|Giải\s*chi\s*tiết)\b/i;
@@ -979,7 +1007,6 @@
                 l.text = cleanPdfLineText(l.items.map(it => it.str).join(" "));
                 l.normWords = normalizeWords(l.text);
 
-                // Tách thành từng đoạn ngang độc lập khi khoảng hở X > 24px (tách cột chữ trái vs nhãn đồ thị phải)
                 let curItems = [];
                 let curMaxX = -Infinity;
                 let curMaxH = 12;
@@ -1024,7 +1051,6 @@
             }
             rec.printedPage = printedPage;
 
-            // Tính giới hạn đáy trang an toàn ngay phía trên dòng chân trang (nếu có)
             const footerCutoff = rec.canvas.height * 0.915;
             let safeMaxBottom = Math.floor(rec.canvas.height * 0.945);
             for (let i = lines.length - 1; i >= 0; i--) {
@@ -1107,7 +1133,6 @@
             return hit / Math.max(1, Math.min(wordsA.length, 18));
         }
 
-        // Dò trực tiếp bằng cửa sổ 12 dòng trên trang nếu tiêu đề Câu X bị mã hóa font đặc biệt
         function findQuestionBlockByTextLines(stemWords, allWords, pageHint, cauHint) {
             if (!stemWords.length && !allWords.length) return null;
             const searchWords = stemWords.length >= 3 ? stemWords : allWords;
@@ -1197,9 +1222,6 @@
             return { box: sorted[0], isMultiOption: false };
         }
 
-        // =========================================================================
-        // BỘ TINH CHỈNH VIỀN CẮT CHUẨN XÁC (CHỐNG CẮT MẤT ĐÁY & CHỐNG LẸM CHỮ)
-        // =========================================================================
         function isBoundedTableBox(box, rec) {
             if (!box) return false;
             if (box.isRaster) return true;
@@ -1316,7 +1338,6 @@
             let rx2 = chosen.maxX;
             let ry2 = chosen.maxY;
 
-            // Chỉ tìm nhãn rời ngắn (x, y, O, -4, -2, 800 m...) cho đồ thị/hình học, KHÔNG tìm cho bảng thống kê đóng kín
             if (!isTableOrRaster) {
                 const labelRadius = 24;
                 (rec.segments || []).forEach(seg => {
@@ -1523,6 +1544,7 @@
                 height: ch,
                 uploaded: false,
                 errMsg: "",
+                imgbbErr: "",
                 isManual
             };
             delete autoStatusNoteMap[imgKey];
@@ -1571,16 +1593,35 @@
                 const url = examObj.images[k] || "";
                 const isUploaded = url && !url.includes("placeholder");
                 const crop = croppedBase64Map[k];
-                const bk = backupMeta[k];
+                const bk = backupMeta[k] || {};
 
-                let cls = isUploaded && (!crop || crop.uploaded) ? "done" : (crop && crop.errMsg ? "error" : (crop ? "cropped" : ""));
+                const realImgbbUrl = bk.imgbbUrl || (isUploaded && !url.includes("googleusercontent.com") && !url.includes("drive.google.com") ? url : "");
+                const realDriveUrl = bk.driveDirectUrl || (isUploaded && (url.includes("googleusercontent.com") || url.includes("drive.google.com")) ? url : "");
+                const imgbbErrMsg = (crop && crop.imgbbErr) || bk.imgbbErr || "";
+
+                let cls = "";
+                if (crop && crop.errMsg) cls = "error";
+                else if (isUploaded && (!crop || crop.uploaded)) cls = realImgbbUrl ? "done" : "warn-drive";
+                else if (crop) cls = "cropped";
+
                 const previewSrc = crop ? crop.dataUrl : (isUploaded ? url : "");
                 const dimTxt = (crop && crop.width && crop.height) ? ` • ${crop.width}×${crop.height}px` : "";
 
                 let stHtml = autoStatusNoteMap[k] ? escHtml(autoStatusNoteMap[k]) : "⏳ Chưa có ảnh (nhấn vào thẻ để tới trang PDF)";
-                if (crop && crop.errMsg) stHtml = `❌ ${escHtml(crop.errMsg)}`;
-                else if (isUploaded && (!crop || crop.uploaded)) {
-                    stHtml = `✅ ImgBB: ${escHtml(url)}` + (bk && bk.driveDirectUrl ? `<br>☁️ Drive: ${escHtml(bk.driveDirectUrl)}` : "");
+                if (crop && crop.errMsg) {
+                    stHtml = `❌ ${escHtml(crop.errMsg)}`;
+                } else if (isUploaded && (!crop || crop.uploaded)) {
+                    const lines = [];
+                    if (realImgbbUrl) {
+                        lines.push(`<span style="color:#15803d;">✅ ImgBB:</span> ${escHtml(realImgbbUrl)}`);
+                    } else {
+                        const reason = imgbbErrMsg ? ` (${escHtml(imgbbErrMsg)})` : "";
+                        lines.push(`<span style="color:#b45309;">⚠️ ImgBB chưa up được${reason} — Đang dùng link Drive dự phòng</span>`);
+                    }
+                    if (realDriveUrl) {
+                        lines.push(`<span style="color:#0369a1;">☁️ Drive:</span> ${escHtml(realDriveUrl)}`);
+                    }
+                    stHtml = lines.join("<br>");
                 } else if (crop) {
                     stHtml = `🟡 Đã cắt (Trang PDF ${crop.pageNum}${dimTxt}) - Bấm ảnh để phóng to hoặc [Up ImgBB+Drive]`;
                 }
@@ -1654,59 +1695,103 @@
         }
 
         // =========================================================================
-        // UPLOAD SONG SONG IMGBB + GOOGLE DRIVE
+        // UPLOAD SONG SONG IMGBB + GOOGLE DRIVE (BẮT LỖI CHÍNH XÁC & TỰ THỬ LẠI)
         // =========================================================================
-        async function uploadSingleToImgbbAndDrive(imgKey, base64Data) {
-            let imgbbUrl = "";
-            let imgbbErr = "";
-            try {
-                const fd = new FormData();
-                fd.append("image", base64Data);
-                const res = await fetch(`https://api.imgbb.com/1/upload?key=${CFG_IMGBB}`, { method: "POST", body: fd });
-                const json = await res.json();
-                if (json && json.success && json.data) {
-                    imgbbUrl = json.data.display_url || json.data.url || "";
-                } else {
-                    imgbbErr = (json && json.error && json.error.message) || "ImgBB từ chối";
+        function base64ToPngBlob(base64Data) {
+            const bin = atob(base64Data);
+            const len = bin.length;
+            const arr = new Uint8Array(len);
+            for (let i = 0; i < len; i++) arr[i] = bin.charCodeAt(i);
+            return new Blob([arr], { type: "image/png" });
+        }
+
+        async function uploadToImgbbWithRetry(imgKey, base64Data) {
+            const apiKey = getActiveImgbbKey();
+            let lastErr = "";
+            const pngBlob = base64ToPngBlob(base64Data);
+
+            for (let attempt = 1; attempt <= 2; attempt++) {
+                try {
+                    const fd = new FormData();
+                    if (attempt === 1) {
+                        fd.append("image", pngBlob, `${imgKey}.png`);
+                    } else {
+                        fd.append("image", base64Data);
+                    }
+                    const url = `https://api.imgbb.com/1/upload?key=${encodeURIComponent(apiKey)}&name=${encodeURIComponent(imgKey)}`;
+                    const res = await fetch(url, { method: "POST", body: fd });
+                    const rawText = await res.text();
+                    let json = null;
+                    try { json = JSON.parse(rawText); } catch (parseErr) {}
+
+                    if (res.ok && json && json.success && json.data) {
+                        const outUrl = json.data.display_url || json.data.url || "";
+                        if (outUrl) return { url: outUrl, error: "" };
+                    }
+                    lastErr = (json && json.error && json.error.message)
+                        ? `HTTP ${res.status}: ${json.error.message}`
+                        : `HTTP ${res.status}${rawText ? " - " + rawText.slice(0, 70).replace(/<[^>]+>/g, " ").trim() : ""}`;
+                } catch (e) {
+                    lastErr = e && e.message ? e.message : "Lỗi kết nối api.imgbb.com";
                 }
-            } catch (e) { imgbbErr = e.message; }
+                if (attempt < 2) await new Promise(r => setTimeout(r, 650));
+            }
+            return { url: "", error: lastErr || "ImgBB từ chối" };
+        }
+
+        async function uploadSingleToImgbbAndDrive(imgKey, base64Data, skipDriveIfExists = false) {
+            const imgbbRes = await uploadToImgbbWithRetry(imgKey, base64Data);
+            const imgbbUrl = imgbbRes.url;
+            const imgbbErr = imgbbRes.error;
 
             let driveRes = null;
             let driveErr = "";
-            const folderSlug = (examObj.maDe || examObj.title || "De_Thi").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 60);
+            const oldBk = backupMeta[imgKey];
 
-            for (let attempt = 1; attempt <= 3; attempt++) {
-                try {
-                    const res = await fetch(CFG_GAS, {
-                        method: "POST",
-                        headers: { "Content-Type": "text/plain;charset=utf-8" },
-                        body: JSON.stringify({
-                            action: "uploadQuestionImageBackup",
-                            path: `KHO_TAI_LIEU_PDF_WORD_ANH_VIDEO/Kho_anh_de_thi/${folderSlug}`,
-                            filename: `${imgKey}.png`,
-                            mimeType: "image/png",
-                            base64: base64Data,
-                            description: `Auto ${imgKey} - ${examObj.title || ""}`
-                        })
-                    });
-                    const json = await res.json();
-                    if (json && json.status === "success") {
-                        driveRes = json;
-                        break;
-                    }
-                    driveErr = (json && json.message) || "GAS busy";
-                } catch (e) { driveErr = e.message; }
-                await new Promise(r => setTimeout(r, 900 * attempt));
+            if (skipDriveIfExists && oldBk && oldBk.driveDirectUrl) {
+                driveRes = {
+                    fileId: oldBk.driveFileId || "",
+                    directUrl: oldBk.driveDirectUrl,
+                    fileUrl: oldBk.driveFileUrl || "",
+                    folderPath: oldBk.drivePath || "",
+                    filename: `${imgKey}.png`
+                };
+            } else {
+                const folderSlug = (examObj.maDe || examObj.title || "De_Thi").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 60);
+                for (let attempt = 1; attempt <= 3; attempt++) {
+                    try {
+                        const res = await fetch(CFG_GAS, {
+                            method: "POST",
+                            headers: { "Content-Type": "text/plain;charset=utf-8" },
+                            body: JSON.stringify({
+                                action: "uploadQuestionImageBackup",
+                                path: `KHO_TAI_LIEU_PDF_WORD_ANH_VIDEO/Kho_anh_de_thi/${folderSlug}`,
+                                filename: `${imgKey}.png`,
+                                mimeType: "image/png",
+                                base64: base64Data,
+                                description: `Auto ${imgKey} - ${examObj.title || ""}`
+                            })
+                        });
+                        const json = await res.json();
+                        if (json && json.status === "success") {
+                            driveRes = json;
+                            break;
+                        }
+                        driveErr = (json && json.message) || "GAS busy";
+                    } catch (e) { driveErr = e.message; }
+                    await new Promise(r => setTimeout(r, 900 * attempt));
+                }
             }
 
             const primaryUrl = imgbbUrl || (driveRes && driveRes.directUrl) || "";
             if (!primaryUrl) {
-                return { ok: false, error: `ImgBB(${imgbbErr}) | Drive(${driveErr})` };
+                return { ok: false, imgbbUrl: "", imgbbErr, error: `ImgBB(${imgbbErr}) | Drive(${driveErr})` };
             }
 
             examObj.images[imgKey] = primaryUrl;
             backupMeta[imgKey] = {
                 imgbbUrl,
+                imgbbErr: imgbbUrl ? "" : imgbbErr,
                 driveFileId: driveRes ? driveRes.fileId : "",
                 driveDirectUrl: driveRes ? driveRes.directUrl : "",
                 driveFileUrl: driveRes ? driveRes.fileUrl : "",
@@ -1727,26 +1812,41 @@
                 }
             });
 
-            return { ok: true, imgbbUrl, driveRes };
+            return { ok: true, imgbbUrl, imgbbErr, driveRes };
         }
 
         async function handleUploadAllClick() {
-            const pendingKeys = Object.keys(croppedBase64Map).filter(k => !croppedBase64Map[k].uploaded);
+            const allKeys = Object.keys(croppedBase64Map);
+            const pendingKeys = allKeys.filter(k => !croppedBase64Map[k].uploaded);
             if (pendingKeys.length > 0) {
-                await uploadAllCroppedImages(true);
-            } else {
-                await uploadAllCroppedImages(false);
+                await uploadAllCroppedImages(pendingKeys, false);
+                return;
             }
+            const missingImgbbKeys = allKeys.filter(k => !backupMeta[k] || !backupMeta[k].imgbbUrl);
+            if (missingImgbbKeys.length > 0) {
+                await uploadAllCroppedImages(missingImgbbKeys, true);
+                return;
+            }
+            await uploadAllCroppedImages(allKeys, false);
         }
 
-        async function uploadAllCroppedImages(onlyPending = false) {
-            const keys = Object.keys(croppedBase64Map).filter(k => !onlyPending || !croppedBase64Map[k].uploaded);
-            if (keys.length === 0) return { total: 0, ok: 0, fail: 0 };
+        async function uploadAllCroppedImages(targetKeysOrOnlyPending = false, skipDriveIfExists = false) {
+            let keys;
+            if (Array.isArray(targetKeysOrOnlyPending)) {
+                keys = targetKeysOrOnlyPending;
+            } else {
+                const onlyPending = Boolean(targetKeysOrOnlyPending);
+                keys = Object.keys(croppedBase64Map).filter(k => !onlyPending || !croppedBase64Map[k].uploaded);
+            }
+            if (keys.length === 0) return { total: 0, ok: 0, fail: 0, imgbbOk: 0, imgbbFail: 0 };
 
             isBusyWorking = true;
             checkReadyButtons();
             let okCount = 0;
             let failCount = 0;
+            let imgbbOk = 0;
+            let imgbbFail = 0;
+            let firstImgbbErr = "";
 
             for (let i = 0; i < keys.length; i++) {
                 const k = keys[i];
@@ -1754,33 +1854,45 @@
                 const stEl = document.getElementById(`st-${k}`);
                 if (stEl) stEl.textContent = "⏳ Đang upload ImgBB & Google Drive...";
 
-                const res = await uploadSingleToImgbbAndDrive(k, croppedBase64Map[k].base64);
+                const res = await uploadSingleToImgbbAndDrive(k, croppedBase64Map[k].base64, skipDriveIfExists);
                 if (res.ok) {
                     croppedBase64Map[k].uploaded = true;
                     croppedBase64Map[k].errMsg = "";
+                    croppedBase64Map[k].imgbbErr = res.imgbbUrl ? "" : res.imgbbErr;
                     okCount++;
+                    if (res.imgbbUrl) imgbbOk++;
+                    else {
+                        imgbbFail++;
+                        if (!firstImgbbErr && res.imgbbErr) firstImgbbErr = res.imgbbErr;
+                    }
                 } else {
                     croppedBase64Map[k].uploaded = false;
                     croppedBase64Map[k].errMsg = res.error;
+                    croppedBase64Map[k].imgbbErr = res.imgbbErr || "";
                     failCount++;
+                    imgbbFail++;
+                    if (!firstImgbbErr && res.imgbbErr) firstImgbbErr = res.imgbbErr;
                 }
                 renderSlots();
+                if (i < keys.length - 1) await new Promise(r => setTimeout(r, 250));
             }
 
             isBusyWorking = false;
             checkReadyButtons();
-            if (failCount === 0) {
-                setGlobalStatus(`🎉 Đã up xong ${okCount}/${keys.length} ảnh lên ImgBB + Drive ➔ Chọn Kho/Lớp rồi bấm [Tải .js] hoặc [Nạp vào Kho-Lớp]!`);
+            if (failCount === 0 && imgbbFail === 0) {
+                setGlobalStatus(`🎉 Đã up đủ ${imgbbOk}/${keys.length} ảnh lên cả ImgBB + Drive ➔ Chọn Kho/Lớp rồi bấm [Tải .js] hoặc [Nạp vào Kho-Lớp]!`);
+            } else if (failCount === 0 && imgbbFail > 0) {
+                setGlobalStatus(`⚠️ Drive xong ${okCount}/${keys.length}, nhưng ImgBB lỗi ${imgbbFail} ảnh (${firstImgbbErr || 'Không rõ'}). Bấm [🔑 Key ImgBB] để đổi key hoặc dùng tạm link Drive!`);
             } else {
-                setGlobalStatus(`⚠️ Đã up ${okCount}/${keys.length} ảnh (${failCount} ảnh lỗi - xem thẻ đỏ bên trái)`);
+                setGlobalStatus(`⚠️ Thành công ${okCount}/${keys.length} ảnh (${failCount} ảnh lỗi hoàn toàn - xem thẻ đỏ bên trái)`);
             }
-            return { total: keys.length, ok: okCount, fail: failCount };
+            return { total: keys.length, ok: okCount, fail: failCount, imgbbOk, imgbbFail };
         }
 
         async function ensureAllCropsUploadedBeforeAction() {
             const pendingKeys = Object.keys(croppedBase64Map).filter(k => !croppedBase64Map[k].uploaded);
             if (pendingKeys.length > 0) {
-                const res = await uploadAllCroppedImages(true);
+                const res = await uploadAllCroppedImages(pendingKeys, false);
                 if (res.fail > 0) {
                     return confirm(`⚠️ Có ${res.fail}/${res.total} ảnh upload chưa thành công.\nBạn vẫn muốn tiếp tục không?`);
                 }
@@ -1943,7 +2055,7 @@
                         quizId,
                         title: examObj.title
                     }, "*");
-                    }
+                }
             } catch (err) {
                 alert("❌ Lỗi đăng lên Supabase: " + err.message);
                 setGlobalStatus("❌ Lỗi đăng Web: " + err.message);
