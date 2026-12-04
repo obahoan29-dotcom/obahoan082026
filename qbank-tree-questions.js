@@ -1,3 +1,4 @@
+
 // =========================================================
 // FILE: qbank-tree-questions.js
 // MODULE 2/4 CỦA HỆ THỐNG NGÂN HÀNG ĐỀ:
@@ -9,7 +10,7 @@
 //   + DUYỆT THƯ MỤC 3 CẤP + NÚT BACK + PHÂN TRANG 50 CÂU / TRANG
 //   + Ô TÌM KIẾM NHANH THEO TỪ KHÓA / MÃ ID / NGUỒN ĐỀ NGAY TRÊN THANH ĐỀ GỐC
 //   + NÚT "✏️ Sửa" TRỰC TIẾP TRÊN TỪNG CÂU HỎI (MỞ SỬA ĐỀ CHIA ĐÔI TẠI ĐÚNG CÂU ĐÓ)
-//   + UPLOAD ẢNH 2 TẦNG (IMGBB + NGẦM LƯU BẮT BUỘC GOOGLE DRIVE) & NÚT "✅ Đã lưu Drive"
+//   + UPLOAD ẢNH 2 TẦNG (CLOUDINARY + NGẦM LƯU BẮT BUỘC GOOGLE DRIVE) & NÚT "✅ Đã lưu Drive"
 // =========================================================
 
 let _qbankLeafHoverTimer = null;
@@ -2344,7 +2345,7 @@ function buildHeaderDriveStatusBadgeHtml(q, imgUrl, safeQId, badgePrefix = "qban
         return `<button type="button" id="${hdrBadgeId}" class="qb-hdr-drive-badge is-failed" onclick="event.stopPropagation(); backupSingleQbankImageToDrive('${safeQId}')" title="Sao lưu ngầm tự động gặp lỗi mạng. Bấm để thử lưu lại ngay lên Google Drive!">⚠️ Lỗi lưu Drive (Bấm thử lại)</button>`;
     }
 
-    return `<button type="button" id="${hdrBadgeId}" class="qb-hdr-drive-badge is-pending" onclick="event.stopPropagation(); backupSingleQbankImageToDrive('${safeQId}')" title="Câu này mới có link ngoài (ImgBB/Web). Bấm để lưu ngầm lên Google Drive 5TB!">☁️ Chờ lưu Drive (Bấm lưu)</button>`;
+    return `<button type="button" id="${hdrBadgeId}" class="qb-hdr-drive-badge is-pending" onclick="event.stopPropagation(); backupSingleQbankImageToDrive('${safeQId}')" title="Câu này mới có link ngoài (Cloudinary/ImgBB/Web). Bấm để lưu ngầm lên Google Drive 5TB!">☁️ Chờ lưu Drive (Bấm lưu)</button>`;
 }
 
 function buildDriveBackupBadgeHtml(q, imgUrl, safeQId, badgePrefix = "qbank") {
@@ -2367,7 +2368,7 @@ function buildDriveBackupBadgeHtml(q, imgUrl, safeQId, badgePrefix = "qbank") {
     }
 
     if (imgUrl) {
-        return `<button type="button" id="${badgeId}" class="btn-qbank-img" style="background:#fef3c7; color:#b45309; border:1px solid #fcd34d;" onclick="backupSingleQbankImageToDrive('${safeQId}')" title="Câu này mới có link ngoài (ImgBB/Web). Bấm để lưu dự phòng lên Google Drive 5TB!">☁️ Lưu Drive</button>`;
+        return `<button type="button" id="${badgeId}" class="btn-qbank-img" style="background:#fef3c7; color:#b45309; border:1px solid #fcd34d;" onclick="backupSingleQbankImageToDrive('${safeQId}')" title="Câu này mới có link ngoài (Cloudinary/ImgBB/Web). Bấm để lưu dự phòng lên Google Drive 5TB!">☁️ Lưu Drive</button>`;
     }
     return "";
 }
@@ -2629,7 +2630,7 @@ function clearSelectedQuestions() {
 }
 
 // ============================================================================
-// 7. UPLOAD 2 TẦNG (IMGBB + BẮT BUỘC LƯU NGẦM DRIVE) & LƯU TỰ ĐỘNG TOÀN NGÂN HÀNG
+// 7. UPLOAD 2 TẦNG (CLOUDINARY + BẮT BUỘC LƯU NGẦM DRIVE) & LƯU TỰ ĐỘNG TOÀN NGÂN HÀNG
 // ============================================================================
 function getQbankImageStats(includeFailedInSession = false) {
     const list = qbankState.rawQuestions || [];
@@ -2907,17 +2908,25 @@ async function uploadImageToHostOrDrive(file, filenamePrefix = "qbank_img", qObj
     if (!b64) throw new Error("Không đọc được dữ liệu hình ảnh!");
 
     let directUrl = "";
-    if (typeof IMGBB_API_KEY !== "undefined" && IMGBB_API_KEY && !IMGBB_API_KEY.includes("THAY_")) {
+    const cloudName = (typeof CLOUDINARY_CLOUD_NAME !== "undefined" && CLOUDINARY_CLOUD_NAME) ? CLOUDINARY_CLOUD_NAME : "e8subgsp";
+    const uploadPreset = (typeof CLOUDINARY_UPLOAD_PRESET !== "undefined" && CLOUDINARY_UPLOAD_PRESET) ? CLOUDINARY_UPLOAD_PRESET : "web_thi_toan_cloudinary041226";
+
+    if (cloudName && uploadPreset) {
         const fd = new FormData();
-        fd.append("image", b64);
+        fd.append("upload_preset", uploadPreset);
+        fd.append("file", `data:${compressed.mimeType || "image/png"};base64,${b64}`);
         const controller = new AbortController();
-        const timer = setTimeout(() => { try { controller.abort(); } catch (e) {} }, 7000);
+        const timer = setTimeout(() => { try { controller.abort(); } catch (e) {} }, 12000);
         try {
-            const res = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`, { method: "POST", body: fd, signal: controller.signal });
+            const res = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`, {
+                method: "POST",
+                body: fd,
+                signal: controller.signal
+            });
             clearTimeout(timer);
             if (res && res.ok) {
                 const r = await res.json().catch(() => null);
-                if (r && r.data) directUrl = r.data.display_url || r.data.url || "";
+                if (r && (r.secure_url || r.url)) directUrl = r.secure_url || r.url;
             }
         } catch (e) { clearTimeout(timer); }
     }
@@ -2940,7 +2949,7 @@ async function uploadImageToHostOrDrive(file, filenamePrefix = "qbank_img", qObj
     }
 
     if (!directUrl || isBase64DataUrl(directUrl)) {
-        throw new Error("Không thể tải ảnh lên ImgBB và Google Drive. Đã chặn lưu Base64 để bảo vệ Database!");
+        throw new Error("Không thể tải ảnh lên Cloudinary và Google Drive. Đã chặn lưu Base64 để bảo vệ Database!");
     }
     return normalizeDriveImageLinkIfNeeded(directUrl);
 }
@@ -3033,7 +3042,7 @@ async function uploadQBankImage(file, qId, imgKey) {
                     updateCardDriveBadgeInDOM(qId, liveQ);
                     updateAutoBackupButtonUI();
                     setStatus("⚠️ Chưa lưu Drive (bấm Lưu tự động để thử lại)", "#d97706");
-                    showQbankToast("⚠️ Ảnh đã lên ImgBB, nhưng sao lưu Drive tạm lỗi. Bấm [☁️ Lưu tự động] để đồng bộ lại!", "warning");
+                    showQbankToast("⚠️ Ảnh đã lên Cloudinary, nhưng sao lưu Drive tạm lỗi. Bấm [☁️ Lưu tự động] để đồng bộ lại!", "warning");
                 }
             });
 
@@ -3046,8 +3055,8 @@ async function uploadQBankImage(file, qId, imgKey) {
             renderQbankQuestions();
             if (typeof refreshQbankExamPreviewModalIfOpen === "function") refreshQbankExamPreviewModalIfOpen();
             showQbankToast(
-                res.source === "ImgBB"
-                    ? "🖼️ Đã chèn ảnh nhanh (ImgBB) & đang tự động lưu ngầm lên Google Drive!"
+                res.source === "Cloudinary"
+                    ? "🖼️ Đã chèn ảnh nhanh (Cloudinary) & đang tự động lưu ngầm lên Google Drive!"
                     : "☁️ Đã lưu ảnh trực tiếp lên Google Drive 5TB!",
                 "success"
             );
@@ -3300,3 +3309,4 @@ window.getQbankQuestionsNeedingDriveBackup = getQbankQuestionsNeedingDriveBackup
 window.updateAutoBackupButtonUI = updateAutoBackupButtonUI;
 window.stopAutoBackupQbankImages = stopAutoBackupQbankImages;
 window.runAutoBackupAllQbankImagesToDrive = runAutoBackupAllQbankImagesToDrive;
+                                    
