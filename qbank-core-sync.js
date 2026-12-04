@@ -2,7 +2,7 @@
 // FILE: qbank-core-sync.js
 // MODULE 1/4 CỦA HỆ THỐNG NGÂN HÀNG ĐỀ:
 // - LƯU MỖI CÂU HỎI = 1 DÒNG TRONG BẢNG RIÊNG qbank_questions (PHÂN TRANG + DIFF SYNC)
-// - ĐỒNG BỘ & BẢO LƯU METADATA LINK ẢNH DỰ PHÒNG GOOGLE DRIVE (imagesBackupMap)
+// - ĐỒNG BỘ & BẢO LƯU METADATA LINK CLOUDINARY / IMGBB CŨ / GOOGLE DRIVE (imagesBackupMap)
 // - CHẶN TRIỆT ĐỂ ẢNH BASE64 LỌT VÀO SUPABASE
 // - BẢO VỆ CHỐNG GHI ĐÈ MẤT DỮ LIỆU CLOUD KHI CACHE LOCAL RỖNG / ĐẦY QUOTA
 // - TỰ PHỤC HỒI ẢNH ĐA TẦNG KHI LỖI THAY VÌ ẨN MẤT ẢNH
@@ -191,11 +191,20 @@ function stripBase64FromQuestions(questions) {
 function rebuildQbankImagesBackupMap() {
     const map = {};
     const prev = (qbankState.imagesBackupMap && typeof qbankState.imagesBackupMap === "object") ? qbankState.imagesBackupMap : {};
+    const isCloud = (u) => typeof u === "string" && /(?:res\.cloudinary\.com|cloudinary\.com)/i.test(u);
+    const isImgbb = (u) => typeof u === "string" && /(?:ibb\.co|imgbb\.com)/i.test(u);
+
     (qbankState.rawQuestions || []).forEach((q, idx) => {
         if (!q) return;
         const imgKey = q.imageKey || `img_q_${q.id}`;
         const primaryUrl = (q.imageUrl && !isBase64DataUrl(q.imageUrl)) ? q.imageUrl : ((qbankState.imagesMap && qbankState.imagesMap[imgKey]) || "");
         const prevMeta = prev[imgKey] || {};
+        const cloudinaryUrl = (q.imageCloudinaryUrl && !isBase64DataUrl(q.imageCloudinaryUrl))
+            ? q.imageCloudinaryUrl
+            : (prevMeta.cloudinaryUrl || (isCloud(primaryUrl) ? primaryUrl : (isCloud(prevMeta.primaryUrl) ? prevMeta.primaryUrl : "")));
+        const imgbbUrl = (q.imageImgbbUrl && !isBase64DataUrl(q.imageImgbbUrl))
+            ? q.imageImgbbUrl
+            : (prevMeta.imgbbUrl || (isImgbb(primaryUrl) ? primaryUrl : (isImgbb(prevMeta.primaryUrl) ? prevMeta.primaryUrl : "")));
         const backupUrl = q.imageBackupUrl || prevMeta.backupUrl || "";
         const driveFileId = q.imageDriveFileId || prevMeta.driveFileId || "";
         const driveUrl = q.imageDriveUrl || prevMeta.driveUrl || "";
@@ -203,7 +212,9 @@ function rebuildQbankImagesBackupMap() {
         const drivePath = q.imageDrivePath || prevMeta.drivePath || "";
         const driveFilename = q.imageDriveFilename || prevMeta.driveFilename || "";
 
-        if (primaryUrl || backupUrl || driveFileId || drivePath) {
+        if (primaryUrl || cloudinaryUrl || imgbbUrl || backupUrl || driveFileId || drivePath) {
+            if (!q.imageCloudinaryUrl && cloudinaryUrl) q.imageCloudinaryUrl = cloudinaryUrl;
+            if (!q.imageImgbbUrl && imgbbUrl) q.imageImgbbUrl = imgbbUrl;
             if (!q.imageBackupUrl && backupUrl) q.imageBackupUrl = backupUrl;
             if (!q.imageDriveFileId && driveFileId) q.imageDriveFileId = driveFileId;
             if (!q.imageDriveUrl && driveUrl) q.imageDriveUrl = driveUrl;
@@ -217,6 +228,8 @@ function rebuildQbankImagesBackupMap() {
                 matrixId: q.matrixId || "",
                 folderName: q.folderName || q.sourceExam || "",
                 primaryUrl,
+                cloudinaryUrl,
+                imgbbUrl,
                 backupUrl,
                 driveFileId,
                 driveUrl,
@@ -402,6 +415,9 @@ function resolveQbankImageUrl(q, imageMap) {
     if (q.imageUrl && String(q.imageUrl).trim() !== "" && !isBase64DataUrl(q.imageUrl)) return normalizeDriveImageLinkIfNeeded(q.imageUrl);
     if (q.imageKey && map[q.imageKey] && String(map[q.imageKey]).trim() !== "" && !isBase64DataUrl(map[q.imageKey])) return normalizeDriveImageLinkIfNeeded(map[q.imageKey]);
 
+    if (q.imageCloudinaryUrl && String(q.imageCloudinaryUrl).trim() !== "" && !isBase64DataUrl(q.imageCloudinaryUrl)) {
+        return normalizeDriveImageLinkIfNeeded(q.imageCloudinaryUrl);
+    }
     if (q.imageBackupUrl && String(q.imageBackupUrl).trim() !== "" && !isBase64DataUrl(q.imageBackupUrl)) {
         return normalizeDriveImageLinkIfNeeded(q.imageBackupUrl);
     }
@@ -414,6 +430,7 @@ function resolveQbankImageUrl(q, imageMap) {
     if (backupMap[bKey]) {
         const bm = backupMap[bKey];
         if (bm.primaryUrl && !isBase64DataUrl(bm.primaryUrl)) return normalizeDriveImageLinkIfNeeded(bm.primaryUrl);
+        if (bm.cloudinaryUrl && !isBase64DataUrl(bm.cloudinaryUrl)) return normalizeDriveImageLinkIfNeeded(bm.cloudinaryUrl);
         if (bm.backupUrl && !isBase64DataUrl(bm.backupUrl)) return normalizeDriveImageLinkIfNeeded(bm.backupUrl);
         if (bm.driveFileId) return `https://lh3.googleusercontent.com/d/${bm.driveFileId}`;
     }
