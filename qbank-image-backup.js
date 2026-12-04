@@ -1,5 +1,6 @@
+
 // =========================================================
-// FILE: qbank-image-backup.js (BẢN CHUẨN THEO YÊU CẦU)
+// FILE: qbank-image-backup.js (BẢN CHUẨN CLOUDINARY + GOOGLE DRIVE 5TB)
 // - NHÃN PHÍA TRÊN (CẠNH TÊN BÀI): "✅ Đã lưu Drive"
 // - NÚT PHÍA DƯỚI (THANH CÔNG CỤ ẢNH): "🔗 Xem đường dẫn"
 //   (RÊ CHUỘT HOẶC BẤM VÀO HIỆN BẢNG ĐƯỜNG DẪN CHI TIẾT & MỞ DRIVE)
@@ -654,7 +655,7 @@
     });
 
     // =========================================================================
-    // 3. CÁC HÀM CỐT LÕI UPLOAD 2 TẦNG & ĐỒNG BỘ GOOGLE DRIVE QUA GAS
+    // 3. CÁC HÀM CỐT LÕI UPLOAD 2 TẦNG (CLOUDINARY + GOOGLE DRIVE QUA GAS)
     // =========================================================================
     function getBackupGasUrl() {
         if (typeof GOOGLE_DRIVE_UPLOAD_GAS_URL !== "undefined" && GOOGLE_DRIVE_UPLOAD_GAS_URL && !GOOGLE_DRIVE_UPLOAD_GAS_URL.includes("DÁN_URL")) {
@@ -664,6 +665,12 @@
             return GOOGLE_DRIVE_TULUAN_GAS_URL;
         }
         return "";
+    }
+
+    function getCloudinaryUploadConfig() {
+        const cloudName = (typeof CLOUDINARY_CLOUD_NAME !== "undefined" && CLOUDINARY_CLOUD_NAME) ? String(CLOUDINARY_CLOUD_NAME).trim() : "e8subgsp";
+        const uploadPreset = (typeof CLOUDINARY_UPLOAD_PRESET !== "undefined" && CLOUDINARY_UPLOAD_PRESET) ? String(CLOUDINARY_UPLOAD_PRESET).trim() : "web_thi_toan_cloudinary041226";
+        return { cloudName, uploadPreset };
     }
 
     function isDataUrl(val) {
@@ -827,25 +834,59 @@
         });
     }
 
-    async function uploadToImgBBFast(base64Data, timeoutMs = 7000) {
-        if (typeof IMGBB_API_KEY === "undefined" || !IMGBB_API_KEY || IMGBB_API_KEY.includes("THAY_")) {
-            return "";
-        }
+    function base64ToBlobForCloudinary(base64Data, mimeType = "image/png") {
+        const cleanB64 = String(base64Data || "").replace(/^data:[^;]+;base64,/i, "");
+        const bin = atob(cleanB64);
+        const len = bin.length;
+        const arr = new Uint8Array(len);
+        for (let i = 0; i < len; i++) arr[i] = bin.charCodeAt(i);
+        return new Blob([arr], { type: mimeType || "image/png" });
+    }
+
+    async function uploadToCloudinaryFast(compOrData, timeoutMs = 12000) {
+        const { cloudName, uploadPreset } = getCloudinaryUploadConfig();
+        if (!cloudName || !uploadPreset) return "";
+
+        const endpoint = `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`;
         const controller = new AbortController();
         const timer = setTimeout(() => { try { controller.abort(); } catch (e) {} }, timeoutMs);
+
         try {
             const fd = new FormData();
-            fd.append("image", base64Data);
-            const res = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`, {
+            fd.append("upload_preset", uploadPreset);
+
+            if (compOrData instanceof Blob) {
+                fd.append("file", compOrData);
+            } else {
+                const isObj = compOrData && typeof compOrData === "object" && compOrData.base64;
+                const rawB64 = isObj ? compOrData.base64 : String(compOrData || "");
+                const cleanB64 = rawB64.replace(/^data:[^;]+;base64,/i, "");
+                const mimeType = (isObj && compOrData.mimeType) ? compOrData.mimeType : "image/png";
+                const ext = (isObj && compOrData.ext) ? compOrData.ext : "png";
+                if (!cleanB64) {
+                    clearTimeout(timer);
+                    return "";
+                }
+                try {
+                    const blob = base64ToBlobForCloudinary(cleanB64, mimeType);
+                    fd.append("file", blob, `qimg_${Date.now()}.${ext}`);
+                } catch (blobErr) {
+                    fd.append("file", `data:${mimeType};base64,${cleanB64}`);
+                }
+            }
+
+            const res = await fetch(endpoint, {
                 method: "POST",
                 body: fd,
                 signal: controller.signal
             });
             clearTimeout(timer);
-            if (!res || !res.ok) return "";
             const json = await res.json().catch(() => null);
-            if (json && json.success && json.data) {
-                return json.data.display_url || json.data.url || "";
+            if (res && res.ok && json && (json.secure_url || json.url)) {
+                return json.secure_url || json.url;
+            }
+            if (json && json.error && json.error.message) {
+                console.warn("Cloudinary phản hồi lỗi:", json.error.message);
             }
         } catch (e) {
             clearTimeout(timer);
@@ -972,12 +1013,12 @@
             q._driveSaveFailed = false;
         }
 
-        onStatus("⏳ Đang tải nhanh lên ImgBB...");
-        showDriveUpdateProgress(`Đang tải ảnh ${qLabel} lên ImgBB...`, 40, "running", 0);
-        const imgbbUrl = await uploadToImgBBFast(comp.base64, 7000);
+        onStatus("⏳ Đang tải nhanh lên Cloudinary...");
+        showDriveUpdateProgress(`Đang tải ảnh ${qLabel} lên Cloudinary...`, 40, "running", 0);
+        const cloudinaryUrl = await uploadToCloudinaryFast(comp, 12000);
 
-        if (imgbbUrl && !isDataUrl(imgbbUrl)) {
-            applyBackupMetadataToQuestion(q, imgKey, imgbbUrl, null, driveMeta);
+        if (cloudinaryUrl && !isDataUrl(cloudinaryUrl)) {
+            applyBackupMetadataToQuestion(q, imgKey, cloudinaryUrl, null, driveMeta);
 
             const gasUrl = getBackupGasUrl();
             if (gasUrl) {
@@ -989,7 +1030,7 @@
                         q._driveJustSaved = true;
                         q._driveSaveFailed = false;
                     }
-                    applyBackupMetadataToQuestion(q, imgKey, imgbbUrl, driveRes, driveMeta);
+                    applyBackupMetadataToQuestion(q, imgKey, cloudinaryUrl, driveRes, driveMeta);
                     showDriveUpdateProgress(`✅ Đã lưu ảnh ${qLabel} vào Drive: ${driveRes.filename}`, 100, "done", 1200);
                     if (onBackupComplete) onBackupComplete(q, driveRes, driveMeta);
                 }).catch(err => {
@@ -1005,15 +1046,15 @@
             }
 
             return {
-                primaryUrl: imgbbUrl,
+                primaryUrl: cloudinaryUrl,
                 backupUrl: "",
                 driveRes: null,
                 driveMeta,
-                source: "ImgBB"
+                source: "Cloudinary"
             };
         }
 
-        onStatus("⚡ ImgBB bận, đang lưu thẳng lên Google Drive 5TB...");
+        onStatus("⚡ Cloudinary bận, đang lưu thẳng lên Google Drive 5TB...");
         showDriveUpdateProgress(`Đang lưu trực tiếp ảnh ${qLabel} lên Google Drive (GAS)...`, 60, "running", 0);
         if (q) q._driveBackingUp = true;
         try {
@@ -1310,7 +1351,7 @@
         showDriveUpdateProgress(`❌ Link ảnh cũ của ${qLabel} đã hỏng`, 100, "warn", 2000);
         return {
             ok: false,
-            message: "Link ảnh ngoài (ImgBB cũ) đã bị xóa trên máy chủ nguồn và câu này trước đó chưa được sao lưu sang Google Drive.\n\n👉 Vui lòng bấm Ctrl+V dán lại ảnh vào câu này — từ giờ ảnh sẽ tự động sao lưu vĩnh viễn vào Google Drive 5TB!"
+            message: "Link ảnh ngoài cũ đã bị xóa trên máy chủ nguồn và câu này trước đó chưa được sao lưu sang Google Drive.\n\n👉 Vui lòng bấm Ctrl+V dán lại ảnh vào câu này — từ giờ ảnh sẽ tự động tải lên Cloudinary & sao lưu vĩnh viễn vào Google Drive 5TB!"
         };
     }
 
