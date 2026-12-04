@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -1629,13 +1630,15 @@
                 const bk = backupMeta[k] || {};
 
                 const isDriveUrl = url.includes("googleusercontent.com") || url.includes("drive.google.com");
-                const realCloudUrl = bk.cloudinaryUrl || bk.imgbbUrl || (isUploaded && !isDriveUrl ? url : "");
+                const isImgbbUrl = url.includes("ibb.co") || url.includes("imgbb.com");
+                const realCloudUrl = bk.cloudinaryUrl || (isUploaded && !isDriveUrl && !isImgbbUrl ? url : "");
+                const realImgbbUrl = bk.imgbbUrl || (isUploaded && isImgbbUrl ? url : "");
                 const realDriveUrl = bk.driveDirectUrl || (isUploaded && isDriveUrl ? url : "");
                 const cloudErrMsg = (crop && crop.cloudErr) || bk.cloudErr || "";
 
                 let cls = "";
                 if (crop && crop.errMsg) cls = "error";
-                else if (isUploaded && (!crop || crop.uploaded)) cls = realCloudUrl ? "done" : "warn-drive";
+                else if (isUploaded && (!crop || crop.uploaded)) cls = (realCloudUrl || realImgbbUrl) ? "done" : "warn-drive";
                 else if (crop) cls = "cropped";
 
                 const previewSrc = crop ? crop.dataUrl : (isUploaded ? url : "");
@@ -1652,6 +1655,13 @@
                             `<div class="slot-link-row">` +
                                 `<span style="color:#15803d; white-space:nowrap;">✅ Cloudinary:</span>` +
                                 `<a href="${escAttr(realCloudUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="slot-url-link is-cloud" title="Nhấn để mở ảnh Cloudinary trong tab mới">${escHtml(realCloudUrl)}</a>` +
+                            `</div>`
+                        );
+                    } else if (realImgbbUrl) {
+                        lines.push(
+                            `<div class="slot-link-row">` +
+                                `<span style="color:#b45309; white-space:nowrap;">🟠 ImgBB:</span>` +
+                                `<a href="${escAttr(realImgbbUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="slot-url-link" title="Nhấn để mở ảnh ImgBB trong tab mới">${escHtml(realImgbbUrl)}</a>` +
                             `</div>`
                         );
                     } else {
@@ -1855,6 +1865,8 @@
             examObj.questions.forEach(q => {
                 if (q.imageKey === imgKey) {
                     q.imageUrl = primaryUrl;
+                    if (cloudUrl) q.imageCloudinaryUrl = cloudUrl;
+                    else delete q.imageCloudinaryUrl;
                     if (driveRes) {
                         q.imageBackupUrl = driveRes.directUrl;
                         q.imageDriveFileId = driveRes.fileId;
