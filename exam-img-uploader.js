@@ -1,6 +1,7 @@
+
 // =========================================================
 // FILE: exam-img-uploader.js
-// BẢN FIX TRIỆT ĐỂ MẤT ẢNH: UPLOAD 2 TẦNG (IMGBB + NGẦM DRIVE),
+// BẢN FIX TRIỆT ĐỂ MẤT ẢNH: UPLOAD 2 TẦNG (CLOUDINARY + NGẦM DRIVE),
 // FALLBACK ĐA TẦNG & NÚT TẢI LẠI ẢNH TRỰC TIẾP TỪ DRIVE
 // =========================================================
 
@@ -41,6 +42,7 @@ let imageSyncChannel = null;
             box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); pointer-events: none;
             z-index: 5; letter-spacing: 0.2px; line-height: 1.3;
         }
+        .img-source-badge.badge-cloudinary { color: #38bdf8; border-color: #0284c7; }
         .img-source-badge.badge-imgbb { color: #38bdf8; border-color: #0284c7; }
         .img-source-badge.badge-drive { color: #4ade80; border-color: #16a34a; }
     `;
@@ -78,6 +80,9 @@ function fileToBase64Async(file) {
 function detectImageSource(url) {
     if (!url) return { text: "", cls: "" };
     const u = String(url).toLowerCase();
+    if (u.includes("cloudinary.com") || u.includes("res.cloudinary")) {
+        return { text: "Cloudinary", cls: "badge-cloudinary" };
+    }
     if (u.includes("ibb.co") || u.includes("imgbb")) {
         return { text: "ImgBB", cls: "badge-imgbb" };
     }
@@ -470,35 +475,43 @@ async function uploadQuestionImageToImgBB(file, qId, imageKey, qIndex) {
             return;
         }
 
-        // Fallback nguyên bản nếu không có module kép
-        const base64Data = await fileToBase64Async(file);
+        // Fallback dùng Cloudinary -> Google Drive nếu trang thi không nạp qbank-image-backup.js
         let directImgUrl = "";
-        let uploadSource = "ImgBB";
-        const hasValidImgbbKey = Boolean(IMGBB_API_KEY && !IMGBB_API_KEY.includes("THAY_API_KEY"));
+        let uploadSource = "Cloudinary";
+        const cloudName = (typeof CLOUDINARY_CLOUD_NAME !== "undefined" && CLOUDINARY_CLOUD_NAME) ? CLOUDINARY_CLOUD_NAME : "e8subgsp";
+        const uploadPreset = (typeof CLOUDINARY_UPLOAD_PRESET !== "undefined" && CLOUDINARY_UPLOAD_PRESET) ? CLOUDINARY_UPLOAD_PRESET : "web_thi_toan_cloudinary041226";
         const hasDriveGasUrl = Boolean(typeof GOOGLE_DRIVE_UPLOAD_GAS_URL !== "undefined" && GOOGLE_DRIVE_UPLOAD_GAS_URL && !GOOGLE_DRIVE_UPLOAD_GAS_URL.includes("DÁN_URL"));
 
-        let imgbbSuccess = false;
-        if (hasValidImgbbKey) {
-            const imgbbAbortController = new AbortController();
-            const timeoutId = setTimeout(() => { try { imgbbAbortController.abort(); } catch(e) {} }, 7000);
+        let cloudinarySuccess = false;
+        if (cloudName && uploadPreset) {
+            if (statusEl) statusEl.innerText = "⏳ Đang tải lên Cloudinary...";
+            const cloudAbortController = new AbortController();
+            const timeoutId = setTimeout(() => { try { cloudAbortController.abort(); } catch(e) {} }, 12000);
             try {
                 const formData = new FormData();
-                formData.append("image", base64Data);
-                const res = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`, { method: "POST", body: formData, signal: imgbbAbortController.signal });
+                formData.append("upload_preset", uploadPreset);
+                formData.append("file", file);
+                const res = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`, {
+                    method: "POST",
+                    body: formData,
+                    signal: cloudAbortController.signal
+                });
                 clearTimeout(timeoutId);
                 if (res && res.ok) {
                     const json = await res.json().catch(() => null);
-                    if (json && json.success && json.data && (json.data.display_url || json.data.url)) {
-                        directImgUrl = json.data.display_url || json.data.url;
-                        imgbbSuccess = true;
+                    if (json && (json.secure_url || json.url)) {
+                        directImgUrl = json.secure_url || json.url;
+                        cloudinarySuccess = true;
                     }
                 }
-            } catch (imgbbErr) { clearTimeout(timeoutId); }
+            } catch (cloudErr) { clearTimeout(timeoutId); }
         }
 
-        if (!imgbbSuccess) {
-            if (!hasDriveGasUrl) throw new Error("ImgBB không phản hồi và chưa cấu hình GOOGLE_DRIVE_UPLOAD_GAS_URL!");
+        if (!cloudinarySuccess) {
+            if (!hasDriveGasUrl) throw new Error("Cloudinary không phản hồi và chưa cấu hình GOOGLE_DRIVE_UPLOAD_GAS_URL!");
             uploadSource = "Google Drive";
+            if (statusEl) statusEl.innerText = "⚡ Cloudinary bận, đang lưu lên Google Drive...";
+            const base64Data = await fileToBase64Async(file);
             const driveRes = await fetch(GOOGLE_DRIVE_UPLOAD_GAS_URL, {
                 method: "POST",
                 headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -674,6 +687,7 @@ window.handleAdminFileSelected = function(input, qId, imgKey, qIdx) {
     }
 };
 
+window.uploadQuestionImageToCloudinary = uploadQuestionImageToImgBB;
 window.getEffectiveImageUrl = getEffectiveImageUrl;
 window.handleQuizImgError = handleQuizImgError;
 window.reloadQuizQuestionImg = reloadQuizQuestionImg;
