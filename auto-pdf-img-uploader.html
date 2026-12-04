@@ -1,9 +1,8 @@
-
 <!DOCTYPE html>
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
-    <title>Auto PDF -> ImgBB + Drive -> Kho / Lớp học</title>
+    <title>Auto PDF -> Cloudinary + Drive -> Kho / Lớp học</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -40,7 +39,18 @@
         .slot-address-badge { display: inline-flex; align-items: center; gap: 4px; margin-top: 5px; padding: 3px 8px; border-radius: 6px; background: #e0f2fe; border: 1px solid #7dd3fc; color: #0369a1; font-size: 11px; font-weight: 800; line-height: 1.3; flex-wrap: wrap; }
         .slot-qfull { font-size: 12px; color: #1e293b; margin-top: 6px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; background: rgba(255,255,255,0.75); border: 1px solid #e2e8f0; border-radius: 7px; padding: 6px 8px; }
         .slot-qopts { margin-top: 4px; font-size: 11.5px; color: #334155; display: flex; flex-direction: column; gap: 2px; border-top: 1px dashed #cbd5e1; padding-top: 4px; }
-        .slot-status { font-size: 11px; font-weight: 700; margin-top: 6px; word-break: break-all; line-height: 1.4; }
+        .slot-status { font-size: 11px; font-weight: 700; margin-top: 6px; word-break: break-all; line-height: 1.45; }
+        .slot-link-row { display: flex; align-items: flex-start; gap: 5px; margin-top: 2px; }
+        .slot-url-link {
+            color: #0369a1;
+            text-decoration: underline;
+            font-weight: 800;
+            word-break: break-all;
+            cursor: pointer;
+        }
+        .slot-url-link:hover { color: #1d4ed8; background: rgba(56, 189, 248, 0.14); border-radius: 4px; }
+        .slot-url-link.is-cloud { color: #15803d; }
+        .slot-url-link.is-cloud:hover { color: #14532d; background: rgba(34, 197, 94, 0.14); }
         .slot-thumb { max-width: 100%; max-height: 160px; margin-top: 6px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; display: none; cursor: zoom-in; transition: transform 0.12s; }
         .slot-thumb:hover { transform: scale(1.02); border-color: #0284c7; }
         .mini-btn { padding: 3px 7px; font-size: 10.5px; font-weight: 800; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; color: #1e293b; cursor: pointer; flex-shrink: 0; }
@@ -133,8 +143,8 @@
         <label class="btn btn-blue" title="Bước 1: Chọn file PDF đề gốc">📄 1. Chọn file pdf <input type="file" id="in-pdf" accept=".pdf" hidden></label>
         <label class="btn btn-purple" title="Bước 2: Chọn file đề JSON / JS">📜 2. Chọn file json <input type="file" id="in-js" accept=".js,.json,.txt" hidden></label>
         <button class="btn btn-amber" id="btn-auto-extract" onclick="runOneClickAutoExtract()" disabled title="Bước 3: Tự động dò và cắt toàn bộ ảnh từ PDF">✂️ Cắt ảnh tự động</button>
-        <button class="btn btn-teal" id="btn-upload-all" onclick="handleUploadAllClick()" disabled title="Bước 4: Upload ngay tất cả ảnh đã cắt lên ImgBB + Google Drive">☁️ Up ImgBB+Drive</button>
-        <button class="btn btn-slate" id="btn-imgbb-key" onclick="configureImgbbApiKey()" title="Xem hoặc đổi API Key ImgBB mới nếu Key cũ hết hạn/bị giới hạn">🔑 Key ImgBB</button>
+        <button class="btn btn-teal" id="btn-upload-all" onclick="handleUploadAllClick()" disabled title="Bước 4: Upload ngay tất cả ảnh đã cắt lên Cloudinary + Google Drive">☁️ Up Cloudinary+Drive</button>
+        <button class="btn btn-slate" id="btn-cloudinary-cfg" onclick="configureCloudinarySettings()" title="Xem hoặc đổi Cloud Name / Upload Preset Cloudinary">☁️ Cloudinary</button>
         <select class="sel-class" id="target-class-select" title="Bước 5: Chọn 1 trong 4 Kho chờ xếp hoặc 1 trong 8 Lớp để đăng">
             <optgroup label="📦 Kho chờ xếp (Ngân hàng câu hỏi)">
                 <option value="kho:10">📥 Kho lớp 10 chờ xếp</option>
@@ -153,13 +163,13 @@
                 <option value="hsg-toan-11">🏆 HSG Toán 11</option>
             </optgroup>
         </select>
-        <button class="btn btn-green" id="btn-export-js" onclick="exportUpdatedJs()" disabled title="Bước 6: Tải file .js hoàn chỉnh đã gắn link ảnh ImgBB + Drive">💾 Tải .js (có link ảnh)</button>
+        <button class="btn btn-green" id="btn-export-js" onclick="exportUpdatedJs()" disabled title="Bước 6: Tải file .js hoàn chỉnh đã gắn link ảnh Cloudinary + Drive">💾 Tải .js (có link ảnh)</button>
         <button class="btn btn-orange" id="btn-push-web" onclick="pushDirectlyToWeb()" disabled title="Bước 7: Nạp vào Kho chờ xếp hoặc đăng thẳng lên Lớp đã chọn">🚀 Nạp vào Kho-Lớp</button>
     </div>
 
     <div class="status-strip">
         <span id="status-global">⏳ Vui lòng chọn đủ: 1. Chọn file pdf và 2. Chọn file json</span>
-        <span style="color:#94a3b8; font-size:11px;">Thứ tự chuẩn: 1. PDF ➔ 2. JSON ➔ Cắt ảnh tự động ➔ Up ImgBB+Drive ➔ Chọn Kho/Lớp ➔ Nạp vào Kho-Lớp</span>
+        <span style="color:#94a3b8; font-size:11px;">Thứ tự chuẩn: 1. PDF ➔ 2. JSON ➔ Cắt ảnh tự động ➔ Up Cloudinary+Drive ➔ Chọn Kho/Lớp ➔ Nạp vào Kho-Lớp</span>
     </div>
 
     <div class="result-banner" id="result-banner"></div>
@@ -171,7 +181,7 @@
                 1. Bấm <b>[1. Chọn file pdf]</b> để nạp đề gốc.<br>
                 2. Bấm <b>[2. Chọn file json]</b> để nạp file <code>.json / .js</code> câu hỏi.<br>
                 3. Bấm <b>[Cắt ảnh tự động]</b> (bấm vào ảnh nhỏ để xem to kiểm tra viền; nếu cần chỉnh thêm thì bấm <i>Khoanh lại</i> rồi rê chuột trên trang PDF).<br>
-                4. Bấm <b>[Up ImgBB+Drive]</b> để đẩy toàn bộ ảnh lên ImgBB &amp; Google Drive (nếu ImgBB báo lỗi key, bấm <i>🔑 Key ImgBB</i> để dán key mới).<br>
+                4. Bấm <b>[Up Cloudinary+Drive]</b> để đẩy toàn bộ ảnh lên Cloudinary (<code>e8subgsp</code>) &amp; Google Drive (bấm vào link hiện ra ở cột trái để mở kiểm tra ảnh).<br>
                 5. Chọn nơi nhận ở ô xòe <b>12 nơi đăng đề</b> (4 Kho chờ xếp hoặc 8 Lớp).<br>
                 6. Bấm <b>[Tải .js (có link ảnh)]</b> nếu muốn lưu file về máy.<br>
                 7. Bấm <b>[Nạp vào Kho-Lớp]</b> để nạp thẳng vào Kho chờ xếp hoặc đăng lên Lớp.
@@ -210,7 +220,8 @@
     </div>
 
     <script>
-        const DEFAULT_IMGBB_KEY = (typeof IMGBB_API_KEY !== "undefined" && IMGBB_API_KEY) ? IMGBB_API_KEY : "548b05b895acef8ad88e645fd274c574";
+        const DEFAULT_CLOUDINARY_CLOUD_NAME = (typeof CLOUDINARY_CLOUD_NAME !== "undefined" && CLOUDINARY_CLOUD_NAME) ? CLOUDINARY_CLOUD_NAME : "e8subgsp";
+        const DEFAULT_CLOUDINARY_UPLOAD_PRESET = (typeof CLOUDINARY_UPLOAD_PRESET !== "undefined" && CLOUDINARY_UPLOAD_PRESET) ? CLOUDINARY_UPLOAD_PRESET : "web_thi_toan_cloudinary041226";
         const CFG_GAS = (typeof GOOGLE_DRIVE_UPLOAD_GAS_URL !== "undefined" && GOOGLE_DRIVE_UPLOAD_GAS_URL) ? GOOGLE_DRIVE_UPLOAD_GAS_URL : "https://script.google.com/macros/s/AKfycbw7FcB-bU6IsHquCwbNeBsJ_ysoPDm-220dnQirzyHYwHwRmHcuxU-5WHogLpExHJMm/exec";
         const CFG_SUPA_URL = (typeof SUPABASE_URL !== "undefined" && SUPABASE_URL) ? SUPABASE_URL : "https://vvjstcftecorvmepdkbi.supabase.co";
         const CFG_SUPA_KEY = (typeof SUPABASE_ANON_KEY !== "undefined" && SUPABASE_ANON_KEY) ? SUPABASE_ANON_KEY : "sb_publishable_pLAoa3B4c6Z0N19kbLA9NA_3_npZyaC";
@@ -226,7 +237,7 @@
         let examObj = null;
         let rawFooterComment = "";
         let activeKey = null;
-        let croppedBase64Map = {}; // key -> { base64, dataUrl, pageNum, width, height, uploaded, errMsg, imgbbErr, isManual }
+        let croppedBase64Map = {}; // key -> { base64, dataUrl, pageNum, width, height, uploaded, errMsg, cloudErr, isManual }
         let matchedPageMap = {};  // key -> { pageNum, yTop, qNum }
         let autoStatusNoteMap = {}; // key -> ghi chú chẩn đoán nếu chưa cắt tự động được
         let backupMeta = {};
@@ -234,29 +245,47 @@
         let activeCropDrag = null;
         let pendingAckTimer = null;
 
-        function getActiveImgbbKey() {
+        function getCloudinaryConfig() {
             try {
-                const custom = localStorage.getItem("autopdf_custom_imgbb_key");
-                if (custom && custom.trim()) return custom.trim();
+                const raw = localStorage.getItem("autopdf_custom_cloudinary_cfg");
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && parsed.cloudName && parsed.uploadPreset) {
+                        return {
+                            cloudName: String(parsed.cloudName).trim(),
+                            uploadPreset: String(parsed.uploadPreset).trim()
+                        };
+                    }
+                }
             } catch (e) {}
-            return DEFAULT_IMGBB_KEY;
+            return {
+                cloudName: DEFAULT_CLOUDINARY_CLOUD_NAME,
+                uploadPreset: DEFAULT_CLOUDINARY_UPLOAD_PRESET
+            };
         }
 
-        function configureImgbbApiKey() {
-            const cur = getActiveImgbbKey();
-            const val = prompt(
-                "🔑 Nhập API Key ImgBB mới (lấy miễn phí tại https://api.imgbb.com/):\n(Để trống và bấm OK để quay lại Key mặc định của hệ thống)",
-                cur
+        function configureCloudinarySettings() {
+            const cur = getCloudinaryConfig();
+            const newCloud = prompt(
+                "☁️ Nhập Cloud Name Cloudinary (bấm Cancel để giữ nguyên, hoặc để trống để dùng mặc định):",
+                cur.cloudName
             );
-            if (val === null) return;
-            const trimmed = val.trim();
+            if (newCloud === null) return;
+            const newPreset = prompt(
+                "⚙️ Nhập Upload Preset (chế độ Unsigned):",
+                cur.uploadPreset
+            );
+            if (newPreset === null) return;
+
+            const cName = newCloud.trim();
+            const uPreset = newPreset.trim();
             try {
-                if (!trimmed || trimmed === DEFAULT_IMGBB_KEY) {
-                    localStorage.removeItem("autopdf_custom_imgbb_key");
-                    setGlobalStatus("🔑 Đã đặt lại API Key ImgBB mặc định.");
+                if (!cName || !uPreset || (cName === DEFAULT_CLOUDINARY_CLOUD_NAME && uPreset === DEFAULT_CLOUDINARY_UPLOAD_PRESET)) {
+                    localStorage.removeItem("autopdf_custom_cloudinary_cfg");
+                    setGlobalStatus(`☁️ Đang dùng Cloudinary mặc định: ${DEFAULT_CLOUDINARY_CLOUD_NAME} / ${DEFAULT_CLOUDINARY_UPLOAD_PRESET}`);
                 } else {
-                    localStorage.setItem("autopdf_custom_imgbb_key", trimmed);
-                    setGlobalStatus("🔑 Đã lưu API Key ImgBB mới! Bấm [Up ImgBB+Drive] để thử tải lại.");
+                    localStorage.setItem("autopdf_custom_cloudinary_cfg", JSON.stringify({ cloudName: cName, uploadPreset: uPreset }));
+                    setGlobalStatus(`☁️ Đã lưu cấu hình Cloudinary mới: ${cName} / ${uPreset} — Bấm [Up Cloudinary+Drive] để tải lại.`);
                 }
             } catch (e) {}
         }
@@ -266,6 +295,9 @@
         }
         function escAttr(s) {
             return escHtml(s).replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+        }
+        function escJsArg(s) {
+            return String(s ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
         }
 
         function getSupa() {
@@ -451,7 +483,7 @@
             wrap.appendChild(rectDiv);
             renderSlots();
             checkReadyButtons();
-            setGlobalStatus(`🟡 Đã khoanh lại ảnh [${activeKey}] - Bấm [Up ImgBB+Drive] để cập nhật link!`);
+            setGlobalStatus(`🟡 Đã khoanh lại ảnh [${activeKey}] - Bấm [Up Cloudinary+Drive] để cập nhật link!`);
         });
 
         window.addEventListener("message", (ev) => {
@@ -1522,7 +1554,7 @@
             checkReadyButtons();
             const totalDone = matchedCount + skippedManual;
             if (matchedCount > 0 || skippedManual > 0) {
-                setGlobalStatus(`✂️ Đã cắt tự động ${matchedCount}/${targetKeys.size} ảnh${skippedManual ? ` (giữ ${skippedManual} ảnh đã khoanh tay)` : ''} ➔ Bấm [Up ImgBB+Drive] để tải ảnh lên!`);
+                setGlobalStatus(`✂️ Đã cắt tự động ${matchedCount}/${targetKeys.size} ảnh${skippedManual ? ` (giữ ${skippedManual} ảnh đã khoanh tay)` : ''} ➔ Bấm [Up Cloudinary+Drive] để tải ảnh lên!`);
             } else {
                 setGlobalStatus(`⚠️ Cắt tự động 0/${targetKeys.size} ảnh — Bấm vào câu hỏi bên trái để nhảy sang trang PDF và [Khoanh lại]!`);
             }
@@ -1544,7 +1576,7 @@
                 height: ch,
                 uploaded: false,
                 errMsg: "",
-                imgbbErr: "",
+                cloudErr: "",
                 isManual
             };
             delete autoStatusNoteMap[imgKey];
@@ -1577,6 +1609,7 @@
 
         function renderSlots() {
             const box = document.getElementById("slots-container");
+            const prevScrollTop = box ? box.scrollTop : 0;
             const keys = new Set(Object.keys(examObj.images || {}));
             examObj.questions.forEach(q => { if (q.imageKey) keys.add(q.imageKey); });
             const keyArr = Array.from(keys);
@@ -1595,49 +1628,63 @@
                 const crop = croppedBase64Map[k];
                 const bk = backupMeta[k] || {};
 
-                const realImgbbUrl = bk.imgbbUrl || (isUploaded && !url.includes("googleusercontent.com") && !url.includes("drive.google.com") ? url : "");
-                const realDriveUrl = bk.driveDirectUrl || (isUploaded && (url.includes("googleusercontent.com") || url.includes("drive.google.com")) ? url : "");
-                const imgbbErrMsg = (crop && crop.imgbbErr) || bk.imgbbErr || "";
+                const isDriveUrl = url.includes("googleusercontent.com") || url.includes("drive.google.com");
+                const realCloudUrl = bk.cloudinaryUrl || bk.imgbbUrl || (isUploaded && !isDriveUrl ? url : "");
+                const realDriveUrl = bk.driveDirectUrl || (isUploaded && isDriveUrl ? url : "");
+                const cloudErrMsg = (crop && crop.cloudErr) || bk.cloudErr || "";
 
                 let cls = "";
                 if (crop && crop.errMsg) cls = "error";
-                else if (isUploaded && (!crop || crop.uploaded)) cls = realImgbbUrl ? "done" : "warn-drive";
+                else if (isUploaded && (!crop || crop.uploaded)) cls = realCloudUrl ? "done" : "warn-drive";
                 else if (crop) cls = "cropped";
 
                 const previewSrc = crop ? crop.dataUrl : (isUploaded ? url : "");
                 const dimTxt = (crop && crop.width && crop.height) ? ` • ${crop.width}×${crop.height}px` : "";
+                const safeKJs = escAttr(escJsArg(k));
 
                 let stHtml = autoStatusNoteMap[k] ? escHtml(autoStatusNoteMap[k]) : "⏳ Chưa có ảnh (nhấn vào thẻ để tới trang PDF)";
                 if (crop && crop.errMsg) {
                     stHtml = `❌ ${escHtml(crop.errMsg)}`;
                 } else if (isUploaded && (!crop || crop.uploaded)) {
                     const lines = [];
-                    if (realImgbbUrl) {
-                        lines.push(`<span style="color:#15803d;">✅ ImgBB:</span> ${escHtml(realImgbbUrl)}`);
+                    if (realCloudUrl) {
+                        lines.push(
+                            `<div class="slot-link-row">` +
+                                `<span style="color:#15803d; white-space:nowrap;">✅ Cloudinary:</span>` +
+                                `<a href="${escAttr(realCloudUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="slot-url-link is-cloud" title="Nhấn để mở ảnh Cloudinary trong tab mới">${escHtml(realCloudUrl)}</a>` +
+                            `</div>`
+                        );
                     } else {
-                        const reason = imgbbErrMsg ? ` (${escHtml(imgbbErrMsg)})` : "";
-                        lines.push(`<span style="color:#b45309;">⚠️ ImgBB chưa up được${reason} — Đang dùng link Drive dự phòng</span>`);
+                        const reason = cloudErrMsg ? ` (${escHtml(cloudErrMsg)})` : "";
+                        lines.push(`<div><span style="color:#b45309;">⚠️ Cloudinary chưa up được${reason} — Đang dùng link Drive dự phòng</span></div>`);
                     }
                     if (realDriveUrl) {
-                        lines.push(`<span style="color:#0369a1;">☁️ Drive:</span> ${escHtml(realDriveUrl)}`);
+                        lines.push(
+                            `<div class="slot-link-row">` +
+                                `<span style="color:#0369a1; white-space:nowrap;">☁️ Drive:</span>` +
+                                `<a href="${escAttr(realDriveUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="slot-url-link" title="Nhấn để mở ảnh dự phòng Google Drive trong tab mới">${escHtml(realDriveUrl)}</a>` +
+                            `</div>`
+                        );
                     }
-                    stHtml = lines.join("<br>");
+                    stHtml = lines.join("");
                 } else if (crop) {
-                    stHtml = `🟡 Đã cắt (Trang PDF ${crop.pageNum}${dimTxt}) - Bấm ảnh để phóng to hoặc [Up ImgBB+Drive]`;
+                    stHtml = `🟡 Đã cắt (Trang PDF ${crop.pageNum}${dimTxt}) - Bấm ảnh để phóng to hoặc [Up Cloudinary+Drive]`;
                 }
 
                 return `
-                    <div class="slot-card ${k === activeKey ? 'active' : ''} ${cls}" onclick="selectSlot('${escAttr(k)}')">
+                    <div class="slot-card ${k === activeKey ? 'active' : ''} ${cls}" onclick="selectSlot('${safeKJs}')">
                         <div class="slot-head">
                             <span class="slot-key">🖼️ ${escHtml(k)} ${q ? `(Câu ID ${escHtml(q.id)})` : ''}</span>
-                            <button class="mini-btn" onclick="event.stopPropagation(); focusCropPage('${escAttr(k)}')">✂️ Khoanh lại</button>
+                            <button class="mini-btn" onclick="event.stopPropagation(); focusCropPage('${safeKJs}')">✂️ Khoanh lại</button>
                         </div>
                         ${addr.addressText ? `<div class="slot-address-badge">📍 ${escHtml(addr.addressText)}</div>` : ''}
                         <div class="slot-qfull">${escHtml(addr.bodyText)}${formatOptionsHtml(q)}</div>
                         <div class="slot-status" id="st-${escAttr(k)}">${stHtml}</div>
-                        <img class="slot-thumb" src="${escAttr(previewSrc)}" style="display:${previewSrc ? 'block' : 'none'};" title="Bấm để phóng to kiểm tra viền ảnh" onclick="event.stopPropagation(); openSlotLightbox('${escAttr(k)}')">
+                        <img class="slot-thumb" src="${escAttr(previewSrc)}" style="display:${previewSrc ? 'block' : 'none'};" title="Bấm để phóng to kiểm tra viền ảnh" onclick="event.stopPropagation(); openSlotLightbox('${safeKJs}')">
                     </div>`;
             }).join("");
+
+            if (box && prevScrollTop > 0) box.scrollTop = prevScrollTop;
         }
 
         function resolveTargetPageForSlot(k) {
@@ -1695,7 +1742,7 @@
         }
 
         // =========================================================================
-        // UPLOAD SONG SONG IMGBB + GOOGLE DRIVE (BẮT LỖI CHÍNH XÁC & TỰ THỬ LẠI)
+        // UPLOAD SONG SONG CLOUDINARY + GOOGLE DRIVE (BẮT LỖI CHÍNH XÁC & TỰ THỬ LẠI)
         // =========================================================================
         function base64ToPngBlob(base64Data) {
             const bin = atob(base64Data);
@@ -1705,44 +1752,50 @@
             return new Blob([arr], { type: "image/png" });
         }
 
-        async function uploadToImgbbWithRetry(imgKey, base64Data) {
-            const apiKey = getActiveImgbbKey();
+        async function uploadToCloudinaryWithRetry(imgKey, base64Data) {
+            const { cloudName, uploadPreset } = getCloudinaryConfig();
             let lastErr = "";
             const pngBlob = base64ToPngBlob(base64Data);
+            const fullDataUri = "data:image/png;base64," + base64Data;
+            const endpoint = `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`;
 
             for (let attempt = 1; attempt <= 2; attempt++) {
+                const controller = new AbortController();
+                const timer = setTimeout(() => { try { controller.abort(); } catch (e) {} }, 20000);
                 try {
                     const fd = new FormData();
+                    fd.append("upload_preset", uploadPreset);
                     if (attempt === 1) {
-                        fd.append("image", pngBlob, `${imgKey}.png`);
+                        fd.append("file", pngBlob, `${imgKey}.png`);
                     } else {
-                        fd.append("image", base64Data);
+                        fd.append("file", fullDataUri);
                     }
-                    const url = `https://api.imgbb.com/1/upload?key=${encodeURIComponent(apiKey)}&name=${encodeURIComponent(imgKey)}`;
-                    const res = await fetch(url, { method: "POST", body: fd });
+                    const res = await fetch(endpoint, { method: "POST", body: fd, signal: controller.signal });
+                    clearTimeout(timer);
                     const rawText = await res.text();
                     let json = null;
                     try { json = JSON.parse(rawText); } catch (parseErr) {}
 
-                    if (res.ok && json && json.success && json.data) {
-                        const outUrl = json.data.display_url || json.data.url || "";
-                        if (outUrl) return { url: outUrl, error: "" };
+                    if (res.ok && json && (json.secure_url || json.url)) {
+                        const outUrl = json.secure_url || json.url;
+                        return { url: outUrl, error: "" };
                     }
                     lastErr = (json && json.error && json.error.message)
                         ? `HTTP ${res.status}: ${json.error.message}`
                         : `HTTP ${res.status}${rawText ? " - " + rawText.slice(0, 70).replace(/<[^>]+>/g, " ").trim() : ""}`;
                 } catch (e) {
-                    lastErr = e && e.message ? e.message : "Lỗi kết nối api.imgbb.com";
+                    clearTimeout(timer);
+                    lastErr = (e && e.name === "AbortError") ? "Quá thời gian kết nối Cloudinary" : (e && e.message ? e.message : "Lỗi kết nối api.cloudinary.com");
                 }
                 if (attempt < 2) await new Promise(r => setTimeout(r, 650));
             }
-            return { url: "", error: lastErr || "ImgBB từ chối" };
+            return { url: "", error: lastErr || "Cloudinary từ chối" };
         }
 
-        async function uploadSingleToImgbbAndDrive(imgKey, base64Data, skipDriveIfExists = false) {
-            const imgbbRes = await uploadToImgbbWithRetry(imgKey, base64Data);
-            const imgbbUrl = imgbbRes.url;
-            const imgbbErr = imgbbRes.error;
+        async function uploadSingleToCloudAndDrive(imgKey, base64Data, skipDriveIfExists = false) {
+            const cloudRes = await uploadToCloudinaryWithRetry(imgKey, base64Data);
+            const cloudUrl = cloudRes.url;
+            const cloudErr = cloudRes.error;
 
             let driveRes = null;
             let driveErr = "";
@@ -1783,15 +1836,15 @@
                 }
             }
 
-            const primaryUrl = imgbbUrl || (driveRes && driveRes.directUrl) || "";
+            const primaryUrl = cloudUrl || (driveRes && driveRes.directUrl) || "";
             if (!primaryUrl) {
-                return { ok: false, imgbbUrl: "", imgbbErr, error: `ImgBB(${imgbbErr}) | Drive(${driveErr})` };
+                return { ok: false, cloudUrl: "", cloudErr, error: `Cloudinary(${cloudErr}) | Drive(${driveErr})` };
             }
 
             examObj.images[imgKey] = primaryUrl;
             backupMeta[imgKey] = {
-                imgbbUrl,
-                imgbbErr: imgbbUrl ? "" : imgbbErr,
+                cloudinaryUrl: cloudUrl,
+                cloudErr: cloudUrl ? "" : cloudErr,
                 driveFileId: driveRes ? driveRes.fileId : "",
                 driveDirectUrl: driveRes ? driveRes.directUrl : "",
                 driveFileUrl: driveRes ? driveRes.fileUrl : "",
@@ -1812,7 +1865,7 @@
                 }
             });
 
-            return { ok: true, imgbbUrl, imgbbErr, driveRes };
+            return { ok: true, cloudUrl, cloudErr, driveRes };
         }
 
         async function handleUploadAllClick() {
@@ -1822,9 +1875,9 @@
                 await uploadAllCroppedImages(pendingKeys, false);
                 return;
             }
-            const missingImgbbKeys = allKeys.filter(k => !backupMeta[k] || !backupMeta[k].imgbbUrl);
-            if (missingImgbbKeys.length > 0) {
-                await uploadAllCroppedImages(missingImgbbKeys, true);
+            const missingCloudKeys = allKeys.filter(k => !backupMeta[k] || !backupMeta[k].cloudinaryUrl);
+            if (missingCloudKeys.length > 0) {
+                await uploadAllCroppedImages(missingCloudKeys, true);
                 return;
             }
             await uploadAllCroppedImages(allKeys, false);
@@ -1838,40 +1891,40 @@
                 const onlyPending = Boolean(targetKeysOrOnlyPending);
                 keys = Object.keys(croppedBase64Map).filter(k => !onlyPending || !croppedBase64Map[k].uploaded);
             }
-            if (keys.length === 0) return { total: 0, ok: 0, fail: 0, imgbbOk: 0, imgbbFail: 0 };
+            if (keys.length === 0) return { total: 0, ok: 0, fail: 0, cloudOk: 0, cloudFail: 0 };
 
             isBusyWorking = true;
             checkReadyButtons();
             let okCount = 0;
             let failCount = 0;
-            let imgbbOk = 0;
-            let imgbbFail = 0;
-            let firstImgbbErr = "";
+            let cloudOk = 0;
+            let cloudFail = 0;
+            let firstCloudErr = "";
 
             for (let i = 0; i < keys.length; i++) {
                 const k = keys[i];
-                setGlobalStatus(`⏳ Đang upload ${i + 1}/${keys.length}: ${k} (ImgBB + Drive)...`);
+                setGlobalStatus(`⏳ Đang upload ${i + 1}/${keys.length}: ${k} (Cloudinary + Drive)...`);
                 const stEl = document.getElementById(`st-${k}`);
-                if (stEl) stEl.textContent = "⏳ Đang upload ImgBB & Google Drive...";
+                if (stEl) stEl.textContent = "⏳ Đang upload Cloudinary & Google Drive...";
 
-                const res = await uploadSingleToImgbbAndDrive(k, croppedBase64Map[k].base64, skipDriveIfExists);
+                const res = await uploadSingleToCloudAndDrive(k, croppedBase64Map[k].base64, skipDriveIfExists);
                 if (res.ok) {
                     croppedBase64Map[k].uploaded = true;
                     croppedBase64Map[k].errMsg = "";
-                    croppedBase64Map[k].imgbbErr = res.imgbbUrl ? "" : res.imgbbErr;
+                    croppedBase64Map[k].cloudErr = res.cloudUrl ? "" : res.cloudErr;
                     okCount++;
-                    if (res.imgbbUrl) imgbbOk++;
+                    if (res.cloudUrl) cloudOk++;
                     else {
-                        imgbbFail++;
-                        if (!firstImgbbErr && res.imgbbErr) firstImgbbErr = res.imgbbErr;
+                        cloudFail++;
+                        if (!firstCloudErr && res.cloudErr) firstCloudErr = res.cloudErr;
                     }
                 } else {
                     croppedBase64Map[k].uploaded = false;
                     croppedBase64Map[k].errMsg = res.error;
-                    croppedBase64Map[k].imgbbErr = res.imgbbErr || "";
+                    croppedBase64Map[k].cloudErr = res.cloudErr || "";
                     failCount++;
-                    imgbbFail++;
-                    if (!firstImgbbErr && res.imgbbErr) firstImgbbErr = res.imgbbErr;
+                    cloudFail++;
+                    if (!firstCloudErr && res.cloudErr) firstCloudErr = res.cloudErr;
                 }
                 renderSlots();
                 if (i < keys.length - 1) await new Promise(r => setTimeout(r, 250));
@@ -1879,14 +1932,14 @@
 
             isBusyWorking = false;
             checkReadyButtons();
-            if (failCount === 0 && imgbbFail === 0) {
-                setGlobalStatus(`🎉 Đã up đủ ${imgbbOk}/${keys.length} ảnh lên cả ImgBB + Drive ➔ Chọn Kho/Lớp rồi bấm [Tải .js] hoặc [Nạp vào Kho-Lớp]!`);
-            } else if (failCount === 0 && imgbbFail > 0) {
-                setGlobalStatus(`⚠️ Drive xong ${okCount}/${keys.length}, nhưng ImgBB lỗi ${imgbbFail} ảnh (${firstImgbbErr || 'Không rõ'}). Bấm [🔑 Key ImgBB] để đổi key hoặc dùng tạm link Drive!`);
+            if (failCount === 0 && cloudFail === 0) {
+                setGlobalStatus(`🎉 Đã up đủ ${cloudOk}/${keys.length} ảnh lên cả Cloudinary + Drive ➔ Chọn Kho/Lớp rồi bấm [Tải .js] hoặc [Nạp vào Kho-Lớp]!`);
+            } else if (failCount === 0 && cloudFail > 0) {
+                setGlobalStatus(`⚠️ Drive xong ${okCount}/${keys.length}, nhưng Cloudinary lỗi ${cloudFail} ảnh (${firstCloudErr || 'Không rõ'}). Bấm [☁️ Cloudinary] để kiểm tra cấu hình hoặc dùng tạm link Drive!`);
             } else {
                 setGlobalStatus(`⚠️ Thành công ${okCount}/${keys.length} ảnh (${failCount} ảnh lỗi hoàn toàn - xem thẻ đỏ bên trái)`);
             }
-            return { total: keys.length, ok: okCount, fail: failCount, imgbbOk, imgbbFail };
+            return { total: keys.length, ok: okCount, fail: failCount, cloudOk, cloudFail };
         }
 
         async function ensureAllCropsUploadedBeforeAction() {
@@ -2044,7 +2097,7 @@
 
                 const previewHref = `./thi.html?id=${quizId}&cat=${encodeURIComponent(cat)}&sbd=Trying&name=Admin&class=42&autostart=1&admin=1`;
                 showResultBanner(`
-                    <span>🎉 ĐÃ ĐĂNG ĐỀ "${escHtml(examObj.title)}" (${cleanQuestions.length} câu • ${imgCount} ảnh ImgBB + Drive) VÀO [${escHtml(selectedLabel)}] THÀNH CÔNG!</span>
+                    <span>🎉 ĐÃ ĐĂNG ĐỀ "${escHtml(examObj.title)}" (${cleanQuestions.length} câu • ${imgCount} ảnh Cloudinary + Drive) VÀO [${escHtml(selectedLabel)}] THÀNH CÔNG!</span>
                     <a href="${escAttr(previewHref)}" target="_blank" style="background:#15803d; color:#fff; padding:5px 12px; border-radius:7px; text-decoration:none;">👁️ Mở xem đề vừa đăng ngay</a>
                 `, false);
 
