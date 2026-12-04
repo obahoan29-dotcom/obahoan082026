@@ -1,3 +1,4 @@
+
 // =========================================================
 // FILE: qbank-mid-editor.js
 // MODULE 3/4 CỦA HỆ THỐNG NGÂN HÀNG ĐỀ:
@@ -6,7 +7,8 @@
 //   2) BẤM "✏️ Sửa trang" TRÊN TOOLBAR -> CHỈ CHIA ĐÔI SỬA ĐÚNG CÁC CÂU CỦA TRANG ĐANG XEM (50 / 35 CÂU)
 // - TỐI ƯU SINGLE-CARD DEBOUNCED MATHJAX: GÕ ĐÂU RENDER LẠI ĐÚNG 1 THẺ CÂU ĐÓ, KHÔNG GIẬT LAG
 // - GẮN THÔNG BÁO TRẠNG THÁI LƯU NGẦM LÊN DRIVE NGAY TRÊN TIÊU ĐỀ CÂU HỎI (.soide-preview-head-row)
-// - HỖ TRỢ UPLOAD ẢNH 2 TẦNG (IMGBB + NGẦM DRIVE BẮT BUỘC), NÚT "✅ Đã lưu Drive" & "🔄 Tải lại ảnh"
+// - HỖ TRỢ UPLOAD ẢNH 2 TẦNG (CLOUDINARY + NGẦM DRIVE BẮT BUỘC), NÚT "🔗 Xem đường dẫn" & "🔄 Tải lại ảnh"
+// - HIỂN THỊ CHỮ C / B / D / C+D / B+D Ở GÓC TRÊN BÊN PHẢI NGAY NGOÀI ẢNH
 // - TỰ ĐỘNG NHẬN DIỆN & ÁP DỤNG CÁC Ô 💻 MÃ THÔ ĐANG MỞ KHI BẤM ⚡ UPDATE
 // - ĐỒNG BỘ THẲNG LÊN SUPABASE & TRẢ CÂU ĐÃ SỬA VỀ ĐÚNG VỊ TRÍ BAN ĐẦU KHI BẤM ⚡ UPDATE
 // =========================================================
@@ -518,8 +520,11 @@ function qbEditBuildSinglePreviewCardInnerHtml(q, qIdx) {
     const hasAnyImgOrDrive = Boolean(imgUrl || q.imageDriveFileId || q.imageBackupUrl || (q.imageDrivePath && q.imageDriveFilename));
     const driveBadge = buildQbEditDriveBadgeHtml(q, imgUrl, safeQId);
     const headerDriveBadge = buildQbEditHeaderDriveBadgeHtml(q, imgUrl, safeQId);
+    const sourceBadgeHtml = (typeof window.buildQbankImageSourceBadgeHtml === "function")
+        ? window.buildQbankImageSourceBadgeHtml(q, imgUrl, "qbedit")
+        : "";
 
-    const imgHtml = imgUrl ? `<div class="quiz-img-container" id="qb-edit-img-box-${escapeQbankAttr(qId)}"><div class="quiz-img-wrapper" style="position:relative; display:inline-block;"><img id="qb-edit-img-el-${escapeQbankAttr(qId)}" src="${escapeQbankAttr(imgUrl)}" class="quiz-img" style="max-height:220px;" onerror="handleQbankImgError(this, '${safeQId}')" alt="Hình câu ${displayIndex}"></div></div>` : `<div class="quiz-img-container" id="qb-edit-img-box-${escapeQbankAttr(qId)}" style="display:none;"></div>`;
+    const imgHtml = imgUrl ? `<div class="quiz-img-container" id="qb-edit-img-box-${escapeQbankAttr(qId)}"><div class="quiz-img-wrapper qb-img-outer-wrap"><img id="qb-edit-img-el-${escapeQbankAttr(qId)}" src="${escapeQbankAttr(imgUrl)}" class="quiz-img" style="max-height:220px;" onerror="handleQbankImgError(this, '${safeQId}')" alt="Hình câu ${displayIndex}">${sourceBadgeHtml}</div></div>` : `<div class="quiz-img-container" id="qb-edit-img-box-${escapeQbankAttr(qId)}" style="display:none;"></div>`;
     const uploaderHtml = `
         <div class="admin-img-uploader-zone" id="qb-edit-zone-${escapeQbankAttr(qId)}" tabindex="0" style="margin:4px 0 6px 0; padding:4px 7px; background:rgba(255,255,255,0.75); border-radius:7px;">
             <div class="admin-uploader-btn-group">
@@ -760,7 +765,7 @@ async function qbEditUploadImage(file, qId, imgKey) {
                         if (liveIdx !== -1) qbEditUpdateSinglePreviewCard(liveIdx);
                     }
                     if (typeof updateAutoBackupButtonUI === "function") updateAutoBackupButtonUI();
-                    showQbankToast("⚠️ Ảnh đã lên ImgBB, nhưng sao lưu Drive tạm lỗi. Bấm [☁️ Lưu Drive] để thử lại!", "warning");
+                    showQbankToast("⚠️ Ảnh đã lên Cloudinary, nhưng sao lưu Drive tạm lỗi. Bấm [☁️ Lưu Drive] để thử lại!", "warning");
                 }
             });
             directUrl = res.primaryUrl;
@@ -770,7 +775,13 @@ async function qbEditUploadImage(file, qId, imgKey) {
 
         if (!qbankMidEditState.images) qbankMidEditState.images = {};
         qbankMidEditState.images[imgKey] = directUrl;
-        if (targetQ) { targetQ.imageUrl = directUrl; targetQ.imageKey = imgKey; }
+        if (targetQ) {
+            targetQ.imageUrl = directUrl;
+            targetQ.imageKey = imgKey;
+            if (typeof window.isCloudinaryUrl === "function" && window.isCloudinaryUrl(directUrl)) {
+                targetQ.imageCloudinaryUrl = directUrl;
+            }
+        }
         qbankMidEditState.isDirty = true;
         if (typeof markQbEditCardDirty === "function") markQbEditCardDirty(qId);
         if (targetIdx !== -1 && qbEditUpdateSinglePreviewCard(targetIdx)) {
@@ -813,6 +824,9 @@ async function qbEditReloadQuestionImage(qId) {
                 if (box) box.remove();
                 imgEl.style.display = "inline-block";
                 imgEl.src = info.displaySrc;
+                if (typeof window.updateQuestionImageSourceBadgeInDOM === "function") {
+                    window.updateQuestionImageSourceBadgeInDOM(targetQ.id, targetQ, "qbedit", info.directUrl || targetQ.imageUrl || "");
+                }
             } else {
                 qbEditUpdateSinglePreviewCard(targetIdx);
             }
@@ -829,6 +843,8 @@ function qbEditDeleteQuestionImage(qId, imgKey) {
     const targetQ = targetIdx !== -1 ? qbankMidEditState.questions[targetIdx] : null;
     if (targetQ) {
         targetQ.imageUrl = "";
+        targetQ.imageCloudinaryUrl = "";
+        targetQ.imageImgbbUrl = "";
         targetQ.imageBackupUrl = "";
         targetQ.imageDriveFileId = "";
         targetQ.imageDriveUrl = "";
@@ -1221,7 +1237,13 @@ function qbEditReadFile(file) {
                 q.origIndex = idx + 1;
                 normalizeQuestionAnswerOnTransfer(q);
                 const resolvedImg = resolveQbankImageUrl(q, rawImages);
-                if (resolvedImg) { const key = q.imageKey || `img_q_${q.id}`; q.imageUrl = resolvedImg; q.imageKey = key; qbankMidEditState.images[key] = resolvedImg; }
+                if (resolvedImg) {
+                    const key = q.imageKey || `img_q_${q.id}`;
+                    q.imageUrl = resolvedImg; q.imageKey = key;
+                    if (typeof window.isCloudinaryUrl === "function" && window.isCloudinaryUrl(resolvedImg) && !q.imageCloudinaryUrl) q.imageCloudinaryUrl = resolvedImg;
+                    else if (typeof window.isImgbbUrl === "function" && window.isImgbbUrl(resolvedImg) && !q.imageImgbbUrl) q.imageImgbbUrl = resolvedImg;
+                    qbankMidEditState.images[key] = resolvedImg;
+                }
                 if (q.folderId === undefined) qbEditInheritActiveFolderMeta(q);
                 else if (qbankMidEditState.pendingExamId && !q.pendingExamId) {
                     q.pendingExamId = qbankMidEditState.pendingExamId;
