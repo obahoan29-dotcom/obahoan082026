@@ -196,9 +196,14 @@
             .qbank-modal-overlay {
                 backdrop-filter: none !important;
                 -webkit-backdrop-filter: none !important;
-                background: rgba(15, 23, 42, 0.95) !important;
+                background: rgba(15, 23, 42, 0.92) !important;
             }
-            .student-login-box,
+            .student-login-box {
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
+                background: rgba(255, 255, 255, 0.88) !important;
+                transform: translateZ(0);
+            }
             .auth-container,
             .admin-popover-panel,
             .tuluan-modal-card,
@@ -360,6 +365,7 @@
                 <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; gap: 6px; flex-wrap: wrap;">
                     <div class="admin-popover-title" style="margin-bottom: 0;">🚀 Bảng Điều Khiển Quản Trị</div>
                     <div style="display: flex; gap: 5px; align-items: center; flex-wrap: wrap;">
+                        <button type="button" class="btn-admin-header-tool" id="btn-admin-student-accounts" onclick="openStudentAccountsManagerModal(event)" style="background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%); box-shadow: 0 2px 6px rgba(139, 92, 246, 0.35);" title="Quản lý tài khoản & mật khẩu học sinh các lớp">👥 Tài khoản học sinh</button>
                         <button type="button" class="btn-admin-header-tool" onclick="changeAdminPassword(event)" style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); box-shadow: 0 2px 6px rgba(245, 158, 11, 0.32);">🔑 Đổi MK</button>
                         <a href="./admin-files.html" target="_blank" class="btn-open-file-explorer" title="Mở trang quản lý tệp và cấu trúc thư mục Supabase như Windows Explorer">
                             📂 Quản lý tệp
@@ -1018,8 +1024,8 @@
     </div>
 </div>
 
-<!-- 4. MODAL ĐĂNG NHẬP PHÒNG THI DÀNH CHO HỌC SINH -->
-<div class="move-modal-overlay" id="student-login-modal">
+<!-- 4. MODAL ĐĂNG NHẬP PHÒNG THI DÀNH CHO HỌC SINH (TRONG SUỐT HIỆN ĐẠI) -->
+<div class="move-modal-overlay student-glass-overlay" id="student-login-modal">
     <div class="student-login-box">
         <div class="student-login-header">
             <div class="student-login-icon" id="st-modal-icon">🔐</div>
@@ -1030,7 +1036,8 @@
             </div>
         </div>
 
-        <div class="student-type-tabs">
+        <!-- Giữ stub ẩn để bảo toàn tương thích 100% với student-exam-flow.js -->
+        <div class="student-type-tabs" style="display:none !important;" aria-hidden="true">
             <button type="button" class="st-tab-btn active" id="tab-st-class" onclick="switchStudentLoginMode('class')">🏫 Học sinh theo lớp</button>
             <button type="button" class="st-tab-btn" id="tab-st-free" onclick="switchStudentLoginMode('free')">🎯 Thí sinh tự do</button>
         </div>
@@ -1039,60 +1046,82 @@
 
         <div id="st-login-mode-class">
             <div class="st-input-group">
-                <label>Tên đăng nhập / Số báo danh:</label>
+                <label>Tên đăng nhập hoặc số báo danh:</label>
                 <div class="st-input-wrapper">
                     <span class="st-input-icon">👤</span>
-                    <input type="text" id="st-username-input" class="st-input-field" placeholder="Nhập tên đăng nhập hoặc SBD..." autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+                    <input type="text" id="st-username-input" class="st-input-field" placeholder="Nhập tên đăng nhập (Họ tên) hoặc SBD..." autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
                 </div>
             </div>
 
             <div class="st-input-group">
                 <label>Mật khẩu:</label>
-                <div class="st-input-wrapper">
-                    <span class="st-input-icon">🔑</span>
-                    <input type="password" id="st-password-input" class="st-input-field" placeholder="Nhập mật khẩu..." autocomplete="new-password" autocorrect="off" autocapitalize="none">
-                    <button type="button" class="st-eye-btn" id="st-eye-btn" onclick="toggleStudentPassVisibility()">👁️</button>
+                <div class="st-pass-action-row">
+                    <div class="st-input-wrapper" style="flex:1; min-width:0;">
+                        <span class="st-input-icon">🔑</span>
+                        <input type="password" id="st-password-input" class="st-input-field" placeholder="Mặc định là Số báo danh..." autocomplete="new-password" autocorrect="off" autocapitalize="none">
+                        <button type="button" class="st-eye-btn" id="st-eye-btn" onclick="toggleStudentPassVisibility()">👁️</button>
+                    </div>
+                    <button type="button" class="st-btn-change-pass-inline" id="btn-st-open-change-pass" onclick="openStudentSelfChangePassBox(event)" title="Đổi mật khẩu của bạn">
+                        🔑 Đổi MK
+                    </button>
                 </div>
             </div>
 
-            <div class="switch-mode-hint">
+            <div class="switch-mode-hint" style="display:none !important;" aria-hidden="true">
                 Không có tài khoản? <a class="switch-mode-link" onclick="switchStudentLoginMode('free')">Vào thi tự do tại đây</a>
             </div>
         </div>
 
-        <div id="st-login-mode-free" style="display: none;">
-            <div class="st-input-group">
-                <label>Họ và tên thí sinh:</label>
+        <!-- Khung đổi mật khẩu phía học sinh -->
+        <div id="st-change-pass-panel" class="st-change-pass-panel" style="display: none;">
+            <div class="st-cp-header">
+                <span>🔐 Đổi mật khẩu đăng nhập</span>
+                <button type="button" class="st-cp-close" onclick="closeStudentSelfChangePassBox(event)" title="Quay lại">← Quay lại</button>
+            </div>
+            <div id="st-cp-msg" class="st-cp-msg" style="display:none;"></div>
+            <div class="st-input-group" style="margin-bottom:9px;">
+                <label>Tên đăng nhập hoặc số báo danh:</label>
                 <div class="st-input-wrapper">
-                    <span class="st-input-icon">📝</span>
-                    <input type="text" id="st-free-name-input" class="st-input-field" placeholder="VD: Nguyễn Văn An..." autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false">
+                    <span class="st-input-icon">👤</span>
+                    <input type="text" id="st-cp-identifier" class="st-input-field" placeholder="Nhập Họ tên hoặc SBD..." autocomplete="off">
                 </div>
             </div>
-
-            <div class="st-input-group">
-                <label>Lớp học:</label>
+            <div class="st-input-group" style="margin-bottom:9px;">
+                <label>Mật khẩu cũ <small style="font-weight:600; color:#475569;">(lần đầu nhập SBD)</small>:</label>
                 <div class="st-input-wrapper">
-                    <span class="st-input-icon">🏫</span>
-                    <input type="text" id="st-free-class-input" class="st-input-field" placeholder="VD: 10A1, Tự do..." autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false">
+                    <span class="st-input-icon">🔓</span>
+                    <input type="password" id="st-cp-old" class="st-input-field" placeholder="Nhập mật khẩu cũ..." autocomplete="new-password">
                 </div>
             </div>
-
-            <div class="st-input-group">
-                <label>Số báo danh (SBD):</label>
+            <div class="st-input-group" style="margin-bottom:9px;">
+                <label>Mật khẩu mới:</label>
                 <div class="st-input-wrapper">
-                    <span class="st-input-icon">🔢</span>
-                    <input type="text" id="st-free-sbd-input" class="st-input-field" placeholder="VD: SBD01, 1001..." autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+                    <span class="st-input-icon">🔑</span>
+                    <input type="password" id="st-cp-new" class="st-input-field" placeholder="Nhập mật khẩu mới..." autocomplete="new-password">
                 </div>
             </div>
-
-            <div class="switch-mode-hint">
-                Đã có tài khoản lớp? <a class="switch-mode-link" onclick="switchStudentLoginMode('class')">Đăng nhập tài khoản</a>
+            <div class="st-input-group" style="margin-bottom:12px;">
+                <label>Nhập lại mật khẩu mới:</label>
+                <div class="st-input-wrapper">
+                    <span class="st-input-icon">✅</span>
+                    <input type="password" id="st-cp-confirm" class="st-input-field" placeholder="Nhập lại mật khẩu mới..." autocomplete="new-password">
+                </div>
             </div>
+            <div style="display:flex; gap:8px;">
+                <button type="button" class="st-btn st-btn-cancel" onclick="closeStudentSelfChangePassBox(event)">Hủy</button>
+                <button type="button" class="st-btn st-btn-submit" id="btn-st-cp-save" onclick="submitStudentSelfChangePass()">💾 Lưu mật khẩu mới</button>
+            </div>
+        </div>
+
+        <div id="st-login-mode-free" style="display:none !important;" aria-hidden="true">
+            <input type="text" id="st-free-name-input" class="st-input-field" tabindex="-1">
+            <input type="text" id="st-free-class-input" class="st-input-field" tabindex="-1">
+            <input type="text" id="st-free-sbd-input" class="st-input-field" tabindex="-1">
         </div>
 
         <div class="st-btn-row">
             <button type="button" class="st-btn st-btn-cancel" onclick="closeStudentLoginModal()">Hủy bỏ</button>
-            <button type="button" class="st-btn st-btn-submit" id="st-submit-btn" onclick="submitStudentLogin()">Vào thi 🚀</button>
+            <button type="button" class="st-btn st-btn-submit" id="st-submit-btn" onclick="qlhsSubmitStudentLogin()">Vào thi 🚀</button>
         </div>
     </div>
 </div>
@@ -1480,7 +1509,7 @@
     </div>
 </div>
 
-<!-- ============================================== -->
+<!-- ==============================================
 <!-- 10. MODAL 2: NGÂN HÀNG ĐỀ ĐÃ LƯU -->
 <!-- ============================================== -->
 <div class="qbank-modal-overlay" id="modal-qbank-saved" onclick="if(event.target===this) closeSavedExamsModal();">
@@ -1572,8 +1601,12 @@
     </div>
 </div>
 
+<!-- VÙNG DỰNG MODAL QUẢN LÝ TÀI KHOẢN HỌC SINH -->
+<div id="qlhs-modals-root"></div>
+
+<!-- MODULE RIÊNG: QUẢN LÝ TÀI KHOẢN & ĐĂNG NHẬP HỌC SINH -->
+<script src="quan-ly-tai-khoan-hoc-sinh.js"></script>
+
 </body>
 </html>
-
-
     
