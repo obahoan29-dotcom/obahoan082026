@@ -1,10 +1,9 @@
-
 // =========================================================
 // FILE: qbank-tree-questions.js
 // MODULE 2/4 CỦA HỆ THỐNG NGÂN HÀNG ĐỀ:
 // - CỘT 1: CÂY THƯ MỤC KIẾN THỨC, NÚT ẨN/HIỆN NÚT CHỨC NĂNG & MA TRẬN 16 Ô
 // - CỘT 2:
-//   + NÚT "📥 Upload file JSON đề" XÒE RA 4 KHO CHỜ XẾP
+//   + NÚT "📥 Upload file JSON đề" XÒE RA 4 KHO CHỜ XẾP (TỰ DỰNG BẢNG ĐẸP + LỌC PLACEHOLDER)
 //   + NÚT "☁️ Lưu tự động" LƯU NGẦM TOÀN BỘ ẢNH NGÂN HÀNG LÊN GOOGLE DRIVE QUA GAS
 //   + BANNER TIẾN TRÌNH LƯU NGẦM RÕ NÉT + HUY HIỆU TRẠNG THÁI LƯU DRIVE NGAY TRÊN TIÊU ĐỀ CÂU HỎI
 //   + DUYỆT THƯ MỤC 3 CẤP + NÚT BACK + PHÂN TRANG 50 CÂU / TRANG
@@ -530,6 +529,11 @@ async function executeTransferClassExamToKho(quizId, categoryId, itemId, targetK
         const importedQuestions = rawQuestions.map((item, idx) => {
             const q = JSON.parse(JSON.stringify(item));
             const resolvedImgUrl = resolveQbankImageUrl(q, rawImages);
+            const isValidImg = Boolean(
+                resolvedImgUrl &&
+                !isBase64DataUrl(resolvedImgUrl) &&
+                !(typeof isPlaceholderImageUrl === "function" && isPlaceholderImageUrl(resolvedImgUrl))
+            );
             q.id = `qb_${nowTs}_${idx + 1}_${Math.floor(Math.random() * 1000)}`;
             q.origIndex = idx + 1;
             q.sourceExam = examTitle;
@@ -541,7 +545,8 @@ async function executeTransferClassExamToKho(quizId, categoryId, itemId, targetK
             delete q.assignedAt;
             q.level = (typeof normalizeQbankLevel === "function") ? normalizeQbankLevel(q.level) : (q.level || "nb");
             normalizeQuestionAnswerOnTransfer(q);
-            if (resolvedImgUrl && !isBase64DataUrl(resolvedImgUrl)) {
+            if (typeof normalizeQbankQuestionTables === "function") normalizeQbankQuestionTables(q);
+            if (isValidImg) {
                 const uniqueImgKey = `img_q_${q.id}`;
                 q.imageUrl = resolvedImgUrl; q.imageKey = uniqueImgKey;
                 if (typeof window.isCloudinaryUrl === "function" && window.isCloudinaryUrl(resolvedImgUrl) && !q.imageCloudinaryUrl) {
@@ -897,6 +902,11 @@ async function importFilesIntoPendingKho(fileList, khoId) {
             const origImgKey = q.imageKey || "";
             const origBk = (origImgKey && itemBatch.parsedImagesBackup && itemBatch.parsedImagesBackup[origImgKey]) ? itemBatch.parsedImagesBackup[origImgKey] : null;
             const resolvedImgUrl = resolveQbankImageUrl(q, itemBatch.parsedImages);
+            const isValidImg = Boolean(
+                resolvedImgUrl &&
+                !isBase64DataUrl(resolvedImgUrl) &&
+                !(typeof isPlaceholderImageUrl === "function" && isPlaceholderImageUrl(resolvedImgUrl))
+            );
             q.id = `qb_${ts}_${idx + 1}_${Math.floor(Math.random() * 1000)}`;
             q.origIndex = idx + 1;
             q.sourceExam = itemBatch.examTitle;
@@ -906,9 +916,12 @@ async function importFilesIntoPendingKho(fileList, khoId) {
             delete q.assignedAt;
             q.level = (typeof normalizeQbankLevel === "function") ? normalizeQbankLevel(q.level) : (q.level || "nb");
             normalizeQuestionAnswerOnTransfer(q);
+            if (typeof normalizeQbankQuestionTables === "function") normalizeQbankQuestionTables(q);
             if (origBk && origBk.cloudinaryUrl && !q.imageCloudinaryUrl) q.imageCloudinaryUrl = origBk.cloudinaryUrl;
-            if (origBk && origBk.imgbbUrl && !q.imageImgbbUrl) q.imageImgbbUrl = origBk.imgbbUrl;
-            if (resolvedImgUrl && !isBase64DataUrl(resolvedImgUrl)) {
+            if (origBk && origBk.imgbbUrl && !q.imageImgbbUrl && !(typeof isPlaceholderImageUrl === "function" && isPlaceholderImageUrl(origBk.imgbbUrl))) {
+                q.imageImgbbUrl = origBk.imgbbUrl;
+            }
+            if (isValidImg) {
                 const uniqueImgKey = `img_q_${q.id}`;
                 q.imageUrl = resolvedImgUrl; q.imageKey = uniqueImgKey;
                 if (typeof window.isCloudinaryUrl === "function" && window.isCloudinaryUrl(resolvedImgUrl) && !q.imageCloudinaryUrl) {
@@ -1597,7 +1610,6 @@ function assignSelectedQuestionsToMatrix(folderId, part, level) {
     if (typeof refreshQbankExamPreviewModalIfOpen === "function") refreshQbankExamPreviewModalIfOpen();
     showQbankToast(`✅ Đã đánh số & xếp ${count} câu vào ${folderLabel}`, "success");
 }
-
 
 function applyMatrixToQuestion(qId, folderId, part, level) {
     const targetPart = parseInt(part, 10) || 1;
@@ -2664,7 +2676,7 @@ function getQbankImageStats(includeFailedInSession = false) {
     list.forEach(q => {
         if (!q) return;
         const imgUrl = resolveQbankImageUrl(q, qbankState.imagesMap);
-        if (!imgUrl || isBase64DataUrl(imgUrl)) return;
+        if (!imgUrl || isBase64DataUrl(imgUrl) || (typeof isPlaceholderImageUrl === "function" && isPlaceholderImageUrl(imgUrl))) return;
         totalImgs++;
 
         const isBacked = (typeof window.isQuestionImageBackedUpOnDrive === "function")
@@ -3273,6 +3285,7 @@ window.triggerDirectKhoFileUpload = triggerDirectKhoFileUpload;
 window.handleKhoDropZoneDragOver = handleKhoDropZoneDragOver;
 window.handleKhoDropZoneDragLeave = handleKhoDropZoneDragLeave;
 window.handleKhoDropZoneDrop = handleKhoDropZoneDrop;
+window.importFilesIntoPendingKho = importFilesIntoPendingKho;
 window.movePendingExamOrder = movePendingExamOrder;
 window.renamePendingExam = renamePendingExam;
 window.deletePendingExam = deletePendingExam;
