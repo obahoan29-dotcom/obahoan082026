@@ -1,12 +1,19 @@
 // =============================================================================
 // FILE: qbank-auto-pdf-bridge.js
 // CẦU NỐI GIỮA MODAL HỆ THỐNG BIÊN SOẠN & AUTO PDF UPLOADER
-// HỖ TRỢ ĐỦ: MENU DROPDOWN 4 KHO + DROPZONE KÉO THẢ + INPUT ẨN + LABEL
+// HỖ TRỢ ĐỦ: NẠP TRỰC TIẾP QUA importFilesIntoPendingKho + DỰ PHÒNG MENU/DROPZONE
 // =============================================================================
 
 (function () {
     function detectActiveQbankKhoTarget() {
         try {
+            if (window.qbankState && window.qbankState.pendingNav && window.qbankState.pendingNav.khoId) {
+                const kId = String(window.qbankState.pendingNav.khoId);
+                if (kId === "pending_hsg11") return "kho:hsg11";
+                if (kId === "pending_12") return "kho:12";
+                if (kId === "pending_11") return "kho:11";
+                if (kId === "pending_10") return "kho:10";
+            }
             const texts = [];
             const crumb = document.querySelector(".qbank-pending-crumb-current");
             if (crumb) texts.push(crumb.textContent || "");
@@ -19,6 +26,14 @@
             if (joined.includes("10")) return "kho:10";
         } catch (e) {}
         return "kho:10";
+    }
+
+    function mapKhoTargetToKhoId(khoTarget) {
+        const t = String(khoTarget || "").toLowerCase().trim();
+        if (t === "kho:hsg11" || t === "pending_hsg11") return "pending_hsg11";
+        if (t === "kho:12" || t === "pending_12") return "pending_12";
+        if (t === "kho:11" || t === "pending_11") return "pending_11";
+        return "pending_10";
     }
 
     window.openAutoPdfModal = function (e) {
@@ -111,6 +126,18 @@
 
     async function dispatchFileIntoQbankKho(khoTarget, fileName, fileContent) {
         const file = new File([fileContent], fileName || "de_co_anh.json", { type: "application/json" });
+
+        // Ưu tiên nạp trực tiếp qua API chuẩn của qbank-tree-questions.js (nhanh, chuẩn xác, không phụ thuộc UI click)
+        if (typeof window.importFilesIntoPendingKho === "function") {
+            try {
+                const khoId = mapKhoTargetToKhoId(khoTarget);
+                await window.importFilesIntoPendingKho([file], khoId);
+                return { ok: true, diag: `direct:${khoId}` };
+            } catch (directErr) {
+                console.warn("[AutoPDF Bridge] Direct import fallback:", directErr);
+            }
+        }
+
         const dt = new DataTransfer();
         dt.items.add(file);
 
@@ -158,7 +185,6 @@
         let items = Array.from(document.querySelectorAll(".qbank-upload-menu .qbank-upload-menu-item, .qbank-upload-menu-item"));
         let menuItem = matchKhoElement(items, khoTarget);
 
-        // Nếu menu chưa có trong DOM thì bấm nút Upload file JSON đề để mở menu
         if (!menuItem) {
             if (uploadBtn) {
                 origHtmlClick.call(uploadBtn);
@@ -172,13 +198,11 @@
             }
         }
 
-        // Thử tìm thêm trong 4 thẻ thư mục Kho gốc nếu không dùng menu
         if (!menuItem && !intercepted) {
             const khoCards = Array.from(document.querySelectorAll(".qbank-kho-folder-card"));
             menuItem = matchKhoElement(khoCards, khoTarget);
         }
 
-        // Bấm mục Kho đã chọn
         if (menuItem && !intercepted) {
             const directMenuInput = findDirectFileInput(menuItem);
             if (directMenuInput) {
@@ -192,7 +216,6 @@
             }
         }
 
-        // Nếu bấm Kho xong chỉ mới mở vùng Dropzone kéo thả (.qbank-kho-dropzone)
         const dropzone = document.querySelector("#qbank-questions-list .qbank-kho-dropzone, .qbank-kho-dropzone");
         if (!intercepted && dropzone) {
             const dzInput = findDirectFileInput(dropzone);
@@ -205,7 +228,6 @@
                 }
             }
 
-            // Nếu click dropzone vẫn chưa gọi input.click(), bắn tiếp sự kiện Drag & Drop (drop)
             if (!intercepted) {
                 const beforeCount = document.querySelectorAll("#qbank-questions-list .qbank-pending-exam-card, #qbank-questions-list .qbank-q-card").length;
                 try {
@@ -224,7 +246,6 @@
             }
         }
 
-        // Phương án cuối: tìm <input type="file"> JSON ẩn đặt sẵn trong #modal-qbank-creator
         const creatorInputs = Array.from(document.querySelectorAll('#modal-qbank-creator input[type="file"]')).filter((inp) => {
             if (inp.closest("#modal-qbank-restore")) return false;
             const acc = (inp.getAttribute("accept") || "").toLowerCase();
@@ -255,7 +276,7 @@
                     type: "QBANK_AUTOPDF_IMPORT_ACK",
                     ok: res.ok,
                     message: res.ok
-                        ? `Đã nạp đề có ảnh thật vào ${label} thành công!`
+                        ? `Đã nạp đề có ảnh thật & bảng đẹp vào ${label} thành công!`
                         : `Chưa nạp được tự động vào ${label} (${res.diag}). Hãy bấm [Tải .js (có link ảnh)] để nạp thủ công.`
                 }, "*");
             }
@@ -263,7 +284,7 @@
             if (res.ok) {
                 setTimeout(() => window.closeAutoPdfModal(), 500);
                 if (typeof window.showQbankToast === "function") {
-                    window.showQbankToast(`🎉 Đã nạp đề có ảnh vào ${label}!`, "success");
+                    window.showQbankToast(`🎉 Đã nạp đề có ảnh & bảng đẹp vào ${label}!`, "success");
                 }
             }
         } else if (msg.type === "QBANK_AUTOPDF_PUBLISHED_CLASS") {
@@ -285,10 +306,10 @@
         }
     });
 
-    window.addEventListener("load", () => {
-        if (typeof window.openQbankCreatorModal === "function") {
+    function installOpenCreatorPendingHook() {
+        if (typeof window.openQbankCreatorModal === "function" && !window.openQbankCreatorModal._autoPdfHooked) {
             const origOpenCreator = window.openQbankCreatorModal;
-            window.openQbankCreatorModal = function () {
+            const wrapped = function () {
                 const res = origOpenCreator.apply(this, arguments);
                 try {
                     const raw = localStorage.getItem("pending_autopdf_qbank_import");
@@ -308,6 +329,14 @@
                 } catch (e) {}
                 return res;
             };
+            wrapped._autoPdfHooked = true;
+            window.openQbankCreatorModal = wrapped;
         }
-    });
+    }
+
+    if (document.readyState === "complete") {
+        installOpenCreatorPendingHook();
+    } else {
+        window.addEventListener("load", installOpenCreatorPendingHook);
+    }
 })();
