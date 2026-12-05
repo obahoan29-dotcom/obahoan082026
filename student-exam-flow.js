@@ -1,6 +1,7 @@
 // =========================================================
 // FILE: student-exam-flow.js 
-// (BẢN FIX TRIỆT ĐỂ: ĐỒNG BỘ CHÍNH XÁC SỐ LẦN & THỜI GIAN CHUYỂN TAB KHI NỘP BÀI, KHÔNG SINH ?s)
+// (BẢN FIX TRIỆT ĐỂ: ĐỒNG BỘ TÀI KHOẢN TỪ SUPABASE TRÊN CẢ thi.html,
+//  CHÍNH XÁC SỐ LẦN & THỜI GIAN CHUYỂN TAB KHI NỘP BÀI, KHÔNG SINH ?s)
 // =========================================================
 
 let submissionCountdownTimer = null;
@@ -11,6 +12,97 @@ function safeDecodeParam(val) {
         return decodeURIComponent(val).trim();
     } catch(e) {
         return String(val).trim();
+    }
+}
+
+async function ensureCloudAccountsSyncedForExamFlow() {
+    if (typeof window.qlhsEnsureLoaded === 'function') {
+        try {
+            await Promise.race([
+                window.qlhsEnsureLoaded(),
+                new Promise(r => setTimeout(r, 2500))
+            ]);
+            return;
+        } catch (e) {}
+    }
+
+    const applyStudentsMap = (studentsArr) => {
+        if (!Array.isArray(studentsArr)) return;
+        const map = {
+            "lop-11a": [], "lop-11c": [], "lop-10p": [], "lop-11e": [],
+            "them-10": [], "them-11": [], "them-12": [], "hsg-toan-11": []
+        };
+        const normKey = (raw) => {
+            const s = String(raw || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").toLowerCase().trim();
+            if (s === "lop-11a" || s === "lop 11a" || s === "11a") return "lop-11a";
+            if (s === "lop-11c" || s === "lop 11c" || s === "11c") return "lop-11c";
+            if (s === "lop-10p" || s === "lop 10p" || s === "10p") return "lop-10p";
+            if (s === "lop-11e" || s === "lop 11e" || s === "11e") return "lop-11e";
+            if (s === "them-10" || s === "them 10") return "them-10";
+            if (s === "them-11" || s === "them 11") return "them-11";
+            if (s === "them-12" || s === "them 12") return "them-12";
+            if (s.includes("hsg")) return "hsg-toan-11";
+            return String(raw || "").trim() || "lop-11a";
+        };
+
+        studentsArr.forEach(st => {
+            const sid = normKey(st.sheetId || st.className);
+            if (!map[sid]) map[sid] = [];
+            const sbd = String(st.sbd || "").trim();
+            const fullName = String(st.fullName || st.name || st.username || "").trim();
+            map[sid].push({
+                stt: map[sid].length + 1,
+                pass: String(st.password || sbd).trim(),
+                sbd: sbd,
+                username: String(st.username || fullName).trim(),
+                name: fullName,
+                className: String(st.className || sid).trim()
+            });
+        });
+
+        map["HSG Toán 11"] = map["hsg-toan-11"] || [];
+        window.STUDENT_ACCOUNTS = map;
+        window.getAccountsForCategory = function (categoryId) {
+            const cat = String(categoryId || "").toLowerCase().trim();
+            if (cat === "lop-11e" || cat.includes("11e")) return window.STUDENT_ACCOUNTS["lop-11e"] || [];
+            if (cat === "lop-11c" || cat.includes("11c")) return window.STUDENT_ACCOUNTS["lop-11c"] || [];
+            if (cat === "lop-11a" || cat.includes("11a")) return window.STUDENT_ACCOUNTS["lop-11a"] || [];
+            if (cat === "lop-10p" || cat.includes("10p")) return window.STUDENT_ACCOUNTS["lop-10p"] || [];
+            if (cat.includes("hsg")) return window.STUDENT_ACCOUNTS["hsg-toan-11"] || [];
+            if (cat === "them-11" || cat.includes("them 11")) return window.STUDENT_ACCOUNTS["them-11"] || [];
+            if (cat === "them-10" || cat.includes("them 10")) return window.STUDENT_ACCOUNTS["them-10"] || [];
+            if (cat === "them-12" || cat.includes("them 12")) return window.STUDENT_ACCOUNTS["them-12"] || [];
+            return window.STUDENT_ACCOUNTS[cat] || window.STUDENT_ACCOUNTS[categoryId] || [];
+        };
+    };
+
+    try {
+        const cached = localStorage.getItem("qlhs_student_accounts_cache_v1");
+        if (cached) {
+            const parsed = JSON.parse(cached);
+            if (parsed && Array.isArray(parsed.students)) {
+                applyStudentsMap(parsed.students);
+            }
+        }
+    } catch (e) {}
+
+    const client = (typeof getSupabaseClient === 'function') ? getSupabaseClient() : (typeof supabaseClient !== 'undefined' ? supabaseClient : null);
+    if (client) {
+        try {
+            const qPromise = client.from('app_key_values').select('value').eq('key', 'student_accounts_db_v1').maybeSingle();
+            const tPromise = new Promise(r => setTimeout(() => r({ data: null }), 2200));
+            const { data } = await Promise.race([qPromise, tPromise]);
+            if (data && data.value && Array.isArray(data.value.students)) {
+                applyStudentsMap(data.value.students);
+                try {
+                    localStorage.setItem("qlhs_student_accounts_cache_v1", JSON.stringify({
+                        updatedAt: Date.now(),
+                        initialized: true,
+                        students: data.value.students
+                    }));
+                } catch (eCache) {}
+            }
+        } catch (e) {}
     }
 }
 
@@ -27,6 +119,23 @@ function getStrictStandardClassName(rawClass, rawSbd) {
     if (sbd.startsWith("11e") || sbd.startsWith("11e_")) return "Lớp 11E";
     if (sbd.startsWith("10p") || sbd.startsWith("10p_")) return "Lớp 10P";
     if (sbd.startsWith("hsg")) return "HSG Toán 11";
+
+    const currentCat = (typeof getExamCategory === 'function') ? getExamCategory() : "";
+    if (window.STUDENT_ACCOUNTS && currentCat && Array.isArray(window.STUDENT_ACCOUNTS[currentCat])) {
+        const foundInCurrent = window.STUDENT_ACCOUNTS[currentCat].find(
+            acc => acc.sbd && String(acc.sbd).trim().toLowerCase() === sbd
+        );
+        if (foundInCurrent) {
+            if (currentCat === "them-11") return "Thêm 11";
+            if (currentCat === "them-10") return "Thêm 10";
+            if (currentCat === "them-12") return "Thêm 12";
+            if (currentCat === "lop-11a") return "Lớp 11A";
+            if (currentCat === "lop-11c") return "Lớp 11C";
+            if (currentCat === "lop-11e") return "Lớp 11E";
+            if (currentCat === "lop-10p") return "Lớp 10P";
+            if (currentCat === "hsg-toan-11") return "HSG Toán 11";
+        }
+    }
 
     if (window.STUDENT_ACCOUNTS) {
         for (let cat in window.STUDENT_ACCOUNTS) {
@@ -257,7 +366,8 @@ function submitStudentLogin() {
             const accUser = typeof normalizeName === 'function' ? normalizeName(acc.username) : String(acc.username || "").toLowerCase();
             const accName = typeof normalizeName === 'function' ? normalizeName(acc.name) : String(acc.name || "").toLowerCase();
             const isUserMatch = (accSbd === usernameVal.toLowerCase()) || (normUser && (accUser === normUser || accName === normUser));
-            const passOk = String(acc.pass || "").trim() === passVal;
+            const accPass = String(acc.pass || "").trim();
+            const passOk = (accPass === passVal) || (accPass.toLowerCase() === accSbd && passVal.toLowerCase() === accSbd);
             return isUserMatch && passOk;
         });
 
@@ -327,18 +437,26 @@ function checkPassword() {
 }
 
 async function startExamAction(isAutostart = false) {
+    await ensureCloudAccountsSyncedForExamFlow();
+
     const urlParams = new URLSearchParams(window.location.search);
     const isAdminPreviewUrl = (urlParams.get('admin') === '1');
     const currentCat = typeof getExamCategory === 'function' ? getExamCategory() : "them-11";
     const currentCatName = typeof getCategoryDisplayName === 'function' ? getCategoryDisplayName(currentCat) : currentCat;
 
-    let sId = document.getElementById("student-id")?.value.trim() || safeLocal.getItem("saved_student_sbd") || "";
-    let sName = document.getElementById("student-name")?.value.trim() || safeLocal.getItem("saved_student_name") || "";
-    let sClass = document.getElementById("student-class")?.value.trim() || safeLocal.getItem("saved_student_class") || "";
+    const urlSbd = safeDecodeParam(urlParams.get('sbd'));
+    const urlName = safeDecodeParam(urlParams.get('name'));
+    const urlClass = safeDecodeParam(urlParams.get('class'));
 
-    if (!sId) sId = safeDecodeParam(urlParams.get('sbd'));
-    if (!sName) sName = safeDecodeParam(urlParams.get('name'));
-    if (!sClass) sClass = safeDecodeParam(urlParams.get('class'));
+    let sId = urlSbd || document.getElementById("student-id")?.value.trim() || safeLocal.getItem("saved_student_sbd") || "";
+    let sName = urlName || document.getElementById("student-name")?.value.trim() || safeLocal.getItem("saved_student_name") || "";
+    let sClass = urlClass || document.getElementById("student-class")?.value.trim() || safeLocal.getItem("saved_student_class") || "";
+
+    if (urlSbd && urlName && !isAdminPreviewUrl) {
+        safeLocal.setItem("saved_student_sbd", sId);
+        safeLocal.setItem("saved_student_name", sName);
+        if (sClass) safeLocal.setItem("saved_student_class", sClass);
+    }
 
     if (isAdminPreviewUrl) {
         if (!sId) sId = "Trying";
@@ -606,7 +724,6 @@ function buildCompleteSubmissionPayload(isForceSubmit = false) {
     const isAdminPreviewUrl = (urlParams.get('admin') === '1');
     const currentQuizId = urlParams.get('id') || (typeof examData !== 'undefined' && examData && examData.id) || "exam";
 
-    // Nếu học sinh đang rời tab (chưa quay lại) mà hết giờ / bị thu ép -> chốt khoảng thời gian cuối cùng ngay!
     if (!isAdminPreviewUrl && typeof finalizePendingTabLeaveIfAny === 'function') {
         finalizePendingTabLeaveIfAny(false);
     }
@@ -1347,6 +1464,7 @@ function closeSubmitConfirmModal() {
     document.getElementById("submit-confirm-modal").style.display = "none"; 
 }
 
+window.ensureCloudAccountsSyncedForExamFlow = ensureCloudAccountsSyncedForExamFlow;
 window.getStrictStandardClassName = getStrictStandardClassName;
 window.getRealStudentExamAttemptNumber = getRealStudentExamAttemptNumber;
 window.fetchStudentAttemptNumberFromCloud = fetchStudentAttemptNumberFromCloud;
