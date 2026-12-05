@@ -264,8 +264,8 @@
         }
     </style>
 
-    <!-- CSDL Danh sách tài khoản học sinh dùng chung -->
-    <script src="accounts-data.js"></script>
+    <!-- CSDL Danh sách tài khoản học sinh dùng chung (tùy chọn, an toàn khi xóa) -->
+    <script src="accounts-data.js" onerror="window.STUDENT_ACCOUNTS=window.STUDENT_ACCOUNTS||{};"></script>
 
     <!-- Cấu hình hiển thị công thức Toán MathJax SVG -->
     <script>
@@ -315,6 +315,9 @@
     <script src="soide-core-modal.js"></script>
     <script src="soide-editor-preview.js"></script>
     <script src="soide-actions-cloud.js"></script>
+
+    <!-- MODULE QUẢN LÝ TÀI KHOẢN HỌC SINH (ĐỒNG BỘ CSDL SUPABASE CHO PHÒNG THI) -->
+    <script src="quan-ly-tai-khoan-hoc-sinh.js"></script>
 </head>
 <body>
     
