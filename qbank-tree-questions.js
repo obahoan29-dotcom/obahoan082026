@@ -3,7 +3,7 @@
 // MODULE 2/4 CỦA HỆ THỐNG NGÂN HÀNG ĐỀ:
 // - CỘT 1: CÂY THƯ MỤC KIẾN THỨC, NÚT ẨN/HIỆN NÚT CHỨC NĂNG & MA TRẬN 16 Ô
 // - CỘT 2:
-//   + NÚT "📥 Upload file JSON đề" XÒE RA 4 KHO CHỜ XẾP (TỰ DỰNG BẢNG ĐẸP + LỌC PLACEHOLDER)
+//   + NÚT "📥 Upload file JSON đề" XÒE RA 4 KHO CHỜ XẾP (TỰ DỰNG BẢNG ĐẸP + LỌC PLACEHOLDER + KHUNG CHỜ ẢNH TÔ MÀU)
 //   + NÚT "☁️ Lưu tự động" LƯU NGẦM TOÀN BỘ ẢNH NGÂN HÀNG LÊN GOOGLE DRIVE QUA GAS
 //   + BANNER TIẾN TRÌNH LƯU NGẦM RÕ NÉT + HUY HIỆU TRẠNG THÁI LƯU DRIVE NGAY TRÊN TIÊU ĐỀ CÂU HỎI
 //   + DUYỆT THƯ MỤC 3 CẤP + NÚT BACK + PHÂN TRANG 50 CÂU / TRANG
@@ -25,6 +25,74 @@ let _driveSyncBannerHideTimer = null;
 
 const QBANK_TREE_VIS_STORAGE_KEY = "qbank_tree_vis_prefs_v1";
 let _qbankTreeVisPrefs = null;
+
+function ensureWaitingImageBoxStyleInDOM() {
+    if (typeof document === "undefined" || !document.head) return;
+    if (document.getElementById("qb-waiting-img-box-styles")) return;
+    const style = document.createElement("style");
+    style.id = "qb-waiting-img-box-styles";
+    style.textContent = `
+        .qb-img-waiting-box {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin: 5px 0 4px 0;
+            padding: 11px 13px;
+            border-radius: 8px;
+            border: 2px dashed #f59e0b;
+            background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
+            color: #92400e;
+            cursor: pointer;
+            transition: 0.15s;
+            box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.2);
+        }
+        .qb-img-waiting-box:hover {
+            background: linear-gradient(135deg, #fde68a 0%, #fcd34d 100%);
+            border-color: #d97706;
+            transform: translateY(-1px);
+        }
+        .qb-img-waiting-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+        }
+        .qb-img-waiting-icon {
+            font-size: 24px;
+            line-height: 1;
+            flex-shrink: 0;
+        }
+        .qb-img-waiting-title {
+            font-size: 12px;
+            font-weight: 900;
+            color: #9a3412;
+        }
+        .qb-img-waiting-sub {
+            font-size: 10.5px;
+            font-weight: 700;
+            color: #b45309;
+            margin-top: 2px;
+        }
+        .qb-img-waiting-dismiss {
+            flex-shrink: 0;
+            background: rgba(255, 255, 255, 0.88);
+            color: #9a3412;
+            border: 1px solid #f59e0b;
+            border-radius: 6px;
+            padding: 3px 8px;
+            font-size: 10px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+        .qb-img-waiting-dismiss:hover {
+            background: #ffffff;
+            color: #dc2626;
+            border-color: #fca5a5;
+        }
+    `;
+    document.head.appendChild(style);
+}
 
 function cancelLeafAutoExpandTimer() {
     if (_qbankLeafHoverTimer) {
@@ -528,12 +596,21 @@ async function executeTransferClassExamToKho(quizId, categoryId, itemId, targetK
         let transferredImageCount = 0;
         const importedQuestions = rawQuestions.map((item, idx) => {
             const q = JSON.parse(JSON.stringify(item));
+            const origImgKey = String(q.imageKey || "").trim();
+            const rawOrigUrl = (q.imageUrl || (origImgKey && rawImages[origImgKey]) || "").trim();
             const resolvedImgUrl = resolveQbankImageUrl(q, rawImages);
             const isValidImg = Boolean(
                 resolvedImgUrl &&
                 !isBase64DataUrl(resolvedImgUrl) &&
                 !(typeof isPlaceholderImageUrl === "function" && isPlaceholderImageUrl(resolvedImgUrl))
             );
+            const hadImageSlot = Boolean(
+                q.needsImage === true ||
+                (origImgKey !== "" && !/^img_q_qb_/i.test(origImgKey)) ||
+                (rawOrigUrl && typeof isPlaceholderImageUrl === "function" && isPlaceholderImageUrl(rawOrigUrl)) ||
+                /\[CÂU NÀY CÓ ẢNH/i.test(q.question || "")
+            );
+
             q.id = `qb_${nowTs}_${idx + 1}_${Math.floor(Math.random() * 1000)}`;
             q.origIndex = idx + 1;
             q.sourceExam = examTitle;
@@ -546,9 +623,11 @@ async function executeTransferClassExamToKho(quizId, categoryId, itemId, targetK
             q.level = (typeof normalizeQbankLevel === "function") ? normalizeQbankLevel(q.level) : (q.level || "nb");
             normalizeQuestionAnswerOnTransfer(q);
             if (typeof normalizeQbankQuestionTables === "function") normalizeQbankQuestionTables(q);
+
             if (isValidImg) {
                 const uniqueImgKey = `img_q_${q.id}`;
                 q.imageUrl = resolvedImgUrl; q.imageKey = uniqueImgKey;
+                q.needsImage = true;
                 if (typeof window.isCloudinaryUrl === "function" && window.isCloudinaryUrl(resolvedImgUrl) && !q.imageCloudinaryUrl) {
                     q.imageCloudinaryUrl = resolvedImgUrl;
                 } else if (typeof window.isImgbbUrl === "function" && window.isImgbbUrl(resolvedImgUrl) && !q.imageImgbbUrl) {
@@ -558,6 +637,7 @@ async function executeTransferClassExamToKho(quizId, categoryId, itemId, targetK
                 transferredImageCount++;
             } else {
                 q.imageUrl = ""; q.imageKey = `img_q_${q.id}`;
+                if (hadImageSlot && !q.needsImageDismissed) q.needsImage = true;
             }
             return q;
         });
@@ -899,7 +979,8 @@ async function importFilesIntoPendingKho(fileList, khoId) {
 
         const importedQ = itemBatch.rawQ.map((item, idx) => {
             const q = JSON.parse(JSON.stringify(item));
-            const origImgKey = q.imageKey || "";
+            const origImgKey = String(q.imageKey || "").trim();
+            const rawOrigUrl = (q.imageUrl || (origImgKey && itemBatch.parsedImages && itemBatch.parsedImages[origImgKey]) || "").trim();
             const origBk = (origImgKey && itemBatch.parsedImagesBackup && itemBatch.parsedImagesBackup[origImgKey]) ? itemBatch.parsedImagesBackup[origImgKey] : null;
             const resolvedImgUrl = resolveQbankImageUrl(q, itemBatch.parsedImages);
             const isValidImg = Boolean(
@@ -907,6 +988,13 @@ async function importFilesIntoPendingKho(fileList, khoId) {
                 !isBase64DataUrl(resolvedImgUrl) &&
                 !(typeof isPlaceholderImageUrl === "function" && isPlaceholderImageUrl(resolvedImgUrl))
             );
+            const hadImageSlot = Boolean(
+                q.needsImage === true ||
+                (origImgKey !== "" && !/^img_q_qb_/i.test(origImgKey)) ||
+                (rawOrigUrl && typeof isPlaceholderImageUrl === "function" && isPlaceholderImageUrl(rawOrigUrl)) ||
+                /\[CÂU NÀY CÓ ẢNH/i.test(q.question || "")
+            );
+
             q.id = `qb_${ts}_${idx + 1}_${Math.floor(Math.random() * 1000)}`;
             q.origIndex = idx + 1;
             q.sourceExam = itemBatch.examTitle;
@@ -924,6 +1012,7 @@ async function importFilesIntoPendingKho(fileList, khoId) {
             if (isValidImg) {
                 const uniqueImgKey = `img_q_${q.id}`;
                 q.imageUrl = resolvedImgUrl; q.imageKey = uniqueImgKey;
+                q.needsImage = true;
                 if (typeof window.isCloudinaryUrl === "function" && window.isCloudinaryUrl(resolvedImgUrl) && !q.imageCloudinaryUrl) {
                     q.imageCloudinaryUrl = resolvedImgUrl;
                 } else if (typeof window.isImgbbUrl === "function" && window.isImgbbUrl(resolvedImgUrl) && !q.imageImgbbUrl) {
@@ -932,6 +1021,7 @@ async function importFilesIntoPendingKho(fileList, khoId) {
                 qbankState.imagesMap[uniqueImgKey] = resolvedImgUrl;
             } else {
                 q.imageUrl = ""; q.imageKey = `img_q_${q.id}`;
+                if (hadImageSlot && !q.needsImageDismissed) q.needsImage = true;
             }
             return q;
         });
@@ -2476,7 +2566,19 @@ function syncDriveMetadataToAllActiveStores(qId, sourceQ) {
     }
 }
 
+function dismissQBankWaitingBox(qId, event) {
+    if (event) { event.preventDefault(); event.stopPropagation(); }
+    const q = (qbankState.rawQuestions || []).find(x => x && String(x.id) === String(qId));
+    if (!q) return;
+    q.needsImage = false;
+    q.needsImageDismissed = true;
+    saveQbankDraftState(false);
+    renderQbankQuestions();
+    showQbankToast("👌 Đã ẩn khung chờ ảnh cho câu này.", "info");
+}
+
 function renderQbankCardHtml(q, idx) {
+    ensureWaitingImageBoxStyleInDOM();
     const letters = ["A", "B", "C", "D"];
     const isChecked = qbankState.selectedQuestionIds.has(String(q.id));
     const p = getQbankQuestionPart(q), levelText = getQbankLevelLabel(q.level || "nb");
@@ -2486,11 +2588,31 @@ function renderQbankCardHtml(q, idx) {
     const imgUrl = resolveQbankImageUrl(q, qbankState.imagesMap);
     const safeQId = safeQbankJsArg(q.id);
     const hasAnyImgOrDrive = Boolean(imgUrl || q.imageDriveFileId || q.imageBackupUrl || (q.imageDrivePath && q.imageDriveFilename));
+    const needsImageWaitingBox = Boolean(
+        !imgUrl &&
+        !q.needsImageDismissed &&
+        (q.needsImage === true || /\[CÂU NÀY CÓ ẢNH/i.test(q.question || ""))
+    );
     const driveBadgeHtml = buildDriveBackupBadgeHtml(q, imgUrl, safeQId, "qbank");
     const headerDriveBadgeHtml = buildHeaderDriveStatusBadgeHtml(q, imgUrl, safeQId, "qbank");
     const sourceBadgeHtml = (typeof window.buildQbankImageSourceBadgeHtml === "function")
         ? window.buildQbankImageSourceBadgeHtml(q, imgUrl, "qbank")
         : "";
+
+    const imageDisplayHtml = imgUrl
+        ? `<div style="text-align:center; margin:4px 0;"><div class="qb-img-outer-wrap"><img id="qbank-img-el-${escapeQbankAttr(q.id)}" src="${escapeQbankAttr(imgUrl)}" onerror="handleQbankImgError(this, '${safeQId}')" style="max-height:140px; border-radius:6px; border:1px solid #cbd5e1;" alt="Hình minh họa">${sourceBadgeHtml}</div></div>`
+        : (needsImageWaitingBox
+            ? `<div class="qb-img-waiting-box" id="qb-waiting-box-${escapeQbankAttr(q.id)}" onclick="triggerQBankPaste('${safeQId}', '${safeQbankJsArg(imgKey)}')" title="Câu này cần ảnh minh họa — Bấm vào khung màu này rồi nhấn Ctrl+V để dán ảnh (hoặc bấm 📁 Tệp ở trên)">
+                   <div class="qb-img-waiting-left">
+                       <span class="qb-img-waiting-icon">🖼️</span>
+                       <div>
+                           <div class="qb-img-waiting-title">KHUNG CHỜ ẢNH — CÂU NÀY CÓ HÌNH MINH HỌA</div>
+                           <div class="qb-img-waiting-sub">Bấm vào đây rồi nhấn <b>Ctrl + V</b> (hoặc bấm <b>📁 Tệp</b>) — Khung này sẽ tự mất khi có ảnh</div>
+                       </div>
+                   </div>
+                   <button type="button" class="qb-img-waiting-dismiss" onclick="dismissQBankWaitingBox('${safeQId}', event)" title="Ẩn khung chờ nếu câu này không cần ảnh">✕ Bỏ khung</button>
+               </div>`
+            : "");
 
     const uploaderHtml = `
         <div class="qbank-img-tool-zone" id="zone-qbank-${escapeQbankAttr(q.id)}" tabindex="0" title="Bấm vào đây rồi ấn Ctrl+V để dán ảnh" style="display:flex; align-items:center; flex-wrap:wrap; gap:5px; background:#f8fafc; padding:3px 6px; border-radius:5px; border:1px dashed #cbd5e1; margin-top:4px;">
@@ -2503,7 +2625,7 @@ function renderQbankCardHtml(q, idx) {
             ${hasAnyImgOrDrive ? `<button type="button" class="btn-qbank-img" style="background:#fee2e2; color:#dc2626;" onclick="deleteQBankImg('${safeQId}', '${safeQbankJsArg(imgKey)}')">🗑 Xóa</button>` : ""}
             <span id="status-qbank-${escapeQbankAttr(q.id)}" style="font-size:10px; font-weight:800; margin-left:auto;"></span>
         </div>
-        ${imgUrl ? `<div style="text-align:center; margin:4px 0;"><div class="qb-img-outer-wrap"><img id="qbank-img-el-${escapeQbankAttr(q.id)}" src="${escapeQbankAttr(imgUrl)}" onerror="handleQbankImgError(this, '${safeQId}')" style="max-height:140px; border-radius:6px; border:1px solid #cbd5e1;" alt="Hình minh họa">${sourceBadgeHtml}</div></div>` : ""}
+        ${imageDisplayHtml}
     `;
 
     let contentDetailsHtml = "";
@@ -2544,6 +2666,7 @@ function renderQbankCardHtml(q, idx) {
 }
 
 function renderQbankQuestions() {
+    ensureWaitingImageBoxStyleInDOM();
     ensureQbankPendingExamsIntegrity();
     recomputeAllMatrixIds();
     renderQbankHeaderAndMidExamTitle();
@@ -3086,6 +3209,7 @@ async function uploadQBankImage(file, qId, imgKey) {
             qbankState.imagesMap[imgKey] = res.primaryUrl;
             q.imageUrl = res.primaryUrl;
             q.imageKey = imgKey;
+            delete q.needsImageDismissed;
 
             saveQbankDraftState(false);
             renderQbankQuestions();
@@ -3102,6 +3226,7 @@ async function uploadQBankImage(file, qId, imgKey) {
             qbankState.imagesMap[imgKey] = directUrl;
             q.imageUrl = directUrl;
             q.imageKey = imgKey;
+            delete q.needsImageDismissed;
             if (typeof window.isCloudinaryUrl === "function" && window.isCloudinaryUrl(directUrl)) q.imageCloudinaryUrl = directUrl;
             saveQbankDraftState(false);
             renderQbankQuestions();
@@ -3339,6 +3464,7 @@ window.handleQBankImgSelect = handleQBankImgSelect;
 window.reloadQBankImg = reloadQBankImg;
 window.backupSingleQbankImageToDrive = backupSingleQbankImageToDrive;
 window.deleteQBankImg = deleteQBankImg;
+window.dismissQBankWaitingBox = dismissQBankWaitingBox;
 window.buildHeaderDriveStatusBadgeHtml = buildHeaderDriveStatusBadgeHtml;
 window.buildDriveBackupBadgeHtml = buildDriveBackupBadgeHtml;
 window.showDriveSavedInfoToast = showDriveSavedInfoToast;
