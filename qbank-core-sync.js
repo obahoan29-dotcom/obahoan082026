@@ -3,7 +3,8 @@
 // MODULE 1/4 CỦA HỆ THỐNG NGÂN HÀNG ĐỀ:
 // - LƯU MỖI CÂU HỎI = 1 DÒNG TRONG BẢNG RIÊNG qbank_questions (PHÂN TRANG + DIFF SYNC)
 // - ĐỒNG BỘ & BẢO LƯU METADATA LINK CLOUDINARY / IMGBB CŨ / GOOGLE DRIVE (imagesBackupMap)
-// - CHẶN TRIỆT ĐỂ ẢNH BASE64 LỌT VÀO SUPABASE
+// - CHẶN TRIỆT ĐỂ ẢNH BASE64 LỌT VÀO SUPABASE & LỌC BỎ LINK PLACEHOLDER ẢO
+// - TỰ ĐỘNG DỰNG BẢNG ĐẸP (LaTeX tabular, Markdown |...|, Mẫu số liệu gạch đầu dòng)
 // - BẢO VỆ CHỐNG GHI ĐÈ MẤT DỮ LIỆU CLOUD KHI CACHE LOCAL RỖNG / ĐẦY QUOTA
 // - TỰ PHỤC HỒI ẢNH ĐA TẦNG KHI LỖI THAY VÌ ẨN MẤT ẢNH
 // - TỰ ĐỘNG KÍCH HOẠT SAO LƯU NGẦM TOÀN BỘ ẢNH LÊN GOOGLE DRIVE KHI MỞ NGÂN HÀNG
@@ -137,7 +138,7 @@ let _qbankSyncedFingerprints = new Map();
 let _qbankAutoDriveLaunchTimer = null;
 
 // ============================================================================
-// 0. TIỆN ÍCH 4 KHO CHỜ XẾP, LỌC CHẶN BASE64 & ĐỒNG BỘ ẢNH DỰ PHÒNG
+// 0. TIỆN ÍCH 4 KHO CHỜ XẾP, LỌC CHẶN BASE64, LINK PLACEHOLDER & ĐỒNG BỘ ẢNH
 // ============================================================================
 function getPendingKhoMeta(khoId) {
     return QBANK_PENDING_KHOS.find(k => k.id === khoId) || QBANK_PENDING_KHOS[1];
@@ -156,6 +157,12 @@ function isBase64DataUrl(val) {
     return typeof val === "string" && /^\s*data:/i.test(val);
 }
 
+function isPlaceholderImageUrl(val) {
+    if (!val || typeof val !== "string") return false;
+    const s = val.trim().toLowerCase();
+    return s.includes("i.ibb.co/placeholder/") || s.includes("/placeholder/");
+}
+
 function sanitizeImagesMapNoBase64(map) {
     const clean = {};
     let removedCount = 0;
@@ -165,6 +172,9 @@ function sanitizeImagesMapNoBase64(map) {
             if (!v || typeof v !== "string") continue;
             if (isBase64DataUrl(v)) {
                 removedCount++;
+                continue;
+            }
+            if (isPlaceholderImageUrl(v)) {
                 continue;
             }
             clean[k] = v.trim();
@@ -180,6 +190,8 @@ function stripBase64FromQuestions(questions) {
         if (q.imageUrl && isBase64DataUrl(q.imageUrl)) {
             q.imageUrl = "";
             removedCount++;
+        } else if (q.imageUrl && isPlaceholderImageUrl(q.imageUrl)) {
+            q.imageUrl = "";
         }
         if (q.imageBackupUrl && isBase64DataUrl(q.imageBackupUrl)) {
             q.imageBackupUrl = "";
@@ -192,17 +204,18 @@ function rebuildQbankImagesBackupMap() {
     const map = {};
     const prev = (qbankState.imagesBackupMap && typeof qbankState.imagesBackupMap === "object") ? qbankState.imagesBackupMap : {};
     const isCloud = (u) => typeof u === "string" && /(?:res\.cloudinary\.com|cloudinary\.com)/i.test(u);
-    const isImgbb = (u) => typeof u === "string" && /(?:ibb\.co|imgbb\.com)/i.test(u);
+    const isImgbb = (u) => typeof u === "string" && /(?:ibb\.co|imgbb\.com)/i.test(u) && !isPlaceholderImageUrl(u);
 
     (qbankState.rawQuestions || []).forEach((q, idx) => {
         if (!q) return;
         const imgKey = q.imageKey || `img_q_${q.id}`;
-        const primaryUrl = (q.imageUrl && !isBase64DataUrl(q.imageUrl)) ? q.imageUrl : ((qbankState.imagesMap && qbankState.imagesMap[imgKey]) || "");
+        const rawP = (q.imageUrl && !isBase64DataUrl(q.imageUrl) && !isPlaceholderImageUrl(q.imageUrl)) ? q.imageUrl : ((qbankState.imagesMap && qbankState.imagesMap[imgKey]) || "");
+        const primaryUrl = isPlaceholderImageUrl(rawP) ? "" : rawP;
         const prevMeta = prev[imgKey] || {};
         const cloudinaryUrl = (q.imageCloudinaryUrl && !isBase64DataUrl(q.imageCloudinaryUrl))
             ? q.imageCloudinaryUrl
             : (prevMeta.cloudinaryUrl || (isCloud(primaryUrl) ? primaryUrl : (isCloud(prevMeta.primaryUrl) ? prevMeta.primaryUrl : "")));
-        const imgbbUrl = (q.imageImgbbUrl && !isBase64DataUrl(q.imageImgbbUrl))
+        const imgbbUrl = (q.imageImgbbUrl && !isBase64DataUrl(q.imageImgbbUrl) && !isPlaceholderImageUrl(q.imageImgbbUrl))
             ? q.imageImgbbUrl
             : (prevMeta.imgbbUrl || (isImgbb(primaryUrl) ? primaryUrl : (isImgbb(prevMeta.primaryUrl) ? prevMeta.primaryUrl : "")));
         const backupUrl = q.imageBackupUrl || prevMeta.backupUrl || "";
@@ -323,6 +336,550 @@ function ensureQbankPendingExamsIntegrity() {
 }
 
 // ============================================================================
+// 0.5. BỘ MÁY TỰ ĐỘNG DỰNG BẢNG ĐẸP (LaTeX tabular, Markdown, Mẫu số liệu)
+// ============================================================================
+function ensureQbankTableStylesInDOM() {
+    if (typeof document === "undefined" || !document.head) return;
+    if (document.getElementById("qb-data-table-injected-styles")) return;
+    const style = document.createElement("style");
+    style.id = "qb-data-table-injected-styles";
+    style.textContent = `
+        .qb-table-scroll {
+            width: 100%;
+            overflow-x: auto;
+            margin: 7px 0;
+            text-align: center;
+        }
+        table.qb-data-table {
+            border-collapse: collapse;
+            margin: 0 auto;
+            background: #ffffff;
+            font-size: 12px;
+            line-height: 1.35;
+            min-width: 280px;
+            max-width: 100%;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+        }
+        table.qb-data-table th,
+        table.qb-data-table td {
+            border: 1px solid #64748b;
+            padding: 5px 10px;
+            text-align: center;
+            vertical-align: middle;
+            white-space: nowrap;
+        }
+        table.qb-data-table th {
+            background: #e0f2fe;
+            color: #0f172a;
+            font-weight: 800;
+        }
+        table.qb-data-table td.qb-row-label,
+        table.qb-data-table th.qb-row-label {
+            background: #f1f5f9;
+            color: #0f172a;
+            font-weight: 800;
+            text-align: left;
+            white-space: normal;
+            min-width: 90px;
+        }
+        table.qb-data-table tr:nth-child(even) td:not(.qb-row-label) {
+            background: #f8fafc;
+        }
+        .qb-table-caption {
+            font-size: 11.5px;
+            font-weight: 800;
+            color: #0369a1;
+            margin: 4px 0 2px 0;
+            text-align: center;
+        }
+    `;
+    document.head.appendChild(style);
+}
+
+if (typeof document !== "undefined") {
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", ensureQbankTableStylesInDOM);
+    } else {
+        ensureQbankTableStylesInDOM();
+    }
+}
+
+function cleanCellLatexTextOutsideMath(rawCell) {
+    if (!rawCell) return "";
+    let s = String(rawCell).trim();
+    const mathTokens = [];
+    s = s.replace(/\$\$[\s\S]*?\$\$|\$[^$\r\n]*?\$/g, (m) => {
+        const tok = `__QBM_${mathTokens.length}__`;
+        mathTokens.push(m);
+        return tok;
+    });
+    s = s.replace(/\\textbf\{([^{}]*)\}/g, "<b>$1</b>");
+    s = s.replace(/\\textit\{([^{}]*)\}/g, "<i>$1</i>");
+    s = s.replace(/\\text\{([^{}]*)\}/g, "$1");
+    s = s.replace(/\\mathrm\{([^{}]*)\}/g, "$1");
+    s = s.replace(/\\centering\b/g, "");
+    s = s.replace(/\s+/g, " ").trim();
+    return s.replace(/__QBM_(\d+)__/g, (_, i) => mathTokens[Number(i)] || "");
+}
+
+function splitLatexRowCellsSafe(rowStr) {
+    const cells = [];
+    let cur = "";
+    let braceDepth = 0;
+    let inDollar = false;
+    for (let i = 0; i < rowStr.length; i++) {
+        const ch = rowStr[i];
+        const prev = i > 0 ? rowStr[i - 1] : "";
+        if (ch === "\\" && i + 1 < rowStr.length) {
+            cur += ch + rowStr[i + 1];
+            i++;
+            continue;
+        }
+        if (ch === "$" && prev !== "\\") {
+            inDollar = !inDollar;
+            cur += ch;
+            continue;
+        }
+        if (!inDollar) {
+            if (ch === "{") braceDepth++;
+            else if (ch === "}" && braceDepth > 0) braceDepth--;
+            else if (ch === "&" && braceDepth === 0) {
+                cells.push(cur.trim());
+                cur = "";
+                continue;
+            }
+        }
+        cur += ch;
+    }
+    cells.push(cur.trim());
+    return cells;
+}
+
+function splitLatexTableRowsSafe(bodyStr) {
+    const rows = [];
+    let cur = "";
+    let braceDepth = 0;
+    let envDepth = 0;
+    for (let i = 0; i < bodyStr.length; i++) {
+        if (bodyStr.startsWith("\\begin{", i)) envDepth++;
+        else if (bodyStr.startsWith("\\end{", i) && envDepth > 0) envDepth--;
+
+        const ch = bodyStr[i];
+        if (ch === "{") braceDepth++;
+        else if (ch === "}" && braceDepth > 0) braceDepth--;
+
+        if (ch === "\\" && bodyStr[i + 1] === "\\" && braceDepth === 0 && envDepth === 0) {
+            rows.push(cur.trim());
+            cur = "";
+            i++;
+            // Bỏ qua tham số khoảng cách tùy chọn kiểu \\[4pt]
+            if (bodyStr[i + 1] === "[") {
+                const closeBr = bodyStr.indexOf("]", i + 1);
+                if (closeBr !== -1 && closeBr - i < 16) i = closeBr;
+            }
+            continue;
+        }
+        cur += ch;
+    }
+    if (cur.trim()) rows.push(cur.trim());
+    return rows;
+}
+
+function parseLatexTabularColAligns(colSpec) {
+    const aligns = [];
+    const s = String(colSpec || "");
+    for (let i = 0; i < s.length; i++) {
+        const ch = s[i];
+        if (ch === "{") {
+            let depth = 1;
+            while (i + 1 < s.length && depth > 0) {
+                i++;
+                if (s[i] === "{") depth++;
+                else if (s[i] === "}") depth--;
+            }
+            continue;
+        }
+        if (ch === "l") aligns.push("left");
+        else if (ch === "r") aligns.push("right");
+        else if (ch === "c" || ch === "p" || ch === "m" || ch === "b" || ch === "X") aligns.push("center");
+    }
+    return aligns;
+}
+
+function convertLatexTabularToHtmlTable(text) {
+    if (!text || !/\\begin\{tabular\}/i.test(text)) return text;
+    let out = String(text);
+
+    // Gỡ bọc $$...$$ hoặc \[...\] nếu chỉ bọc riêng \begin{tabular}
+    out = out.replace(/\$\$\s*(\\begin\{tabular\}[\s\S]*?\\end\{tabular\})\s*\$\$/gi, "$1");
+    out = out.replace(/\\\[\s*(\\begin\{tabular\}[\s\S]*?\\end\{tabular\})\s*\\\]/gi, "$1");
+
+    let idx = 0;
+    let result = "";
+    while (idx < out.length) {
+        const startPos = out.slice(idx).search(/\\begin\{tabular\}/i);
+        if (startPos === -1) {
+            result += out.slice(idx);
+            break;
+        }
+        const absStart = idx + startPos;
+        result += out.slice(idx, absStart);
+
+        let cursor = absStart + "\\begin{tabular}".length;
+        // Bỏ qua tham số tùy chọn [t] / [b] / [c]
+        while (cursor < out.length && /\s/.test(out[cursor])) cursor++;
+        if (out[cursor] === "[") {
+            const endOpt = out.indexOf("]", cursor);
+            if (endOpt !== -1) cursor = endOpt + 1;
+        }
+        while (cursor < out.length && /\s/.test(out[cursor])) cursor++;
+
+        // Đọc colSpec { ... } có thể chứa nested {p{2cm}}
+        let colSpec = "";
+        if (out[cursor] === "{") {
+            let depth = 1;
+            const specStart = cursor + 1;
+            while (cursor + 1 < out.length && depth > 0) {
+                cursor++;
+                if (out[cursor] === "{") depth++;
+                else if (out[cursor] === "}") depth--;
+            }
+            colSpec = out.slice(specStart, cursor);
+            cursor++;
+        }
+
+        const endTagRel = out.slice(cursor).search(/\\end\{tabular\}/i);
+        if (endTagRel === -1) {
+            result += out.slice(absStart);
+            break;
+        }
+        const bodyRaw = out.slice(cursor, cursor + endTagRel);
+        idx = cursor + endTagRel + "\\end{tabular}".length;
+
+        const aligns = parseLatexTabularColAligns(colSpec);
+        const rawRows = splitLatexTableRowsSafe(bodyRaw);
+        const parsedRows = [];
+
+        rawRows.forEach(r => {
+            let rowClean = r
+                .replace(/\\(?:hline|toprule|midrule|bottomrule)\b/gi, "")
+                .replace(/\\cline\{[^{}]*\}/gi, "")
+                .replace(/\\noalign\{[^{}]*\}/gi, "")
+                .trim();
+            if (!rowClean) return;
+            const cells = splitLatexRowCellsSafe(rowClean);
+            if (cells.length > 0 && cells.some(c => c !== "")) {
+                parsedRows.push(cells);
+            }
+        });
+
+        if (parsedRows.length === 0) {
+            result += out.slice(absStart, idx);
+            continue;
+        }
+
+        let html = `<div class="qb-table-scroll"><table class="qb-data-table">`;
+        parsedRows.forEach((cells, rIdx) => {
+            html += "<tr>";
+            cells.forEach((rawCell, cIdx) => {
+                let cellContent = rawCell;
+                let colspanAttr = "";
+                const mcMatch = cellContent.match(/^\\multicolumn\{(\d+)\}\{[^{}]*\}\{([\s\S]*)\}$/);
+                if (mcMatch) {
+                    colspanAttr = ` colspan="${parseInt(mcMatch[1], 10) || 1}"`;
+                    cellContent = mcMatch[2];
+                }
+                const renderedCell = cleanCellLatexTextOutsideMath(cellContent);
+                const tag = (rIdx === 0 || cIdx === 0) ? "th" : "td";
+                const align = aligns[cIdx] || (cIdx === 0 ? "left" : "center");
+                const clsAttr = (cIdx === 0) ? ` class="qb-row-label"` : "";
+                const styleAlign = (align && align !== "center" && cIdx > 0) ? ` style="text-align:${align};"` : "";
+                html += `<${tag}${colspanAttr}${clsAttr}${styleAlign}>${renderedCell}</${tag}>`;
+            });
+            html += "</tr>";
+        });
+        html += `</table></div>`;
+        result += html;
+    }
+    return result;
+}
+
+function convertMarkdownTablesToHtml(text) {
+    if (!text || !text.includes("|")) return text;
+    const lines = String(text).split(/\r?\n/);
+    const out = [];
+    let i = 0;
+
+    const parseMdRow = (line) => {
+        let trimmed = line.trim();
+        if (trimmed.startsWith("|")) trimmed = trimmed.slice(1);
+        if (trimmed.endsWith("|")) trimmed = trimmed.slice(0, -1);
+        return trimmed.split("|").map(c => c.trim());
+    };
+    const isMdSepLine = (line) => {
+        const t = line.trim();
+        if (!t.includes("|") || !t.includes("-")) return false;
+        return /^[\|\s:\-]+$/.test(t) && parseMdRow(t).every(cell => /^:?-{2,}:?$/.test(cell) || cell === "");
+    };
+
+    while (i < lines.length) {
+        if (
+            i + 1 < lines.length &&
+            lines[i].includes("|") &&
+            isMdSepLine(lines[i + 1])
+        ) {
+            const headers = parseMdRow(lines[i]);
+            if (headers.length >= 2) {
+                const bodyRows = [];
+                let j = i + 2;
+                while (j < lines.length && lines[j].trim().includes("|") && !isMdSepLine(lines[j])) {
+                    bodyRows.push(parseMdRow(lines[j]));
+                    j++;
+                }
+                let html = `<div class="qb-table-scroll"><table class="qb-data-table"><tr>`;
+                headers.forEach((h, cIdx) => {
+                    html += `<th${cIdx === 0 ? ' class="qb-row-label"' : ""}>${h}</th>`;
+                });
+                html += `</tr>`;
+                bodyRows.forEach(row => {
+                    html += `<tr>`;
+                    for (let cIdx = 0; cIdx < headers.length; cIdx++) {
+                        const val = row[cIdx] !== undefined ? row[cIdx] : "";
+                        html += cIdx === 0 ? `<th class="qb-row-label">${val}</th>` : `<td>${val}</td>`;
+                    }
+                    html += `</tr>`;
+                });
+                html += `</table></div>`;
+                out.push(html);
+                i = j;
+                continue;
+            }
+        }
+        out.push(lines[i]);
+        i++;
+    }
+    return out.join("\n");
+}
+
+function inferGroupedTableHeaders(contextBefore, commonUnit, intervals) {
+    const ctx = String(contextBefore || "").slice(-260).toLowerCase();
+    let row1 = "Nhóm";
+    if (/chiều cao/.test(ctx)) {
+        const unit = /\bcm\b/.test(ctx) ? " ($\\text{cm}$)" : (/\bm\b/.test(ctx) ? " ($\\text{m}$)" : "");
+        row1 = "Chiều cao" + unit;
+    } else if (/cân nặng/.test(ctx)) {
+        const hasKgInIntervals = intervals.some(iv => /kg/i.test(iv));
+        const unit = (!hasKgInIntervals && /\b(kg|kilôgam|kilogram)\b/i.test(ctx)) ? " ($\\text{kg}$)" : "";
+        row1 = "Cân nặng" + unit;
+    } else if (/tuổi/.test(ctx)) {
+        row1 = /khoảng tuổi/.test(ctx) ? "Khoảng tuổi" : "Nhóm tuổi";
+    } else if (/thời gian/.test(ctx)) {
+        const hasUnitInIntervals = intervals.some(iv => /(phút|giờ)/i.test(iv));
+        let unit = "";
+        if (!hasUnitInIntervals) {
+            if (/phút/.test(ctx)) unit = " (phút)";
+            else if (/giờ/.test(ctx)) unit = " (giờ)";
+        }
+        row1 = "Thời gian" + unit;
+    } else if (/chi phí|tiền/.test(ctx)) {
+        const unit = /triệu đồng/.test(ctx) ? " (triệu đồng)" : (/nghìn đồng/.test(ctx) ? " (nghìn đồng)" : "");
+        row1 = "Chi phí" + unit;
+    } else if (/quãng đường/.test(ctx)) {
+        const unit = /\bkm\b/.test(ctx) ? " ($\\text{km}$)" : "";
+        row1 = "Quãng đường" + unit;
+    } else if (/điểm/.test(ctx)) {
+        row1 = "Điểm";
+    } else if (/thu nhập|lương/.test(ctx)) {
+        row1 = "Thu nhập";
+    } else if (/nhiệt độ/.test(ctx)) {
+        row1 = "Nhiệt độ";
+    }
+
+    let row2 = "Tần số";
+    if (commonUnit) {
+        const capUnit = commonUnit.trim();
+        row2 = /^số\s/i.test(capUnit) ? capUnit : `Số ${capUnit}`;
+    } else if (/bé trai|bé gái|trẻ/.test(ctx)) {
+        row2 = /bé trai/.test(ctx) ? "Số bé trai" : "Số trẻ";
+    } else if (/học sinh/.test(ctx)) {
+        row2 = "Số học sinh";
+    } else if (/học viên/.test(ctx)) {
+        row2 = "Số học viên";
+    } else if (/giáo viên/.test(ctx)) {
+        row2 = "Số giáo viên";
+    } else if (/người/.test(ctx)) {
+        row2 = "Số người";
+    }
+    return { row1, row2 };
+}
+
+function extractCommonValueUnit(rawValues) {
+    if (!rawValues || rawValues.length < 2) return { cleanValues: rawValues, unit: "" };
+    const splitItems = rawValues.map(v => {
+        const s = String(v || "").trim().replace(/[.,;]+$/, "");
+        const m = s.match(/^(\$?[^$\s]+\$?)\s+([a-zA-ZÀ-ỹ][a-zA-ZÀ-ỹ\s]{0,24})$/);
+        if (m) return { val: m[1].trim(), unit: m[2].trim() };
+        return { val: s, unit: "" };
+    });
+    const units = splitItems.map(x => x.unit).filter(Boolean);
+    if (units.length >= Math.max(2, Math.ceil(rawValues.length * 0.7))) {
+        const firstU = units[0].toLowerCase();
+        if (units.every(u => u.toLowerCase() === firstU)) {
+            return {
+                cleanValues: splitItems.map(x => x.val),
+                unit: units[0]
+            };
+        }
+    }
+    return { cleanValues: rawValues.map(v => String(v || "").trim().replace(/[.,;]+$/, "")), unit: "" };
+}
+
+function convertGroupedBulletsToHtmlTables(text) {
+    if (!text || !/[\[\(][^\]\)\r\n]+;[^\]\)\r\n]+[\]\)]/.test(text)) return text;
+    const lines = String(text).split(/\r?\n/);
+    const out = [];
+    let i = 0;
+
+    // Mẫu A: nhiều cặp trên cùng 1 dòng (VD Câu 50: "- Bảng $A$ (lớp $12\text{A}$): $[0; 2)$: $3$; $[2; 4)$: $5$; ...")
+    const parseMultiPairLine = (line) => {
+        const mLine = line.match(/^\s*[-•*]\s*([^:\r\n]+?)\s*:\s*(.+)$/);
+        if (!mLine) return null;
+        const label = mLine[1].trim();
+        const rest = mLine[2].trim();
+        // Đảm bảo đây không phải 1 dòng khoảng đơn (- $[a; b)$: $n$)
+        if (/^\$?\s*[\[\(]/.test(label)) return null;
+        const pairs = [];
+        const pairRe = /(\$?\s*[\[\(][^\]\)\r\n;]+;[^\]\)\r\n]+[\]\)]\s*(?:\\text\{[^{}]*\}\s*\$?|\$)?[^:\r\n;]{0,20}?)\s*:\s*([^;\r\n]+)/g;
+        let pm;
+        while ((pm = pairRe.exec(rest)) !== null) {
+            pairs.push({
+                interval: pm[1].trim(),
+                val: pm[2].trim().replace(/[.,;]+$/, "")
+            });
+        }
+        if (pairs.length < 2) return null;
+        return { label, pairs };
+    };
+
+    // Mẫu B: mỗi dòng là 1 khoảng (VD: "- $[150; 155)$: $6$ học sinh")
+    const parseSinglePairLine = (line) => {
+        const m = line.match(/^\s*[-•*]\s*(?:Nhóm\s*)?(\$?\s*[\[\(][^\]\)\r\n;]+;[^\]\)\r\n]+[\]\)]\s*(?:\\text\{[^{}]*\}\s*\$?|\$)?[^\r\n:]{0,25}?)\s*:\s*(.+?)\s*$/);
+        if (!m) return null;
+        return { interval: m[1].trim(), rawVal: m[2].trim() };
+    };
+
+    while (i < lines.length) {
+        // Kiểm tra Mẫu A (>= 1 dòng multi-pair)
+        const firstMulti = parseMultiPairLine(lines[i]);
+        if (firstMulti) {
+            const multiRows = [firstMulti];
+            let j = i + 1;
+            while (j < lines.length) {
+                const nextM = parseMultiPairLine(lines[j]);
+                if (!nextM) break;
+                multiRows.push(nextM);
+                j++;
+            }
+            const firstCols = multiRows[0].pairs.map(p => p.interval);
+            const sameCols = multiRows.every(r =>
+                r.pairs.length === firstCols.length &&
+                r.pairs.every((p, idx) => p.interval.replace(/\s+/g, "") === firstCols[idx].replace(/\s+/g, ""))
+            );
+
+            if (sameCols) {
+                const { row1 } = inferGroupedTableHeaders(out.join("\n"), "", firstCols);
+                let html = `<div class="qb-table-scroll"><table class="qb-data-table"><tr><th class="qb-row-label">${row1 === "Nhóm" ? "Nhóm / Điểm" : row1}</th>`;
+                firstCols.forEach(c => { html += `<th>${c}</th>`; });
+                html += `</tr>`;
+                multiRows.forEach(r => {
+                    html += `<tr><th class="qb-row-label">${r.label}</th>`;
+                    r.pairs.forEach(p => { html += `<td>${p.val}</td>`; });
+                    html += `</tr>`;
+                });
+                html += `</table></div>`;
+                out.push(html);
+            } else {
+                multiRows.forEach(r => {
+                    let html = `<div class="qb-table-caption">${r.label}</div><div class="qb-table-scroll"><table class="qb-data-table"><tr><th class="qb-row-label">Nhóm</th>`;
+                    r.pairs.forEach(p => { html += `<th>${p.interval}</th>`; });
+                    html += `</tr><tr><th class="qb-row-label">Tần số</th>`;
+                    r.pairs.forEach(p => { html += `<td>${p.val}</td>`; });
+                    html += `</tr></table></div>`;
+                    out.push(html);
+                });
+            }
+            i = j;
+            continue;
+        }
+
+        // Kiểm tra Mẫu B (>= 2 dòng liên tiếp dạng khoảng ghép nhóm)
+        const firstSingle = parseSinglePairLine(lines[i]);
+        if (firstSingle) {
+            const items = [firstSingle];
+            let j = i + 1;
+            while (j < lines.length) {
+                const nextS = parseSinglePairLine(lines[j]);
+                if (!nextS) break;
+                items.push(nextS);
+                j++;
+            }
+            if (items.length >= 2) {
+                const intervals = items.map(x => x.interval);
+                const { cleanValues, unit } = extractCommonValueUnit(items.map(x => x.rawVal));
+                const { row1, row2 } = inferGroupedTableHeaders(out.join("\n"), unit, intervals);
+
+                let html = `<div class="qb-table-scroll"><table class="qb-data-table"><tr><th class="qb-row-label">${row1}</th>`;
+                intervals.forEach(iv => { html += `<th>${iv}</th>`; });
+                html += `</tr><tr><th class="qb-row-label">${row2}</th>`;
+                cleanValues.forEach(v => { html += `<td>${v}</td>`; });
+                html += `</tr></table></div>`;
+                out.push(html);
+                i = j;
+                continue;
+            }
+        }
+
+        out.push(lines[i]);
+        i++;
+    }
+    return out.join("\n");
+}
+
+function convertQuestionTablesToHtml(text) {
+    if (!text) return "";
+    let s = String(text);
+
+    // Bảo vệ các bảng <table> đã chuẩn để đảm bảo idempotent (chạy nhiều lần không bị biến đổi)
+    const existingTables = [];
+    s = s.replace(/<div[^>]*class=["'][^"']*qb-table-scroll[^"']*["'][^>]*>\s*<table[\s\S]*?<\/table>\s*<\/div>|<table[\s\S]*?<\/table>/gi, (m) => {
+        const tok = `__QB_EXISTING_TBL_${existingTables.length}__`;
+        let tbl = m;
+        if (!/qb-data-table/i.test(tbl)) {
+            tbl = tbl.replace(/<table\b/i, '<table class="qb-data-table"');
+        }
+        if (!/qb-table-scroll/i.test(tbl)) {
+            tbl = `<div class="qb-table-scroll">${tbl}</div>`;
+        }
+        existingTables.push(tbl);
+        return tok;
+    });
+
+    s = convertLatexTabularToHtmlTable(s);
+    s = convertMarkdownTablesToHtml(s);
+    s = convertGroupedBulletsToHtmlTables(s);
+
+    return s.replace(/__QB_EXISTING_TBL_(\d+)__/g, (_, i) => existingTables[Number(i)] || "");
+}
+
+function normalizeQbankQuestionTables(q) {
+    if (!q || typeof q !== "object") return q;
+    if (typeof q.question === "string" && q.question.trim() !== "") {
+        q.question = convertQuestionTablesToHtml(q.question);
+    }
+    return q;
+}
+
+// ============================================================================
 // 1. KIỂM TRA QUYỀN ADMIN
 // ============================================================================
 function isQbankAdminAuthorized() {
@@ -389,22 +946,68 @@ function safeQbankJsArg(val) {
     return String(val ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 }
 
-function qbFormatQuestionText(text) {
-    if (typeof formatQuestionText === "function") return formatQuestionText(text);
-    if (!text) return "";
-    let formatted = String(text).replace(/\\begin\{center\}/gi, '<div style="width:100%; overflow-x:auto; text-align:center; margin: 10px 0; padding-bottom: 5px;">');
-    formatted = formatted.replace(/\\end\{center\}/gi, "</div>");
-    formatted = formatted.replace(/\\begin\{tabular\}([\s\S]*?)\\end\{tabular\}/gi, function(m, c) {
-        return "$$ \\begin{array}" + c.replace(/\$/g, "").replace(/\\\(/g, "").replace(/\\\)/g, "") + "\\end{array} $$";
+function formatBoldMarkdownOutsideMath(str) {
+    if (!str || !str.includes("**")) return str;
+    const tokens = [];
+    let s = String(str).replace(/\$\$[\s\S]*?\$\$|\$[^$\r\n]*?\$/g, (m) => {
+        const tok = `__QBMATH_${tokens.length}__`;
+        tokens.push(m);
+        return tok;
     });
-    return formatted.replace(/(^|[^:])\/\/\s*([^\r\n<]+)/g, (m, p, c) => p + '<span style="color: #78350f; font-weight: 800;">// ' + c.trim() + "</span>");
+    s = s.replace(/\*\*([^*\r\n]+)\*\*/g, "<b>$1</b>");
+    return s.replace(/__QBMATH_(\d+)__/g, (_, i) => tokens[Number(i)] || "");
+}
+
+function qbFormatQuestionText(text) {
+    if (!text) return "";
+    ensureQbankTableStylesInDOM();
+
+    // Bước 1: Tự động dựng bảng đẹp (hỗ trợ cả dữ liệu cũ trong Supabase lẫn file mới)
+    let prepared = convertQuestionTablesToHtml(String(text));
+
+    // Bước 2: Bảo vệ các khối HTML <table> để không bị formatQuestionText hoặc \n -> <br> làm hỏng
+    const tableBlocks = [];
+    prepared = prepared.replace(/<div[^>]*class=["'][^"']*qb-table-scroll[^"']*["'][^>]*>\s*<table[\s\S]*?<\/table>\s*<\/div>|<table[\s\S]*?<\/table>|<div[^>]*class=["'][^"']*qb-table-caption[^"']*["'][^>]*>[\s\S]*?<\/div>/gi, (m) => {
+        const tok = `__QBANK_PROTECTED_TBL_${tableBlocks.length}__`;
+        tableBlocks.push(m);
+        return tok;
+    });
+
+    // Chuyển **chữ đậm** ngoài công thức toán
+    prepared = formatBoldMarkdownOutsideMath(prepared);
+
+    let formatted = "";
+    if (typeof formatQuestionText === "function") {
+        formatted = formatQuestionText(prepared);
+    } else {
+        formatted = prepared
+            .replace(/\\begin\{center\}/gi, '<div style="width:100%; overflow-x:auto; text-align:center; margin: 10px 0; padding-bottom: 5px;">')
+            .replace(/\\end\{center\}/gi, "</div>")
+            .replace(/(^|[^:])\/\/\s*([^\r\n<]+)/g, (m, p, c) => p + '<span style="color: #78350f; font-weight: 800;">// ' + c.trim() + "</span>");
+    }
+
+    // Bảo toàn xuống dòng gọn gàng ngoài công thức $$...$$ / thẻ block
+    const mathProtected = [];
+    formatted = String(formatted).replace(/\$\$[\s\S]*?\$\$|\\begin\{[\s\S]*?\\end\{[^}]+\}/g, (m) => {
+        const tok = `__QBANK_MATHBLK_${mathProtected.length}__`;
+        mathProtected.push(m);
+        return tok;
+    });
+    formatted = formatted
+        .replace(/\r?\n\s*(?=(?:__QBANK_PROTECTED_TBL_\d+__|<div\b))/g, "")
+        .replace(/(?:__QBANK_PROTECTED_TBL_\d+__|<\/div>)\s*\r?\n/g, (m) => m.replace(/\r?\n/g, ""))
+        .replace(/\r?\n/g, "<br>");
+    formatted = formatted.replace(/__QBANK_MATHBLK_(\d+)__/g, (_, i) => mathProtected[Number(i)] || "");
+
+    // Khôi phục lại toàn bộ bảng HTML nguyên vẹn
+    return formatted.replace(/__QBANK_PROTECTED_TBL_(\d+)__/g, (_, i) => tableBlocks[Number(i)] || "");
 }
 
 function normalizeDriveImageLinkIfNeeded(rawUrl) {
     if (!rawUrl) return "";
     const clean = String(rawUrl).trim();
     if (!clean) return "";
-    if (isBase64DataUrl(clean)) return "";
+    if (isBase64DataUrl(clean) || isPlaceholderImageUrl(clean)) return "";
     if (typeof toDirectGoogleDriveImageUrl === "function") return toDirectGoogleDriveImageUrl(clean);
     return clean;
 }
@@ -412,13 +1015,15 @@ function normalizeDriveImageLinkIfNeeded(rawUrl) {
 function resolveQbankImageUrl(q, imageMap) {
     if (!q) return "";
     const map = (imageMap && typeof imageMap === "object") ? imageMap : {};
-    if (q.imageUrl && String(q.imageUrl).trim() !== "" && !isBase64DataUrl(q.imageUrl)) return normalizeDriveImageLinkIfNeeded(q.imageUrl);
-    if (q.imageKey && map[q.imageKey] && String(map[q.imageKey]).trim() !== "" && !isBase64DataUrl(map[q.imageKey])) return normalizeDriveImageLinkIfNeeded(map[q.imageKey]);
+    const validExt = (u) => Boolean(u && String(u).trim() !== "" && !isBase64DataUrl(u) && !isPlaceholderImageUrl(u));
 
-    if (q.imageCloudinaryUrl && String(q.imageCloudinaryUrl).trim() !== "" && !isBase64DataUrl(q.imageCloudinaryUrl)) {
+    if (validExt(q.imageUrl)) return normalizeDriveImageLinkIfNeeded(q.imageUrl);
+    if (q.imageKey && validExt(map[q.imageKey])) return normalizeDriveImageLinkIfNeeded(map[q.imageKey]);
+
+    if (validExt(q.imageCloudinaryUrl)) {
         return normalizeDriveImageLinkIfNeeded(q.imageCloudinaryUrl);
     }
-    if (q.imageBackupUrl && String(q.imageBackupUrl).trim() !== "" && !isBase64DataUrl(q.imageBackupUrl)) {
+    if (validExt(q.imageBackupUrl)) {
         return normalizeDriveImageLinkIfNeeded(q.imageBackupUrl);
     }
     if (q.imageDriveFileId && String(q.imageDriveFileId).trim() !== "") {
@@ -429,9 +1034,9 @@ function resolveQbankImageUrl(q, imageMap) {
     const bKey = q.imageKey || `img_q_${q.id}`;
     if (backupMap[bKey]) {
         const bm = backupMap[bKey];
-        if (bm.primaryUrl && !isBase64DataUrl(bm.primaryUrl)) return normalizeDriveImageLinkIfNeeded(bm.primaryUrl);
-        if (bm.cloudinaryUrl && !isBase64DataUrl(bm.cloudinaryUrl)) return normalizeDriveImageLinkIfNeeded(bm.cloudinaryUrl);
-        if (bm.backupUrl && !isBase64DataUrl(bm.backupUrl)) return normalizeDriveImageLinkIfNeeded(bm.backupUrl);
+        if (validExt(bm.primaryUrl)) return normalizeDriveImageLinkIfNeeded(bm.primaryUrl);
+        if (validExt(bm.cloudinaryUrl)) return normalizeDriveImageLinkIfNeeded(bm.cloudinaryUrl);
+        if (validExt(bm.backupUrl)) return normalizeDriveImageLinkIfNeeded(bm.backupUrl);
         if (bm.driveFileId) return `https://lh3.googleusercontent.com/d/${bm.driveFileId}`;
     }
 
@@ -451,14 +1056,14 @@ function resolveQbankImageUrl(q, imageMap) {
             `cau_${idVal}`, `cau${idVal}`
         ];
         for (const k of possibleKeys) {
-            if (map[k] && String(map[k]).trim() !== "" && !isBase64DataUrl(map[k])) return normalizeDriveImageLinkIfNeeded(map[k]);
+            if (validExt(map[k])) return normalizeDriveImageLinkIfNeeded(map[k]);
         }
     }
 
     if (q.imageKey) {
         const lowerKey = String(q.imageKey).toLowerCase();
         for (const mKey in map) {
-            if (mKey.toLowerCase() === lowerKey && map[mKey] && String(map[mKey]).trim() !== "" && !isBase64DataUrl(map[mKey])) {
+            if (mKey.toLowerCase() === lowerKey && validExt(map[mKey])) {
                 return normalizeDriveImageLinkIfNeeded(map[mKey]);
             }
         }
@@ -501,15 +1106,22 @@ function handleQbankImgError(imgEl, qId = "") {
 
 function parseUniversalExamText(text) {
     if (!text) return null;
-    let clean = String(text).trim();
+    let clean = String(text).replace(/^\uFEFF/, "").trim();
     try { return JSON.parse(clean); } catch (e) {}
     try {
-        let scriptText = clean.replace(/^\s*(?:const|let|var)\s+[a-zA-Z0-9_$]+\s*=\s*/, "return ");
-        return new Function(scriptText)();
+        const body = clean
+            .replace(/^\s*(?:const|let|var)\s+[a-zA-Z0-9_$]+\s*=\s*/, "")
+            .replace(/;\s*(?:\/\*[\s\S]*?\*\/\s*|\/\/[^\r\n]*\s*)*$/, "")
+            .trim();
+        return new Function("return (\n" + body + "\n);")();
     } catch (e) {
-        clean = clean.replace(/^\s*(?:const|let|var)\s+[a-zA-Z0-9_$]+\s*=\s*/, "").trim().replace(/;?(\s*\/\*[\s\S]*?\*\/|\s*\/\/.*)*\s*$/, "").trim();
-        if (clean.endsWith(";")) clean = clean.slice(0, -1).trim();
-        try { return new Function("return (" + clean + ");")(); } catch (e2) { return null; }
+        try {
+            let fallback = clean.replace(/^\s*(?:const|let|var)\s+[a-zA-Z0-9_$]+\s*=\s*/, "").trim();
+            if (fallback.endsWith(";")) fallback = fallback.slice(0, -1).trim();
+            return new Function("return (" + fallback + ");")();
+        } catch (e2) {
+            return null;
+        }
     }
 }
 
@@ -827,7 +1439,7 @@ function serializeQbankQuestionRow(q) {
     const part = getQbankQuestionPart(q);
     const level = normalizeQbankLevel(q.level);
     const qCopy = JSON.parse(JSON.stringify(q));
-    if (qCopy.imageUrl && isBase64DataUrl(qCopy.imageUrl)) {
+    if (qCopy.imageUrl && (isBase64DataUrl(qCopy.imageUrl) || isPlaceholderImageUrl(qCopy.imageUrl))) {
         qCopy.imageUrl = "";
     }
     if (qCopy.imageBackupUrl && isBase64DataUrl(qCopy.imageBackupUrl)) {
@@ -882,7 +1494,7 @@ function deserializeQbankQuestionRow(row) {
     if (row.assigned_at) base.assignedAt = Number(row.assigned_at);
     else delete base.assignedAt;
 
-    if (base.imageUrl && isBase64DataUrl(base.imageUrl)) {
+    if (base.imageUrl && (isBase64DataUrl(base.imageUrl) || isPlaceholderImageUrl(base.imageUrl))) {
         base.imageUrl = "";
     }
     if (base.imageBackupUrl && isBase64DataUrl(base.imageBackupUrl)) {
@@ -1326,7 +1938,7 @@ async function loadQbankDraftState(onProgress = null) {
                     const cloudImages = sanitizeImagesMapNoBase64(metaVal.images || {}).clean;
                     const cloudBackupMap = (metaVal.imagesBackupMap && typeof metaVal.imagesBackupMap === "object") ? metaVal.imagesBackupMap : {};
                     cloudQuestions.forEach(q => {
-                        if (q.imageUrl && !isBase64DataUrl(q.imageUrl)) {
+                        if (q.imageUrl && !isBase64DataUrl(q.imageUrl) && !isPlaceholderImageUrl(q.imageUrl)) {
                             const k = q.imageKey || `img_q_${q.id}`;
                             if (!cloudImages[k]) cloudImages[k] = q.imageUrl;
                         }
@@ -1495,6 +2107,7 @@ async function applyQbankBackupPayload(parsed, sourceLabel = "Backup") {
     const incomingImages = sanitizeImagesMapNoBase64(parsed.images || {}).clean;
     const incomingImagesBackup = (parsed.imagesBackupMap && typeof parsed.imagesBackupMap === "object") ? parsed.imagesBackupMap : {};
     const strippedInQ = stripBase64FromQuestions(incomingQuestions);
+    incomingQuestions.forEach(q => normalizeQbankQuestionTables(q));
 
     if (mode === "overwrite") {
         if (incomingTree) qbankState.currentTree = incomingTree;
@@ -1790,6 +2403,7 @@ async function openQbankCreatorModal(options = {}) {
     const modal = document.getElementById("modal-qbank-creator");
     if (!modal) return;
 
+    ensureQbankTableStylesInDOM();
     modal.style.display = "flex";
     if (typeof ensureQbankMidEditControlsInDOM === "function") ensureQbankMidEditControlsInDOM();
     if (typeof ensureQbankUploadDropdownInDOM === "function") ensureQbankUploadDropdownInDOM();
@@ -1935,10 +2549,17 @@ window.QBANK_PENDING_KHOS = QBANK_PENDING_KHOS;
 window.getPendingKhoMeta = getPendingKhoMeta;
 window.guessPendingKhoId = guessPendingKhoId;
 window.isBase64DataUrl = isBase64DataUrl;
+window.isPlaceholderImageUrl = isPlaceholderImageUrl;
 window.sanitizeImagesMapNoBase64 = sanitizeImagesMapNoBase64;
 window.stripBase64FromQuestions = stripBase64FromQuestions;
 window.rebuildQbankImagesBackupMap = rebuildQbankImagesBackupMap;
 window.ensureQbankPendingExamsIntegrity = ensureQbankPendingExamsIntegrity;
+window.ensureQbankTableStylesInDOM = ensureQbankTableStylesInDOM;
+window.convertLatexTabularToHtmlTable = convertLatexTabularToHtmlTable;
+window.convertMarkdownTablesToHtml = convertMarkdownTablesToHtml;
+window.convertGroupedBulletsToHtmlTables = convertGroupedBulletsToHtmlTables;
+window.convertQuestionTablesToHtml = convertQuestionTablesToHtml;
+window.normalizeQbankQuestionTables = normalizeQbankQuestionTables;
 window.isQbankAdminAuthorized = isQbankAdminAuthorized;
 window.requireQbankAdminOrPrompt = requireQbankAdminOrPrompt;
 window.getQbankSupabaseClient = getQbankSupabaseClient;
