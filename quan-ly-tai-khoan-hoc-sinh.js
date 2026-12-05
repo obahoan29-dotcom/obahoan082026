@@ -1,8 +1,11 @@
 /* =========================================================================
    FILE: quan-ly-tai-khoan-hoc-sinh.js
    QUẢN LÝ TÀI KHOẢN & MẬT KHẨU HỌC SINH TẤT CẢ CÁC LỚP (DẠNG SHEET EXCEL)
-   ĐỒNG BỘ SUPABASE + TƯƠNG THÍCH 100% VỚI student-exam-flow.js,
-   portal-results-core.js, portal-tuluan-core.js VÀ thi.html
+   - KÉO CHỈNH ĐỘ RỘNG CÁC CỘT (CHUỘT + CẢM ỨNG, LƯU KÍCH THƯỚC)
+   - TỰ ĐỘNG XẾP TĂNG DẦN THEO SBD + TỰ NHẢY HÀNG KHI NHẬP XONG SBD MỚI
+   - NÚT LÙI (UNDO) Ở ĐẦU THANH CÔNG CỤ (PHỤC HỒI XÓA / SỬA / RESET / UPLOAD)
+   - ĐỒNG BỘ SUPABASE + TƯƠNG THÍCH 100% VỚI student-exam-flow.js,
+     portal-results-core.js, portal-tuluan-core.js VÀ thi.html
    ========================================================================= */
 
 (function () {
@@ -11,8 +14,10 @@
     const QLHS_SUPA_KEY = "student_accounts_db_v1";
     const QLHS_LEGACY_PASS_KEY = "student_custom_passwords";
     const QLHS_LOCAL_CACHE_KEY = "qlhs_student_accounts_cache_v1";
+    const QLHS_COL_WIDTHS_KEY = "qlhs_col_widths_v1";
+    const QLHS_MAX_UNDO = 30;
 
-    // Lưu bản snapshot accounts-data.js gốc (nếu file accounts-data.js còn tồn tại) để nạp chuyển đổi lần đầu
+    // Lưu bản snapshot accounts-data.js gốc để chuyển đổi lần đầu
     const QLHS_LEGACY_ACCOUNTS_SNAPSHOT = (function () {
         try {
             if (typeof window.STUDENT_ACCOUNTS === "object" && window.STUDENT_ACCOUNTS) {
@@ -33,6 +38,17 @@
         { id: "hsg-toan-11", label: "HSG Toán 11", icon: "🏆" }
     ];
 
+    const QLHS_DEFAULT_COL_WIDTHS = {
+        stt: 48,
+        fullName: 205,
+        className: 105,
+        sbd: 115,
+        username: 185,
+        password: 175,
+        reset: 92,
+        del: 62
+    };
+
     let qlhsStudents = [];
     let qlhsInitialized = false;
     let qlhsActiveSheetId = "lop-11a";
@@ -41,8 +57,15 @@
     let qlhsLoadPromise = null;
     let qlhsSaveDebounceTimer = null;
 
+    // Lịch sử Undo (Nút Lùi)
+    let qlhsUndoStack = [];
+    let qlhsFocusSnapshot = null;
+    let qlhsFocusRowId = null;
+    let qlhsLastHighlightedRowId = null;
+    let qlhsColWidths = loadSavedColumnWidths();
+
     // =========================================================================
-    // 1. TIỆN ÍCH CHUẨN HÓA LỚP, TÊN & KẾT NỐI SUPABASE
+    // 1. TIỆN ÍCH CHUẨN HÓA LỚP, TÊN, SẮP XẾP SBD & KẾT NỐI SUPABASE
     // =========================================================================
     function getSupaClientSafe() {
         try {
@@ -51,6 +74,7 @@
                 if (c) return c;
             }
             if (typeof supabaseClient !== "undefined" && supabaseClient) return supabaseClient;
+            if (typeof window.supabaseClient !== "undefined" && window.supabaseClient) return window.supabaseClient;
         } catch (e) {}
         return null;
     }
@@ -85,19 +109,57 @@
             .trim();
     }
 
+    function getSheetOrderIndex(sheetId) {
+        const idx = QLHS_STANDARD_CLASSES.findIndex(c => c.id === sheetId);
+        return idx === -1 ? 999 : idx;
+    }
+
+    function compareSbdAsc(a, b) {
+        const sbdA = String(a?.sbd || "").trim();
+        const sbdB = String(b?.sbd || "").trim();
+        if (!sbdA && !sbdB) return 0;
+        if (!sbdA) return 1;  // Hàng mới chưa có SBD nằm ở cuối để nhập thuận tiện
+        if (!sbdB) return -1;
+
+        const cmp = sbdA.localeCompare(sbdB, "vi", { numeric: true, sensitivity: "base" });
+        if (cmp !== 0) return cmp;
+        return String(a?.fullName || "").localeCompare(String(b?.fullName || ""), "vi");
+    }
+
+    function sortStudentsInPlace() {
+        qlhsStudents.sort((a, b) => {
+            const ordA = getSheetOrderIndex(a.sheetId);
+            const ordB = getSheetOrderIndex(b.sheetId);
+            if (ordA !== ordB) return ordA - ordB;
+            if (a.sheetId !== b.sheetId) return String(a.sheetId || "").localeCompare(String(b.sheetId || ""));
+            return compareSbdAsc(a, b);
+        });
+    }
+
     function resolveSheetIdFromClassOrSbd(rawClass, rawSbd, fallbackSheetId) {
         const clsFold = foldText(rawClass);
         const sbdLow = String(rawSbd || "").trim().toLowerCase();
+        const isThemOrHsgFallback = ["them-10", "them-11", "them-12", "hsg-toan-11"].includes(fallbackSheetId);
 
-        if (clsFold === "lop-11a" || clsFold === "lop 11a" || clsFold === "11a") return "lop-11a";
-        if (clsFold === "lop-11c" || clsFold === "lop 11c" || clsFold === "11c") return "lop-11c";
-        if (clsFold === "lop-10p" || clsFold === "lop 10p" || clsFold === "10p") return "lop-10p";
-        if (clsFold === "lop-11e" || clsFold === "lop 11e" || clsFold === "11e") return "lop-11e";
+        // 1. Khớp tên sheet tường minh trước
+        if (clsFold === "lop-11a" || clsFold === "lop 11a") return "lop-11a";
+        if (clsFold === "lop-11c" || clsFold === "lop 11c") return "lop-11c";
+        if (clsFold === "lop-10p" || clsFold === "lop 10p") return "lop-10p";
+        if (clsFold === "lop-11e" || clsFold === "lop 11e") return "lop-11e";
         if (clsFold === "them-10" || clsFold === "them 10" || clsFold === "t10") return "them-10";
         if (clsFold === "them-11" || clsFold === "them 11" || clsFold === "t11") return "them-11";
         if (clsFold === "them-12" || clsFold === "them 12" || clsFold === "t12") return "them-12";
         if (clsFold.includes("hsg")) return "hsg-toan-11";
 
+        // 2. Nếu không phải đang đứng ở sheet Thêm/HSG thì mới suy ra lớp chính khóa từ chữ tắt 11a/11c/10p/11e
+        if (!isThemOrHsgFallback) {
+            if (clsFold === "11a") return "lop-11a";
+            if (clsFold === "11c") return "lop-11c";
+            if (clsFold === "10p") return "lop-10p";
+            if (clsFold === "11e") return "lop-11e";
+        }
+
+        // 3. Suy luận theo tiền tố SBD
         if (/^11a\d*$/i.test(sbdLow) || sbdLow.startsWith("11a")) return "lop-11a";
         if (/^11c\d*$/i.test(sbdLow) || sbdLow.startsWith("11c")) return "lop-11c";
         if (/^10p\d*$/i.test(sbdLow) || sbdLow.startsWith("10p")) return "lop-10p";
@@ -108,6 +170,10 @@
         if (/^12\d{2}$/.test(sbdLow)) return "them-12";
 
         if (fallbackSheetId && fallbackSheetId !== "__ALL__") return fallbackSheetId;
+        if (clsFold === "11a") return "lop-11a";
+        if (clsFold === "11c") return "lop-11c";
+        if (clsFold === "10p") return "lop-10p";
+        if (clsFold === "11e") return "lop-11e";
         if (rawClass) return "custom_" + clsFold.replace(/[^a-z0-9]/g, "_");
         return "lop-11a";
     }
@@ -124,7 +190,7 @@
     }
 
     function sanitizeStudentRecord(raw, fallbackSheetId = "") {
-        const fullName = String(raw.fullName || raw.name || "").trim();
+        const fullName = String(raw.fullName || raw.name || raw.username || "").trim();
         const sbd = String(raw.sbd || "").trim();
         const sheetId = raw.sheetId
             ? resolveSheetIdFromClassOrSbd(raw.sheetId, sbd, raw.sheetId)
@@ -132,7 +198,7 @@
         const className = String(raw.className || raw.class || getSheetLabelById(sheetId)).trim();
         const username = String(raw.username || fullName).trim();
         const rawPass = String(raw.password ?? "").trim();
-        const isCustomPass = Boolean(raw.isCustomPass) && rawPass !== "" && rawPass !== sbd;
+        const isCustomPass = Boolean(raw.isCustomPass) && rawPass !== "" && rawPass.toLowerCase() !== sbd.toLowerCase();
         const password = isCustomPass ? rawPass : sbd;
 
         return {
@@ -164,11 +230,188 @@
     }
 
     // =========================================================================
+    // 1B. LỊCH SỬ LÙI (UNDO) & ĐỘ RỘNG CỘT
+    // =========================================================================
+    function cloneStudentsList(arr) {
+        try {
+            return JSON.parse(JSON.stringify(arr || []));
+        } catch (e) {
+            return (arr || []).map(x => ({ ...x }));
+        }
+    }
+
+    function pushUndoSnapshot(label = "Thao tác", customStudentsSnapshot = null) {
+        const snapList = customStudentsSnapshot
+            ? cloneStudentsList(customStudentsSnapshot)
+            : cloneStudentsList(qlhsStudents);
+        qlhsUndoStack.push({
+            students: snapList,
+            activeSheetId: qlhsActiveSheetId,
+            label: String(label || "Thao tác")
+        });
+        if (qlhsUndoStack.length > QLHS_MAX_UNDO) {
+            qlhsUndoStack.shift();
+        }
+        updateUndoButtonState();
+    }
+
+    function updateUndoButtonState() {
+        const btn = document.getElementById("btn-qlhs-undo");
+        if (!btn) return;
+        const count = qlhsUndoStack.length;
+        btn.disabled = (count === 0);
+        if (count > 0) {
+            const last = qlhsUndoStack[count - 1];
+            btn.innerHTML = `<span>↩️</span> <span>Lùi (${count})</span>`;
+            btn.title = `Lùi lại bước trước: ${last.label} (Ctrl+Z)`;
+        } else {
+            btn.innerHTML = `<span>↩️</span> <span>Lùi</span>`;
+            btn.title = "Chưa có thao tác để lùi lại";
+        }
+    }
+
+    window.qlhsUndoLastAction = async function (e) {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        if (qlhsUndoStack.length === 0) return;
+
+        const prev = qlhsUndoStack.pop();
+        qlhsStudents = cloneStudentsList(prev.students).map(s => sanitizeStudentRecord(s));
+        sortStudentsInPlace();
+        if (prev.activeSheetId) qlhsActiveSheetId = prev.activeSheetId;
+
+        qlhsFocusSnapshot = null;
+        qlhsFocusRowId = null;
+
+        updateUndoButtonState();
+        renderSheetsTabs();
+        renderStudentTable();
+        setSyncStatus(`↩️ Đã lùi lại: ${prev.label}`, "ok");
+        await saveAccountsToCloud(true);
+    };
+
+    window.qlhsCaptureFocusSnapshot = function (rowId) {
+        qlhsFocusRowId = rowId;
+        qlhsFocusSnapshot = cloneStudentsList(qlhsStudents);
+    };
+
+    function loadSavedColumnWidths() {
+        try {
+            const raw = localStorage.getItem(QLHS_COL_WIDTHS_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === "object") {
+                    return { ...QLHS_DEFAULT_COL_WIDTHS, ...parsed };
+                }
+            }
+        } catch (e) {}
+        return { ...QLHS_DEFAULT_COL_WIDTHS };
+    }
+
+    function saveColumnWidthsToStorage() {
+        try {
+            localStorage.setItem(QLHS_COL_WIDTHS_KEY, JSON.stringify(qlhsColWidths));
+        } catch (e) {}
+    }
+
+    function applyColumnWidthsToTable() {
+        const table = document.getElementById("qlhs-excel-table");
+        if (!table) return;
+        let totalW = 0;
+        Object.keys(QLHS_DEFAULT_COL_WIDTHS).forEach(key => {
+            const w = Math.max(40, parseInt(qlhsColWidths[key] || QLHS_DEFAULT_COL_WIDTHS[key], 10));
+            qlhsColWidths[key] = w;
+            totalW += w;
+            const col = table.querySelector(`col[data-col-key="${key}"]`);
+            const th = table.querySelector(`th[data-col-key="${key}"]`);
+            if (col) col.style.width = w + "px";
+            if (th) th.style.width = w + "px";
+        });
+        table.style.width = Math.max(totalW, 680) + "px";
+    }
+
+    function initColumnResizers() {
+        const table = document.getElementById("qlhs-excel-table");
+        if (!table) return;
+        applyColumnWidthsToTable();
+
+        const resizers = table.querySelectorAll(".qlhs-col-resizer");
+        resizers.forEach(handle => {
+            if (handle.dataset.bound === "1") return;
+            handle.dataset.bound = "1";
+
+            const colKey = handle.getAttribute("data-col-key");
+
+            const startDrag = (clientX, ev) => {
+                if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+                const th = handle.closest("th");
+                const col = table.querySelector(`col[data-col-key="${colKey}"]`);
+                const startWidth = th ? th.getBoundingClientRect().width : (qlhsColWidths[colKey] || 120);
+                handle.classList.add("is-resizing");
+                document.body.style.cursor = "col-resize";
+
+                const onMove = (moveX) => {
+                    const delta = moveX - clientX;
+                    const newW = Math.min(600, Math.max(40, Math.round(startWidth + delta)));
+                    qlhsColWidths[colKey] = newW;
+                    if (col) col.style.width = newW + "px";
+                    if (th) th.style.width = newW + "px";
+                    let sum = 0;
+                    Object.keys(QLHS_DEFAULT_COL_WIDTHS).forEach(k => {
+                        sum += (qlhsColWidths[k] || QLHS_DEFAULT_COL_WIDTHS[k]);
+                    });
+                    table.style.width = Math.max(sum, 680) + "px";
+                };
+
+                const onMouseMove = (mEv) => onMove(mEv.clientX);
+                const onTouchMove = (tEv) => {
+                    if (tEv.touches && tEv.touches[0]) {
+                        tEv.preventDefault();
+                        onMove(tEv.touches[0].clientX);
+                    }
+                };
+
+                const endDrag = () => {
+                    handle.classList.remove("is-resizing");
+                    document.body.style.cursor = "";
+                    saveColumnWidthsToStorage();
+                    window.removeEventListener("mousemove", onMouseMove);
+                    window.removeEventListener("mouseup", endDrag);
+                    window.removeEventListener("touchmove", onTouchMove);
+                    window.removeEventListener("touchend", endDrag);
+                    window.removeEventListener("touchcancel", endDrag);
+                };
+
+                window.addEventListener("mousemove", onMouseMove);
+                window.addEventListener("mouseup", endDrag);
+                window.addEventListener("touchmove", onTouchMove, { passive: false });
+                window.addEventListener("touchend", endDrag);
+                window.addEventListener("touchcancel", endDrag);
+            };
+
+            handle.addEventListener("mousedown", (ev) => startDrag(ev.clientX, ev));
+            handle.addEventListener("touchstart", (ev) => {
+                if (ev.touches && ev.touches[0]) startDrag(ev.touches[0].clientX, ev);
+            }, { passive: false });
+
+            handle.addEventListener("dblclick", (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                qlhsColWidths[colKey] = QLHS_DEFAULT_COL_WIDTHS[colKey] || 120;
+                applyColumnWidthsToTable();
+                saveColumnWidthsToStorage();
+            });
+        });
+    }
+
+    // =========================================================================
     // 2. ĐỒNG BỘ VÀO window.STUDENT_ACCOUNTS & getAccountsForCategory()
     //    (GIỮ TƯƠNG THÍCH 100% VỚI thi.html, portal-results-core.js, portal-tuluan-core.js)
     // =========================================================================
     function buildListForCategoryFromQlhs(catId) {
-        const list = qlhsStudents.filter(st => st.sheetId === catId);
+        const list = qlhsStudents
+            .filter(st => st.sheetId === catId)
+            .slice()
+            .sort(compareSbdAsc);
         return list.map((st, idx) => ({
             stt: idx + 1,
             pass: getEffectivePassword(st),
@@ -193,7 +436,7 @@
 
         window.STUDENT_ACCOUNTS = map;
 
-        // Ghi đè hàm getAccountsForCategory chuẩn từ Supabase (thay cho accounts-data.js cũ)
+        // Ghi đè hàm getAccountsForCategory chuẩn từ Supabase (tương thích mọi nơi)
         window.getAccountsForCategory = function (categoryId) {
             const cat = String(categoryId || "").toLowerCase().trim();
             if (cat === "lop-11e" || cat.includes("11e")) return window.STUDENT_ACCOUNTS["lop-11e"] || [];
@@ -220,18 +463,19 @@
             arr.forEach(acc => {
                 const sbd = String(acc.sbd || "").trim();
                 const fullName = String(acc.name || acc.username || "").trim();
+                const rawUsername = String(acc.username || fullName || "").trim();
                 const dedupKey = `${catKey}_${normText(sbd)}`;
                 if (sbd && seenKeys.has(dedupKey)) return;
                 if (sbd) seenKeys.add(dedupKey);
 
-                // BỎ HOÀN TOÀN MẬT KHẨU CŨ (1,2,3...) -> MẬT KHẨU MỚI KHỞI TẠO = SBD
+                // Khởi tạo mật khẩu mặc định = SBD, giữ nguyên username gốc để học sinh quen nhập vẫn vào được
                 converted.push(sanitizeStudentRecord({
                     id: genRowId(),
                     sheetId: catKey,
-                    fullName: fullName,
+                    fullName: fullName || rawUsername,
                     className: acc.className || getSheetLabelById(catKey),
                     sbd: sbd,
-                    username: fullName || String(acc.username || "").trim(),
+                    username: rawUsername || fullName,
                     password: sbd,
                     isCustomPass: false
                 }, catKey));
@@ -241,35 +485,46 @@
     }
 
     async function loadAccountsFromCloud(force = false) {
-        if (qlhsIsLoaded && !force) return qlhsStudents;
+        if (qlhsIsLoaded && !force && qlhsStudents.length > 0) return qlhsStudents;
         if (qlhsLoadPromise && !force) return qlhsLoadPromise;
 
         const task = (async () => {
-            // Đọc cache cục bộ trước để giao diện phản hồi tức thì
+            // 1. Đọc cache cục bộ trước để giao diện phản hồi tức thì
             try {
                 const cached = localStorage.getItem(QLHS_LOCAL_CACHE_KEY);
                 if (cached) {
                     const parsed = JSON.parse(cached);
                     if (parsed && Array.isArray(parsed.students)) {
                         qlhsStudents = parsed.students.map(s => sanitizeStudentRecord(s));
+                        sortStudentsInPlace();
                         qlhsInitialized = true;
                         syncStudentsIntoGlobalAccounts();
                     }
                 }
             } catch (e) {}
 
+            // 2. Nạp từ Supabase (có timeout 4500ms chống treo khi mạng chậm)
             const client = getSupaClientSafe();
+            let cloudSucceeded = false;
             if (client) {
                 try {
-                    const { data, error } = await client
+                    const queryPromise = client
                         .from("app_key_values")
                         .select("value")
                         .eq("key", QLHS_SUPA_KEY)
                         .maybeSingle();
 
+                    const timeoutPromise = new Promise(resolve =>
+                        setTimeout(() => resolve({ data: null, error: new Error("timeout") }), 4500)
+                    );
+
+                    const { data, error } = await Promise.race([queryPromise, timeoutPromise]);
+
                     if (!error && data && data.value && Array.isArray(data.value.students)) {
                         qlhsStudents = data.value.students.map(s => sanitizeStudentRecord(s));
+                        sortStudentsInPlace();
                         qlhsInitialized = true;
+                        cloudSucceeded = true;
                         try {
                             localStorage.setItem(QLHS_LOCAL_CACHE_KEY, JSON.stringify({
                                 updatedAt: Date.now(),
@@ -279,11 +534,12 @@
                         } catch (eCache) {}
                         syncStudentsIntoGlobalAccounts();
                     } else if (!error && (!data || !data.value)) {
-                        // Lần đầu tiên hệ thống chạy bảng mới: tự chuyển đổi DS từ accounts-data.js (MK = SBD)
                         const migrated = convertLegacySnapshotToStudents();
                         if (migrated.length > 0) {
                             qlhsStudents = migrated;
+                            sortStudentsInPlace();
                             qlhsInitialized = true;
+                            cloudSucceeded = true;
                             syncStudentsIntoGlobalAccounts();
                             if (isAdminAuthenticated()) {
                                 await saveAccountsToCloud(true);
@@ -295,7 +551,20 @@
                 }
             }
 
-            qlhsIsLoaded = true;
+            // 3. Fallback an toàn nếu offline hoặc lần đầu lỗi mạng chưa có cache
+            if (qlhsStudents.length === 0 && !qlhsInitialized) {
+                const migrated = convertLegacySnapshotToStudents();
+                if (migrated.length > 0) {
+                    qlhsStudents = migrated;
+                    sortStudentsInPlace();
+                    qlhsInitialized = true;
+                    syncStudentsIntoGlobalAccounts();
+                }
+            }
+
+            if (cloudSucceeded) {
+                qlhsIsLoaded = true;
+            }
             qlhsLoadPromise = null;
             return qlhsStudents;
         })();
@@ -313,6 +582,7 @@
 
     async function saveAccountsToCloud(immediate = false) {
         qlhsInitialized = true;
+        sortStudentsInPlace();
         syncStudentsIntoGlobalAccounts();
 
         try {
@@ -399,12 +669,12 @@
                     <div class="qlhs-modal-header">
                         <div class="qlhs-title-wrap">
                             <span class="qlhs-header-icon">👥</span>
-                            <div>
+                            <div style="min-width:0;">
                                 <h3>QUẢN LÝ TÀI KHOẢN &amp; MẬT KHẨU HỌC SINH</h3>
-                                <small>Mỗi lớp 1 sheet riêng • Bấm vào từng ô để sửa • Mật khẩu mặc định ban đầu = Số báo danh</small>
+                                <small>Mỗi lớp 1 sheet • Tự xếp tăng dần theo SBD • Kéo mép tiêu đề cột để chỉnh độ rộng</small>
                             </div>
                         </div>
-                        <div style="display:flex; align-items:center; gap:8px;">
+                        <div class="qlhs-header-right">
                             <span id="qlhs-sync-status" class="qlhs-sync-pill is-ok">🟢 Sẵn sàng</span>
                             <button type="button" class="qlhs-close-btn" onclick="closeStudentAccountsManagerModal()" title="Đóng">✕</button>
                         </div>
@@ -412,42 +682,82 @@
 
                     <div class="qlhs-toolbar">
                         <div class="qlhs-toolbar-left">
+                            <button type="button" class="qlhs-btn qlhs-btn-undo" id="btn-qlhs-undo" onclick="qlhsUndoLastAction(event)" disabled title="Lùi lại thao tác vừa làm (Ctrl+Z)">
+                                <span>↩️</span> <span>Lùi</span>
+                            </button>
                             <button type="button" class="qlhs-btn qlhs-btn-add" onclick="qlhsAddNewStudentRow()">
-                                ➕ Thêm tài khoản mới
+                                ➕ Thêm mới
                             </button>
                             <button type="button" class="qlhs-btn qlhs-btn-sample" onclick="qlhsDownloadSampleExcel()" title="Tải file Excel mẫu gồm 3 cột trống: Họ và tên, Lớp, Số báo danh">
-                                📥 Tải Excel mẫu
+                                📥 Mẫu Excel
                             </button>
                             <button type="button" class="qlhs-btn qlhs-btn-upload" onclick="document.getElementById('qlhs-excel-upload-input').click()" title="Chọn file Excel đã dán tên, lớp, SBD để tải lên ngay">
                                 📤 Upload Excel
                             </button>
+                            <button type="button" class="qlhs-btn qlhs-btn-export" onclick="qlhsExportCurrentExcel()" title="Xuất danh sách tài khoản lớp đang xem ra file Excel">
+                                📊 Xuất Excel
+                            </button>
                             <input type="file" id="qlhs-excel-upload-input" accept=".xlsx,.xls,.csv" style="display:none" onchange="qlhsHandleExcelUpload(this)">
                             <button type="button" class="qlhs-btn qlhs-btn-reset-all" onclick="qlhsResetAllPasswords()" title="Xóa hết toàn bộ mật khẩu đã đặt của tất cả học sinh, đưa về mặc định = Số báo danh">
-                                🔄 Reset tổng tất cả MK
+                                🔄 Reset tổng MK
                             </button>
                             <button type="button" class="qlhs-btn qlhs-btn-save" onclick="qlhsManualSaveNow()">
                                 💾 Lưu ngay
                             </button>
                         </div>
                         <div class="qlhs-toolbar-right">
-                            <input type="text" id="qlhs-search-input" class="qlhs-search-input" placeholder="🔍 Tìm tên, SBD trong lớp..." oninput="qlhsOnSearchInput(this.value)">
+                            <input type="text" id="qlhs-search-input" class="qlhs-search-input" placeholder="🔍 Tìm tên, SBD..." oninput="qlhsOnSearchInput(this.value)">
                         </div>
                     </div>
 
                     <div class="qlhs-sheets-bar" id="qlhs-sheets-bar"></div>
 
                     <div class="qlhs-table-wrap" id="qlhs-table-wrap">
-                        <table class="qlhs-excel-table">
+                        <table class="qlhs-excel-table" id="qlhs-excel-table">
+                            <colgroup>
+                                <col data-col-key="stt">
+                                <col data-col-key="fullName">
+                                <col data-col-key="className">
+                                <col data-col-key="sbd">
+                                <col data-col-key="username">
+                                <col data-col-key="password">
+                                <col data-col-key="reset">
+                                <col data-col-key="del">
+                            </colgroup>
                             <thead>
                                 <tr>
-                                    <th style="width: 52px; text-align:center;">STT</th>
-                                    <th style="min-width: 195px;">Họ và tên <small>(hiện khi vào thi)</small></th>
-                                    <th style="width: 125px;">Lớp</th>
-                                    <th style="width: 120px;">Số báo danh</th>
-                                    <th style="min-width: 190px;">Tên đăng nhập <small>(từ Họ và tên)</small></th>
-                                    <th style="min-width: 175px;">Mật khẩu <small>(mặc định = SBD)</small></th>
-                                    <th style="width: 105px; text-align:center;">Reset MK</th>
-                                    <th style="width: 72px; text-align:center;">Xóa</th>
+                                    <th data-col-key="stt" style="text-align:center;">
+                                        <span>STT</span>
+                                        <span class="qlhs-col-resizer" data-col-key="stt" title="Kéo để chỉnh độ rộng cột (Nhấp đúp đặt lại)"></span>
+                                    </th>
+                                    <th data-col-key="fullName">
+                                        <span>Họ và tên <small>(vào thi)</small></span>
+                                        <span class="qlhs-col-resizer" data-col-key="fullName" title="Kéo để chỉnh độ rộng cột (Nhấp đúp đặt lại)"></span>
+                                    </th>
+                                    <th data-col-key="className">
+                                        <span>Lớp</span>
+                                        <span class="qlhs-col-resizer" data-col-key="className" title="Kéo để chỉnh độ rộng cột (Nhấp đúp đặt lại)"></span>
+                                    </th>
+                                    <th data-col-key="sbd">
+                                        <span>SBD ▲</span>
+                                        <span class="qlhs-col-resizer" data-col-key="sbd" title="Kéo để chỉnh độ rộng cột (Nhấp đúp đặt lại)"></span>
+                                    </th>
+                                    <th data-col-key="username">
+                                        <span>Tên đăng nhập</span>
+                                        <span class="qlhs-col-resizer" data-col-key="username" title="Kéo để chỉnh độ rộng cột (Nhấp đúp đặt lại)"></span>
+                                    </th>
+                                    <th data-col-key="password">
+                                        <span>Mật khẩu <small>(= SBD)</small></span>
+                                        <span class="qlhs-col-resizer" data-col-key="password" title="Kéo để chỉnh độ rộng cột (Nhấp đúp đặt lại)"></span>
+                                    </th>
+                                    <th data-col-key="reset" style="text-align:center;">
+                                        <span>Reset MK</span>
+                                        <span class="qlhs-col-resizer" data-col-key="reset" title="Kéo để chỉnh độ rộng cột (Nhấp đúp đặt lại)"></span>
+                                    </th>
+                                    <th data-col-key="del" style="text-align:center;">
+                                        <span>Xóa</span>
+                                        <span class="qlhs-col-resizer" data-col-key="del" title="Kéo để chỉnh độ rộng cột (Nhấp đúp đặt lại)"></span>
+                                    </th>
                                 </tr>
                             </thead>
                             <tbody id="qlhs-table-tbody"></tbody>
@@ -457,11 +767,30 @@
 
                     <div class="qlhs-modal-footer">
                         <span id="qlhs-footer-stats">Tổng cộng: 0 học sinh</span>
-                        <span style="color:#64748b;">💡 Mẹo: Copy 3 cột (Họ và tên | Lớp | Số báo danh) dán vào file Excel mẫu rồi bấm <b>Upload Excel</b> là lên ngay.</span>
+                        <span class="qlhs-footer-tip">💡 Nhập xong ô SBD tự động xếp tăng dần • Kéo mép cột chỉnh độ rộng • Lỡ xóa bấm <b>↩️ Lùi</b></span>
                     </div>
                 </div>
             </div>
         `;
+
+        initColumnResizers();
+        updateUndoButtonState();
+
+        // Hỗ trợ Ctrl+Z để lùi nhanh khi đang mở modal
+        const modalEl = document.getElementById("modal-qlhs-manager");
+        if (modalEl && !modalEl.dataset.undoKeyBound) {
+            modalEl.dataset.undoKeyBound = "1";
+            modalEl.addEventListener("keydown", function (ev) {
+                if ((ev.ctrlKey || ev.metaKey) && String(ev.key || "").toLowerCase() === "z") {
+                    const active = document.activeElement;
+                    const isEditingText = active && active.classList && active.classList.contains("qlhs-cell-input");
+                    if (!isEditingText && qlhsUndoStack.length > 0) {
+                        ev.preventDefault();
+                        window.qlhsUndoLastAction();
+                    }
+                }
+            });
+        }
     }
 
     function getAllSheetDefs() {
@@ -506,7 +835,7 @@
         html += `
             <button type="button" class="qlhs-sheet-tab qlhs-sheet-all ${qlhsActiveSheetId === "__ALL__" ? "active" : ""}" onclick="qlhsSelectSheet('__ALL__')">
                 <span>🌐</span>
-                <span>Tất cả lớp</span>
+                <span>Tất cả</span>
                 <span class="qlhs-sheet-count">${qlhsStudents.length}</span>
             </button>
         `;
@@ -518,28 +847,47 @@
         const footerStats = document.getElementById("qlhs-footer-stats");
         if (!tbody) return;
 
+        applyColumnWidthsToTable();
+
         const q = foldText(qlhsSearchTerm);
-        const rows = qlhsStudents.filter(st => {
-            if (qlhsActiveSheetId !== "__ALL__" && st.sheetId !== qlhsActiveSheetId) return false;
-            if (!q) return true;
-            return (
-                foldText(st.fullName).includes(q) ||
-                foldText(st.sbd).includes(q) ||
-                foldText(st.username).includes(q) ||
-                foldText(st.className).includes(q)
-            );
+        const rows = qlhsStudents
+            .filter(st => {
+                if (qlhsActiveSheetId !== "__ALL__" && st.sheetId !== qlhsActiveSheetId) return false;
+                if (!q) return true;
+                return (
+                    foldText(st.fullName).includes(q) ||
+                    foldText(st.sbd).includes(q) ||
+                    foldText(st.username).includes(q) ||
+                    foldText(st.className).includes(q)
+                );
+            })
+            .slice()
+            .sort((a, b) => {
+                if (qlhsActiveSheetId === "__ALL__") {
+                    const ordA = getSheetOrderIndex(a.sheetId);
+                    const ordB = getSheetOrderIndex(b.sheetId);
+                    if (ordA !== ordB) return ordA - ordB;
+                }
+                return compareSbdAsc(a, b);
+            });
+
+        // Đếm trùng SBD trong cùng sheet để cảnh báo nhẹ
+        const sbdCountInSheet = {};
+        qlhsStudents.forEach(s => {
+            const k = `${s.sheetId}__${normText(s.sbd)}`;
+            if (normText(s.sbd)) sbdCountInSheet[k] = (sbdCountInSheet[k] || 0) + 1;
         });
 
         if (footerStats) {
             const scopeLabel = qlhsActiveSheetId === "__ALL__" ? "Tất cả các lớp" : getSheetLabelById(qlhsActiveSheetId);
-            footerStats.innerHTML = `Đang xem: <b>${escHtml(scopeLabel)}</b> (${rows.length} học sinh) • Tổng toàn trường: <b>${qlhsStudents.length}</b>`;
+            footerStats.innerHTML = `Đang xem: <b>${escHtml(scopeLabel)}</b> (${rows.length} HS) • Toàn trường: <b>${qlhsStudents.length}</b>`;
         }
 
         if (rows.length === 0) {
             tbody.innerHTML = `
                 <tr>
-                    <td colspan="8" style="text-align:center; padding: 34px 14px; color:#64748b; font-weight:700;">
-                        ${q ? "Không tìm thấy học sinh khớp từ khóa." : `Chưa có tài khoản nào trong <b>${escHtml(qlhsActiveSheetId === "__ALL__" ? "hệ thống" : getSheetLabelById(qlhsActiveSheetId))}</b>.<br>Hãy bấm <b>[➕ Thêm tài khoản mới]</b> hoặc <b>[📤 Upload Excel]</b>!`}
+                    <td colspan="8" style="text-align:center; padding: 30px 12px; color:#64748b; font-weight:700; white-space: normal;">
+                        ${q ? "Không tìm thấy học sinh khớp từ khóa." : `Chưa có tài khoản nào trong <b>${escHtml(qlhsActiveSheetId === "__ALL__" ? "hệ thống" : getSheetLabelById(qlhsActiveSheetId))}</b>.<br>Hãy bấm <b>[➕ Thêm mới]</b> hoặc <b>[📤 Upload Excel]</b>!`}
                     </td>
                 </tr>
             `;
@@ -548,39 +896,54 @@
 
         tbody.innerHTML = rows.map((st, idx) => {
             const effectivePass = getEffectivePassword(st);
-            const isDefault = !st.isCustomPass || effectivePass === st.sbd;
+            const isDefault = !st.isCustomPass || effectivePass.toLowerCase() === String(st.sbd || "").toLowerCase();
+            const dupKey = `${st.sheetId}__${normText(st.sbd)}`;
+            const isDupSbd = normText(st.sbd) !== "" && (sbdCountInSheet[dupKey] || 0) > 1;
+            const highlightClass = (qlhsLastHighlightedRowId === st.id) ? "qlhs-row-just-sorted" : "";
+
             return `
-                <tr data-row-id="${escAttr(st.id)}">
+                <tr data-row-id="${escAttr(st.id)}" class="${highlightClass}">
                     <td class="qlhs-td-stt">${idx + 1}</td>
                     <td>
                         <input type="text" class="qlhs-cell-input qlhs-cell-name" value="${escAttr(st.fullName)}"
                                placeholder="Nhập họ và tên..."
+                               onfocus="qlhsCaptureFocusSnapshot('${escAttr(st.id)}')"
                                oninput="qlhsLiveCellEdit('${escAttr(st.id)}', 'fullName', this.value, this)"
-                               onchange="qlhsCommitCellEdit('${escAttr(st.id)}', 'fullName', this.value)">
+                               onchange="qlhsCommitCellEdit('${escAttr(st.id)}', 'fullName', this.value)"
+                               onkeydown="if(event.key==='Enter'){event.preventDefault(); this.blur();}">
                     </td>
                     <td>
                         <input type="text" class="qlhs-cell-input" list="qlhs-class-datalist" value="${escAttr(st.className)}"
                                placeholder="Lớp..."
-                               onchange="qlhsCommitCellEdit('${escAttr(st.id)}', 'className', this.value)">
+                               onfocus="qlhsCaptureFocusSnapshot('${escAttr(st.id)}')"
+                               onchange="qlhsCommitCellEdit('${escAttr(st.id)}', 'className', this.value)"
+                               onkeydown="if(event.key==='Enter'){event.preventDefault(); this.blur();}">
                     </td>
                     <td>
-                        <input type="text" class="qlhs-cell-input qlhs-cell-sbd" value="${escAttr(st.sbd)}"
+                        <input type="text" class="qlhs-cell-input qlhs-cell-sbd ${isDupSbd ? "qlhs-sbd-dup" : ""}" value="${escAttr(st.sbd)}"
                                placeholder="SBD..."
+                               title="${isDupSbd ? "⚠️ SBD này đang bị trùng trong lớp!" : "Nhập xong tự xếp tăng dần theo SBD"}"
+                               onfocus="qlhsCaptureFocusSnapshot('${escAttr(st.id)}')"
                                oninput="qlhsLiveCellEdit('${escAttr(st.id)}', 'sbd', this.value, this)"
-                               onchange="qlhsCommitCellEdit('${escAttr(st.id)}', 'sbd', this.value)">
+                               onchange="qlhsCommitCellEdit('${escAttr(st.id)}', 'sbd', this.value)"
+                               onkeydown="if(event.key==='Enter'){event.preventDefault(); this.blur();}">
                     </td>
                     <td>
                         <input type="text" class="qlhs-cell-input qlhs-cell-username" value="${escAttr(st.username)}"
                                placeholder="Tên đăng nhập..."
-                               onchange="qlhsCommitCellEdit('${escAttr(st.id)}', 'username', this.value)">
+                               onfocus="qlhsCaptureFocusSnapshot('${escAttr(st.id)}')"
+                               onchange="qlhsCommitCellEdit('${escAttr(st.id)}', 'username', this.value)"
+                               onkeydown="if(event.key==='Enter'){event.preventDefault(); this.blur();}">
                     </td>
                     <td>
                         <div class="qlhs-pass-cell-wrap">
                             <input type="text" class="qlhs-cell-input qlhs-cell-pass" value="${escAttr(effectivePass)}"
                                    placeholder="Mật khẩu..."
-                                   onchange="qlhsCommitCellEdit('${escAttr(st.id)}', 'password', this.value)">
+                                   onfocus="qlhsCaptureFocusSnapshot('${escAttr(st.id)}')"
+                                   onchange="qlhsCommitCellEdit('${escAttr(st.id)}', 'password', this.value)"
+                                   onkeydown="if(event.key==='Enter'){event.preventDefault(); this.blur();}">
                             <span class="qlhs-pass-tag ${isDefault ? "is-def" : "is-custom"}" title="${isDefault ? "Mật khẩu mặc định trùng SBD" : "Mật khẩu đã thay đổi"}">
-                                ${isDefault ? "Mặc định" : "Đã đổi"}
+                                ${isDefault ? "MĐ" : "Đã đổi"}
                             </span>
                         </div>
                     </td>
@@ -597,6 +960,19 @@
                 </tr>
             `;
         }).join("");
+
+        if (qlhsLastHighlightedRowId) {
+            const targetTr = tbody.querySelector(`tr[data-row-id="${CSS.escape(qlhsLastHighlightedRowId)}"]`);
+            if (targetTr) {
+                targetTr.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            }
+            const clearId = qlhsLastHighlightedRowId;
+            setTimeout(() => {
+                if (qlhsLastHighlightedRowId === clearId) qlhsLastHighlightedRowId = null;
+                const el = document.querySelector(`tr[data-row-id="${CSS.escape(clearId)}"]`);
+                if (el) el.classList.remove("qlhs-row-just-sorted");
+            }, 1600);
+        }
     }
 
     // =========================================================================
@@ -613,6 +989,7 @@
         document.getElementById("modal-qlhs-manager").style.display = "flex";
         setSyncStatus("⏳ Đang tải danh sách...", "saving");
         await loadAccountsFromCloud(true);
+        sortStudentsInPlace();
         setSyncStatus(`🟢 Đã đồng bộ (${qlhsStudents.length} tài khoản)`, "ok");
         renderSheetsTabs();
         renderStudentTable();
@@ -635,6 +1012,8 @@
     };
 
     window.qlhsAddNewStudentRow = function () {
+        pushUndoSnapshot("Thêm hàng mới");
+
         const targetSheetId = qlhsActiveSheetId === "__ALL__" ? "lop-11a" : qlhsActiveSheetId;
         const targetLabel = getSheetLabelById(targetSheetId);
         const newRow = sanitizeStudentRecord({
@@ -695,6 +1074,19 @@
     window.qlhsCommitCellEdit = function (id, field, rawVal) {
         const st = qlhsStudents.find(x => x.id === id);
         if (!st) return;
+
+        // Lưu Undo snapshot nếu giá trị thực sự thay đổi so với lúc focus
+        if (qlhsFocusSnapshot && qlhsFocusRowId === id) {
+            const beforeRow = qlhsFocusSnapshot.find(x => x.id === id);
+            const afterPreview = String(rawVal ?? "").trim();
+            const beforeFieldVal = beforeRow ? String(beforeRow[field] ?? "").trim() : "";
+            if (beforeFieldVal !== afterPreview) {
+                pushUndoSnapshot("Sửa " + (st.fullName || st.sbd || "ô dữ liệu"), qlhsFocusSnapshot);
+            }
+        }
+        qlhsFocusSnapshot = null;
+        qlhsFocusRowId = null;
+
         const val = String(rawVal ?? "").trim();
 
         if (field === "fullName") {
@@ -705,9 +1097,25 @@
             }
         } else if (field === "className") {
             st.className = val || getSheetLabelById(st.sheetId);
-            const resolved = resolveSheetIdFromClassOrSbd(st.className, st.sbd, st.sheetId);
-            if (QLHS_STANDARD_CLASSES.some(c => c.id === resolved)) {
-                st.sheetId = resolved;
+            // Chỉ đổi sheet khi đang ở "Tất cả" hoặc người dùng gõ rõ tên sheet đích (Lớp 11A, Thêm 11, HSG...)
+            const clsFold = foldText(st.className);
+            const explicitSheetMap = {
+                "lop-11a": "lop-11a", "lop 11a": "lop-11a",
+                "lop-11c": "lop-11c", "lop 11c": "lop-11c",
+                "lop-10p": "lop-10p", "lop 10p": "lop-10p",
+                "lop-11e": "lop-11e", "lop 11e": "lop-11e",
+                "them-10": "them-10", "them 10": "them-10",
+                "them-11": "them-11", "them 11": "them-11",
+                "them-12": "them-12", "them 12": "them-12",
+                "hsg toan 11": "hsg-toan-11", "hsg-toan-11": "hsg-toan-11"
+            };
+            if (explicitSheetMap[clsFold]) {
+                st.sheetId = explicitSheetMap[clsFold];
+            } else if (qlhsActiveSheetId === "__ALL__") {
+                const resolved = resolveSheetIdFromClassOrSbd(st.className, st.sbd, st.sheetId);
+                if (QLHS_STANDARD_CLASSES.some(c => c.id === resolved)) {
+                    st.sheetId = resolved;
+                }
             }
         } else if (field === "sbd") {
             const prevSbd = st.sbd;
@@ -716,6 +1124,8 @@
                 st.password = val;
                 st.isCustomPass = false;
             }
+            // Đánh dấu hàng để nháy sáng + cuộn tới vị trí mới sau khi tự xếp tăng dần theo SBD
+            qlhsLastHighlightedRowId = st.id;
         } else if (field === "username") {
             st.username = val || st.fullName;
         } else if (field === "password") {
@@ -729,6 +1139,7 @@
         }
 
         st.updatedAt = Date.now();
+        sortStudentsInPlace();
         renderSheetsTabs();
         renderStudentTable();
         saveAccountsToCloud(false);
@@ -737,6 +1148,7 @@
     window.qlhsResetSinglePassword = async function (id) {
         const st = qlhsStudents.find(x => x.id === id);
         if (!st) return;
+        pushUndoSnapshot("Reset MK " + (st.fullName || st.sbd));
         st.password = st.sbd;
         st.isCustomPass = false;
         st.updatedAt = Date.now();
@@ -754,6 +1166,8 @@
             return;
         }
 
+        pushUndoSnapshot("Reset tổng tất cả MK");
+
         qlhsStudents.forEach(st => {
             st.password = st.sbd;
             st.isCustomPass = false;
@@ -770,7 +1184,9 @@
         const st = qlhsStudents.find(x => x.id === id);
         if (!st) return;
         const label = st.fullName || st.sbd || "dòng trống này";
-        if (!confirm(`🗑️ Xóa tài khoản "${label}" khỏi ${st.className}?`)) return;
+        if (!confirm(`🗑️ Xóa tài khoản "${label}" khỏi ${st.className}?\n\n(Nếu xóa nhầm, thầy có thể bấm nút [↩️ Lùi] ở đầu thanh công cụ để khôi phục lại ngay!)`)) return;
+
+        pushUndoSnapshot("Xóa " + label);
         qlhsStudents = qlhsStudents.filter(x => x.id !== id);
         renderSheetsTabs();
         renderStudentTable();
@@ -801,6 +1217,54 @@
         a.href = URL.createObjectURL(blob);
         a.download = "Mau_Tai_Khoan_Hoc_Sinh.csv";
         a.click();
+    };
+
+    window.qlhsExportCurrentExcel = function () {
+        if (typeof XLSX === "undefined") {
+            alert("❌ Đang tải thư viện Excel, vui lòng thử lại sau vài giây!");
+            return;
+        }
+
+        const wb = XLSX.utils.book_new();
+        const sheetsToExport = qlhsActiveSheetId === "__ALL__"
+            ? getAllSheetDefs()
+            : getAllSheetDefs().filter(s => s.id === qlhsActiveSheetId);
+
+        let totalExported = 0;
+        sheetsToExport.forEach(sh => {
+            const list = qlhsStudents
+                .filter(st => st.sheetId === sh.id)
+                .slice()
+                .sort(compareSbdAsc);
+
+            if (list.length === 0 && qlhsActiveSheetId === "__ALL__") return;
+
+            const rows = [["STT", "Họ và tên", "Lớp", "Số báo danh", "Tên đăng nhập", "Mật khẩu"]];
+            list.forEach((st, i) => {
+                rows.push([
+                    i + 1,
+                    st.fullName,
+                    st.className,
+                    st.sbd,
+                    st.username,
+                    getEffectivePassword(st)
+                ]);
+                totalExported++;
+            });
+
+            const ws = XLSX.utils.aoa_to_sheet(rows);
+            ws["!cols"] = [{ wch: 6 }, { wch: 26 }, { wch: 12 }, { wch: 14 }, { wch: 24 }, { wch: 18 }];
+            const safeSheetName = String(sh.label || sh.id).replace(/[\\/?*[\]:]/g, "_").slice(0, 31);
+            XLSX.utils.book_append_sheet(wb, ws, safeSheetName);
+        });
+
+        const fileLabel = qlhsActiveSheetId === "__ALL__"
+            ? "Tat_Ca_Lop"
+            : getSheetLabelById(qlhsActiveSheetId).replace(/\s+/g, "_");
+        XLSX.writeFile(wb, `Tai_Khoan_${fileLabel}.xlsx`);
+        if (totalExported === 0) {
+            setSyncStatus("⚠️ Sheet hiện tại chưa có học sinh để xuất", "err");
+        }
     };
 
     window.qlhsHandleExcelUpload = async function (inputEl) {
@@ -873,6 +1337,8 @@
                 return;
             }
 
+            pushUndoSnapshot("Upload Excel (" + imported.length + " HS)");
+
             let addedCount = 0;
             let updatedCount = 0;
             imported.forEach(item => {
@@ -895,12 +1361,13 @@
                 }
             });
 
+            sortStudentsInPlace();
             qlhsActiveSheetId = imported[0].sheetId || qlhsActiveSheetId;
             renderSheetsTabs();
             renderStudentTable();
             await saveAccountsToCloud(true);
 
-            alert(`🎉 UPLOAD EXCEL THÀNH CÔNG!\n\n• Thêm mới: ${addedCount} học sinh\n• Cập nhật trùng SBD: ${updatedCount} học sinh\n• Đã lưu đồng bộ lên Supabase!`);
+            alert(`🎉 UPLOAD EXCEL THÀNH CÔNG!\n\n• Thêm mới: ${addedCount} học sinh\n• Cập nhật trùng SBD: ${updatedCount} học sinh\n• Tự động xếp tăng dần theo SBD & đồng bộ Supabase!`);
         } catch (err) {
             alert("❌ Lỗi đọc file Excel: " + (err.message || err));
         } finally {
@@ -915,6 +1382,19 @@
         if (!student) return "";
         const p = String(student.password ?? "").trim();
         return p !== "" ? p : String(student.sbd ?? "").trim();
+    }
+
+    function isPasswordMatched(student, typedPass) {
+        if (!student) return false;
+        const effective = getEffectivePassword(student);
+        const input = String(typedPass ?? "").trim();
+        if (!input) return false;
+
+        // Nếu chưa đổi mật khẩu (mật khẩu mặc định = SBD): cho phép không phân biệt HOA/thường (tránh lỗi bàn phím điện thoại)
+        if (!student.isCustomPass) {
+            return effective.toLowerCase() === input.toLowerCase();
+        }
+        return effective === input;
     }
 
     function findMatchingStudents(identifier, restrictSheetId = null) {
@@ -1025,7 +1505,6 @@
         try {
             await loadAccountsFromCloud(true);
 
-            // Ưu tiên tìm theo lớp của đề thi đang mở (nếu có), sau đó mở rộng toàn trường
             const activeCat = (typeof activeStudentLogin !== "undefined" && activeStudentLogin && activeStudentLogin.categoryId)
                 ? resolveSheetIdFromClassOrSbd(activeStudentLogin.categoryId, "", "")
                 : null;
@@ -1037,13 +1516,13 @@
                 return showCpMsg("⚠️ Không tìm thấy Tên đăng nhập hoặc Số báo danh này trong hệ thống!");
             }
 
-            const matched = candidates.find(st => getEffectivePassword(st) === oldVal);
+            const matched = candidates.find(st => isPasswordMatched(st, oldVal));
             if (!matched) {
                 return showCpMsg("⚠️ Mật khẩu cũ không đúng! (Nếu chưa từng đổi, mật khẩu mặc định là Số báo danh)");
             }
 
             matched.password = newVal;
-            matched.isCustomPass = (newVal !== matched.sbd);
+            matched.isCustomPass = (newVal.toLowerCase() !== String(matched.sbd || "").toLowerCase());
             matched.updatedAt = Date.now();
 
             const saved = await saveAccountsToCloud(true);
@@ -1097,10 +1576,9 @@
 
             // Kiểm tra tài khoản trong đúng lớp đang mở đề
             const inClassCandidates = findMatchingStudents(idInput, targetSheetId);
-            const matched = inClassCandidates.find(st => getEffectivePassword(st) === passInput);
+            const matched = inClassCandidates.find(st => isPasswordMatched(st, passInput));
 
             if (!matched) {
-                // Kiểm tra xem tài khoản này có thuộc lớp khác không để báo đúng lớp
                 const anyClassCandidates = findMatchingStudents(idInput, null);
                 const otherMatch = anyClassCandidates.find(st => st.sheetId !== targetSheetId);
 
@@ -1112,7 +1590,6 @@
                 return showStudentLoginError(`❌ Sai Tên đăng nhập (hoặc SBD) hay Mật khẩu trong danh sách ${targetCatDisplayName}! (Mật khẩu mặc định lần đầu là Số báo danh)`);
             }
 
-            // Lấy Họ và tên chuẩn từ Cột 2 để hiển thị trong bài làm!
             const finalSbd = matched.sbd || matched.username;
             const finalName = matched.fullName || matched.username || finalSbd;
             const finalClass = matched.className || targetCatDisplayName;
@@ -1172,6 +1649,8 @@
             const origOpen = window.openStudentLoginModal;
             const wrappedOpen = function (...args) {
                 window.closeStudentSelfChangePassBox();
+                // Tải ngầm trước danh sách mới nhất trong lúc học sinh gõ tài khoản
+                loadAccountsFromCloud(false).catch(() => {});
                 const res = origOpen.apply(this, args);
                 const tabs = document.querySelector("#student-login-modal .student-type-tabs");
                 const freeBox = document.getElementById("st-login-mode-free");
@@ -1205,7 +1684,7 @@
             const wrappedStart = async function (...args) {
                 await Promise.race([
                     loadAccountsFromCloud(false),
-                    new Promise(r => setTimeout(r, 2000))
+                    new Promise(r => setTimeout(r, 2500))
                 ]);
                 syncStudentsIntoGlobalAccounts();
                 return origStart.apply(this, args);
@@ -1214,7 +1693,7 @@
             window.startExamAction = wrappedStart;
         }
 
-        // 5. Hook openExamResultModal & openTuLuanModal để bảng Chưa thi / Tự luận luôn đủ dữ liệu từ Supabase
+        // 5. Hook openExamResultModal & openTuLuanModal
         if (typeof window.openExamResultModal === "function" && !window.openExamResultModal._qlhsWrapped) {
             const origResult = window.openExamResultModal;
             const wrappedResult = async function (...args) {
@@ -1243,7 +1722,7 @@
             window.openTuLuanModal = wrappedTL;
         }
 
-        // 6. Hỗ trợ nhấn Enter ở ô Tên đăng nhập / Mật khẩu
+        // 6. Hỗ trợ nhấn Enter ở ô Đăng nhập và Đổi mật khẩu
         const uInp = document.getElementById("st-username-input");
         const pInp = document.getElementById("st-password-input");
         [uInp, pInp].forEach(el => {
@@ -1257,6 +1736,19 @@
                 });
             }
         });
+
+        ["st-cp-identifier", "st-cp-old", "st-cp-new", "st-cp-confirm"].forEach(id => {
+            const el = document.getElementById(id);
+            if (el && !el.dataset.qlhsEnterBound) {
+                el.dataset.qlhsEnterBound = "1";
+                el.addEventListener("keydown", function (ev) {
+                    if (ev.key === "Enter") {
+                        ev.preventDefault();
+                        window.submitStudentSelfChangePass();
+                    }
+                });
+            }
+        });
     }
 
     // Đọc cache đồng bộ tức thì nếu đã có trên máy
@@ -1266,14 +1758,17 @@
             const parsed = JSON.parse(cached);
             if (parsed && Array.isArray(parsed.students)) {
                 qlhsStudents = parsed.students.map(s => sanitizeStudentRecord(s));
+                sortStudentsInPlace();
                 qlhsInitialized = true;
                 syncStudentsIntoGlobalAccounts();
             }
         }
     } catch (e) {}
 
-    window.qlhsEnsureLoaded = function () {
-        return loadAccountsFromCloud(false);
+    window.qlhsEnsureLoaded = async function () {
+        await loadAccountsFromCloud(false);
+        syncStudentsIntoGlobalAccounts();
+        return qlhsStudents;
     };
 
     installGlobalHooks();
