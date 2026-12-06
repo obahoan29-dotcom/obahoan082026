@@ -1,7 +1,9 @@
+
 // =========================================================
 // FILE: exam-api.js
 // QUẢN LÝ KẾT NỐI REALTIME, ĐỒNG BỘ THỜI GIAN, PHÒNG THI & SĨ SỐ
 // TỐI ƯU BĂNG THÔNG SUPABASE & ĐỒNG BỘ CHÍNH XÁC 100% LOG CHUYỂN TAB (RETRY + FALLBACK SCHEMA)
+// ĐÃ FIX: getStorageKey() GẮN KÈM quizId CHỐNG ĐÈ CACHE GIỮA CÁC ĐỀ NHÂN BẢN
 // =========================================================
 
 const URL1_TAB_CHEATING = "https://script.google.com/macros/s/AKfycbzAPaLBO8gjPdbzrXOhvChUMzBHsnrhIMbJQIsDhqFtNfsW2Rf1Dki-bYJf-YCM-CCU/exec";
@@ -319,9 +321,11 @@ function getExamCode() {
 }
 
 function getStorageKey(attempt = null) { 
+    const urlParams = new URLSearchParams(window.location.search);
+    const quizId = urlParams.get('id') || (typeof examData !== 'undefined' && examData && examData.id) || EXAM_NAME;
     const sbd = document.getElementById("student-id")?.value.trim() || safeLocal.getItem("saved_student_sbd") || "guest";
     const att = attempt || window.currentStudentAttemptNumber || 1;
-    return `exam_autosave_session_${EXAM_NAME}_${getMaDe()}_${sbd}_lan${att}`; 
+    return `exam_autosave_session_${quizId}_${getMaDe()}_${sbd}_lan${att}`; 
 }
 
 function applyOnlineCountVisibility() {
