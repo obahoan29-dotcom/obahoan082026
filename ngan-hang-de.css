@@ -1,6 +1,7 @@
 /* =========================================================
    FILE: ngan-hang-de.css
-   GIAO DIỆN NÚT TRIGGER, DROPDOWN & MA TRẬN 3 CỘT CO GIÃN (HOÀN CHỈNH 100%)
+   GIAO DIỆN NÚT TRIGGER, DROPDOWN & MA TRẬN 3 CỘT CO GIÃN
+   (TỐI ƯU GPU: BỎ BLUR, GIẢM SHADOW/ANIMATION, GIỮ NGUYÊN 100% MÀU)
 ========================================================= */
 
 /* =========================================
@@ -23,19 +24,17 @@
     align-items: center !important; 
     justify-content: center !important; 
     cursor: pointer !important; 
-    transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1) !important; 
-    box-shadow: 0 4px 14px rgba(16, 185, 129, 0.4) !important; 
+    transition: filter 0.14s ease !important; 
+    box-shadow: 0 3px 10px rgba(16, 185, 129, 0.35) !important; 
     z-index: 100003 !important; 
     padding: 0 !important; 
     outline: none !important;
 }
 .qbank-trigger-btn:hover { 
-    transform: translateY(-2px) scale(1.08) !important; 
-    box-shadow: 0 6px 18px rgba(16, 185, 129, 0.6) !important; 
-    filter: brightness(1.1) !important; 
+    filter: brightness(1.08) !important; 
 }
 .qbank-trigger-btn:active { 
-    transform: translateY(1.5px) scale(0.95) !important; 
+    transform: scale(0.95) !important; 
 }
 .qbank-trigger-btn svg {
     pointer-events: none !important;
@@ -49,15 +48,10 @@
     padding: 8px !important; 
     width: 285px !important; 
     max-width: 90vw !important;
-    box-shadow: 0 20px 48px rgba(15, 23, 42, 0.35), 0 0 0 1.5px #10b981 !important; 
+    box-shadow: 0 18px 40px rgba(15, 23, 42, 0.32), 0 0 0 1.5px #10b981 !important; 
     border: 1px solid #cbd5e1 !important; 
     z-index: 10000005 !important; 
-    animation: popInQbank 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important; 
     box-sizing: border-box !important;
-}
-@keyframes popInQbank { 
-    from { opacity: 0; transform: translateY(-8px) scale(0.95); } 
-    to { opacity: 1; transform: translateY(0) scale(1); } 
 }
 .qbank-dropdown.show { 
     display: flex !important; 
@@ -88,7 +82,7 @@
     display: flex; 
     align-items: center; 
     gap: 10px; 
-    transition: all 0.15s ease; 
+    transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease; 
     border: 1px solid transparent; 
     user-select: none;
 }
@@ -96,7 +90,6 @@
     background: #f0fdf4; 
     color: #059669; 
     border-color: #a7f3d0; 
-    transform: translateX(4px); 
 }
 .qbank-dropdown-item span { 
     font-size: 22px; 
@@ -110,9 +103,9 @@
 .qbank-modal-overlay { 
     position: fixed !important; 
     inset: 0 !important; 
-    background: rgba(15, 23, 42, 0.85) !important; 
-    backdrop-filter: blur(8px) !important; 
-    -webkit-backdrop-filter: blur(8px) !important;
+    background: rgba(15, 23, 42, 0.88) !important; 
+    backdrop-filter: none !important; 
+    -webkit-backdrop-filter: none !important;
     z-index: 10000000 !important; 
     display: none; 
     align-items: center; 
@@ -128,7 +121,7 @@
     display: flex; 
     flex-direction: column; 
     overflow: hidden; 
-    box-shadow: 0 25px 65px rgba(0,0,0,0.45); 
+    box-shadow: 0 20px 50px rgba(0,0,0,0.4); 
     border: 1.5px solid #cbd5e1; 
     font-family: 'Be Vietnam Pro', sans-serif; 
     position: relative;
@@ -178,19 +171,19 @@
     position: absolute;
     top: 46px;
     left: 50%;
-    transform: translateX(-50%) translateY(-10px);
+    transform: translateX(-50%) translateY(-8px);
     background: linear-gradient(135deg, #059669, #047857);
     color: #ffffff;
     padding: 8px 18px;
     border-radius: 999px;
     font-size: 12.5px;
     font-weight: 800;
-    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.38);
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.32);
     border: 1.5px solid rgba(255, 255, 255, 0.55);
     z-index: 10000095;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: opacity 0.16s ease, transform 0.16s ease;
     max-width: 90%;
     text-align: center;
     white-space: nowrap;
@@ -230,7 +223,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: background 0.15s ease;
+    transition: background-color 0.12s ease;
     z-index: 20;
     touch-action: none;
 }
@@ -313,7 +306,7 @@
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    transition: all 0.14s ease;
+    transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
     user-select: none;
 }
 .btn-qbank-tree-vis-mini:hover,
@@ -337,10 +330,9 @@
     background: #ffffff;
     border-radius: 12px;
     border: 1.6px solid #0284c7;
-    box-shadow: 0 18px 44px rgba(15, 23, 42, 0.36), 0 0 0 1px rgba(2, 132, 199, 0.14);
+    box-shadow: 0 14px 34px rgba(15, 23, 42, 0.32);
     padding: 7px;
     z-index: 10000089 !important;
-    animation: popInQbank 0.15s cubic-bezier(0.16, 1, 0.3, 1);
     box-sizing: border-box;
     font-family: 'Be Vietnam Pro', sans-serif;
 }
@@ -385,7 +377,7 @@
     background: #f8fafc;
     cursor: pointer;
     user-select: none;
-    transition: all 0.12s ease;
+    transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 .qbank-tree-vis-opt:hover {
     background: #f0f9ff;
@@ -431,7 +423,7 @@
     font-weight: 800;
     cursor: pointer;
     font-family: inherit;
-    transition: all 0.12s ease;
+    transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 .qbank-tree-vis-quick:hover { background: #fef3c7; border-color: #f59e0b; color: #b45309; }
 .qbank-tree-vis-quick.is-show:hover { background: #dcfce7; border-color: #22c55e; color: #15803d; }
@@ -444,7 +436,7 @@
     padding: 4px 6px; 
     border-radius: 6px; 
     cursor: pointer; 
-    transition: all 0.12s ease; 
+    transition: background-color 0.12s ease, border-color 0.12s ease; 
     font-size: 12.5px; 
     font-weight: 800; 
     border: 1.2px solid transparent; 
@@ -476,7 +468,7 @@
     border-radius: 5px; 
     cursor: pointer; 
     font-weight: 900; 
-    transition: 0.12s; 
+    transition: background-color 0.12s ease, color 0.12s ease; 
     display: flex; 
     align-items: center; 
     justify-content: center; 
@@ -492,11 +484,8 @@
     height: 12px; 
     border-radius: 50%; 
     cursor: pointer;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.25);
     flex-shrink: 0;
-    transition: transform 0.15s;
 }
-.tree-color-picker-dot:hover { transform: scale(1.3); }
 
 .leaf-matrix-container { 
     background: #f8fafc; 
@@ -504,11 +493,6 @@
     border-radius: 7px; 
     padding: 4px; 
     margin: 2px 0 6px 0; 
-    animation: fadeInQbankMatrix 0.15s ease-out;
-}
-@keyframes fadeInQbankMatrix {
-    from { opacity: 0; transform: translateY(-4px); }
-    to { opacity: 1; transform: translateY(0); }
 }
 .leaf-matrix-header-bar {
     display: flex;
@@ -538,7 +522,7 @@
     background: #e2e8f0; 
     border-radius: 4px; 
     cursor: pointer;
-    transition: all 0.15s;
+    transition: background-color 0.12s ease, color 0.12s ease;
     user-select: none;
 }
 .leaf-matrix-lbl:hover, .leaf-matrix-lbl.active-filter { background: #0284c7; color: #ffffff; }
@@ -552,7 +536,7 @@
     font-size: 9px; 
     font-weight: 800; 
     color: #475569; 
-    transition: all 0.15s; 
+    transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease; 
     display: flex; 
     flex-direction: column; 
     justify-content: center; 
@@ -568,8 +552,6 @@
 .leaf-drop-zone.drag-over { 
     border-color: #10b981 !important; 
     background: #dcfce7 !important; 
-    transform: scale(1.05); 
-    box-shadow: 0 2px 8px rgba(16,185,129,0.3); 
     color: #047857 !important; 
 }
 
@@ -614,7 +596,6 @@
     background: linear-gradient(135deg, #f43f5e 0%, #e11d48 100%) !important;
     color: #ffffff !important;
     border: 1.2px solid #fda4af !important;
-    box-shadow: 0 2px 6px rgba(225, 29, 72, 0.3) !important;
 }
 .btn-qbank-auto-pdf:hover {
     filter: brightness(1.08);
@@ -627,7 +608,7 @@
     align-items: center;
 }
 #btn-qbank-upload-json.is-open {
-    box-shadow: 0 0 0 2.5px rgba(2, 132, 199, 0.35) !important;
+    box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.35) !important;
     filter: brightness(1.08);
 }
 .qbank-upload-menu {
@@ -638,10 +619,9 @@
     background: #ffffff;
     border-radius: 13px;
     border: 1.6px solid #0284c7;
-    box-shadow: 0 20px 48px rgba(15, 23, 42, 0.38), 0 0 0 1px rgba(2, 132, 199, 0.16);
+    box-shadow: 0 16px 38px rgba(15, 23, 42, 0.34);
     padding: 6px;
     z-index: 10000088 !important;
-    animation: popInQbank 0.16s cubic-bezier(0.16, 1, 0.3, 1);
     box-sizing: border-box;
     font-family: 'Be Vietnam Pro', sans-serif;
 }
@@ -672,7 +652,7 @@
     font-weight: 800;
     cursor: pointer;
     font-family: inherit;
-    transition: all 0.12s;
+    transition: background-color 0.12s ease, color 0.12s ease;
 }
 .qbank-upload-root-btn:hover {
     background: #0284c7;
@@ -687,7 +667,7 @@
     padding: 8px 9px;
     border-radius: 9px;
     cursor: pointer;
-    transition: all 0.14s ease;
+    transition: background-color 0.12s ease, border-color 0.12s ease;
     border: 1px solid transparent;
     user-select: none;
     background: #ffffff;
@@ -695,7 +675,6 @@
 .qbank-upload-menu-item:hover {
     background: #f0f9ff;
     border-color: #7dd3fc;
-    transform: translateX(2px);
 }
 .qbank-upload-item-left {
     display: flex;
@@ -751,15 +730,12 @@
 .qbank-transfer-kho-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(15, 23, 42, 0.74);
-    backdrop-filter: blur(5px);
-    -webkit-backdrop-filter: blur(5px);
+    background: rgba(15, 23, 42, 0.80);
     z-index: 10000090;
     display: flex;
     align-items: center;
     justify-content: center;
     padding: 12px;
-    animation: fadeInQbankMatrix 0.16s ease-out;
 }
 .qbank-transfer-kho-modal {
     width: 460px;
@@ -767,13 +743,12 @@
     background: #ffffff;
     border-radius: 16px;
     border: 1.8px solid #f59e0b;
-    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.45);
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.42);
     padding: 14px 16px;
     font-family: 'Be Vietnam Pro', sans-serif;
     display: flex;
     flex-direction: column;
     gap: 10px;
-    animation: popInQbank 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .qbank-tk-header {
     display: flex;
@@ -808,7 +783,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: all 0.14s;
+    transition: background-color 0.12s, color 0.12s;
 }
 .qbank-tk-close:hover { background: #ef4444; color: #ffffff; }
 .qbank-tk-exam-preview {
@@ -850,17 +825,14 @@
     cursor: pointer;
     font-family: inherit;
     text-align: left;
-    transition: all 0.15s ease;
+    transition: border-color 0.12s ease;
 }
 .qbank-transfer-kho-item:hover:not(:disabled) {
-    transform: translateY(-1px);
     border-color: var(--kho-color, #0284c7);
-    box-shadow: 0 5px 14px rgba(15, 23, 42, 0.12);
 }
 .qbank-transfer-kho-item.is-suggested {
     border-width: 2px;
     border-color: var(--kho-color, #0284c7);
-    box-shadow: 0 3px 10px rgba(2, 132, 199, 0.15);
 }
 .qbank-transfer-kho-item:disabled {
     opacity: 0.65;
@@ -914,7 +886,6 @@
     border: 1.5px solid #93c5fd;
     border-radius: 9px;
     padding: 4px 8px;
-    box-shadow: 0 2px 6px rgba(2, 132, 199, 0.08);
 }
 .qbank-pending-nav-left {
     display: flex;
@@ -938,7 +909,7 @@
     gap: 4px;
     flex-shrink: 0;
     font-family: inherit;
-    transition: all 0.13s ease;
+    transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
 }
 .btn-qbank-back:hover {
     background: #0284c7;
@@ -999,7 +970,7 @@
     font-weight: 800;
     cursor: pointer;
     font-family: inherit;
-    transition: all 0.13s ease;
+    transition: background-color 0.12s ease, color 0.12s ease;
     white-space: nowrap;
 }
 .btn-qbank-nav-mini:hover { background: #e2e8f0; color: #0f172a; }
@@ -1032,13 +1003,10 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
-    transition: all 0.15s ease;
+    transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 .qbank-kho-folder-card:hover {
     background: var(--kho-bg, #f8fafc);
-    transform: translateY(-2px);
-    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.1);
 }
 .qbank-kho-card-top {
     display: flex;
@@ -1080,13 +1048,11 @@
     justify-content: space-between;
     gap: 10px;
     cursor: pointer;
-    transition: all 0.16s ease;
+    transition: border-color 0.12s ease;
 }
 .qbank-kho-dropzone:hover,
 .qbank-kho-dropzone.dragover {
     border-color: var(--kho-color, #0284c7);
-    box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15);
-    transform: translateY(-1px);
 }
 .qbank-kho-dropzone-left {
     display: flex;
@@ -1135,8 +1101,9 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
-    transition: all 0.14s ease;
+    transition: border-color 0.12s ease;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 66px;
 }
 .qbank-pending-exam-card.is-completed {
     border-left-color: #16a34a;
@@ -1144,7 +1111,6 @@
 }
 .qbank-pending-exam-card:hover {
     border-color: #38bdf8;
-    box-shadow: 0 4px 12px rgba(2, 132, 199, 0.12);
 }
 .qbank-pending-exam-main {
     display: flex;
@@ -1212,10 +1178,9 @@
     font-weight: 800;
     cursor: pointer;
     font-family: inherit;
-    transition: all 0.12s ease;
+    transition: background-color 0.12s ease, border-color 0.12s ease;
     white-space: nowrap;
 }
-.btn-pending-exam-act:hover:not(:disabled) { transform: translateY(-1px); }
 .btn-pending-exam-act:disabled { opacity: 0.4; cursor: not-allowed; }
 .btn-act-move-up:hover:not(:disabled),
 .btn-act-move-down:hover:not(:disabled) {
@@ -1247,12 +1212,10 @@
     background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
     color: #ffffff !important;
     border: 1.2px solid #60a5fa !important;
-    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.3) !important;
 }
 .btn-qbank-edit-mid.is-active {
     background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%) !important;
     border-color: #fca5a5 !important;
-    box-shadow: 0 0 0 2.5px rgba(239, 68, 68, 0.28) !important;
 }
 
 /* NÚT MŨI TÊN LÙI (UNDO) Ở GÓC TRÊN BÊN TRÁI CỘT GIỮA */
@@ -1260,7 +1223,6 @@
     background: linear-gradient(135deg, #f97316, #ea580c) !important;
     color: #ffffff !important;
     border: 1px solid #fdba74 !important;
-    box-shadow: 0 2px 6px rgba(234, 88, 12, 0.28) !important;
 }
 .btn-qbank-undo:disabled {
     background: #f1f5f9 !important;
@@ -1294,7 +1256,6 @@
     background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%) !important;
     color: #ffffff !important;
     border: 1.2px solid #dc2626 !important;
-    box-shadow: 0 3px 10px rgba(239, 68, 68, 0.35) !important;
 }
 
 .qbank-delete-menu {
@@ -1305,10 +1266,9 @@
     background: #ffffff;
     border-radius: 13px;
     border: 1.6px solid #ef4444;
-    box-shadow: 0 20px 48px rgba(15, 23, 42, 0.38), 0 0 0 1px rgba(239, 68, 68, 0.16);
+    box-shadow: 0 16px 38px rgba(15, 23, 42, 0.34);
     padding: 6px;
     z-index: 10000088 !important;
-    animation: popInQbank 0.16s cubic-bezier(0.16, 1, 0.3, 1);
     box-sizing: border-box;
     font-family: 'Be Vietnam Pro', sans-serif;
 }
@@ -1337,7 +1297,7 @@
     padding: 8px 10px;
     border-radius: 9px;
     cursor: pointer;
-    transition: all 0.14s ease;
+    transition: background-color 0.12s ease, border-color 0.12s ease;
     border: 1px solid transparent;
     user-select: none;
     background: #ffffff;
@@ -1345,10 +1305,6 @@
 .qbank-delete-menu-item:hover:not(.is-disabled) {
     background: #fef2f2;
     border-color: #fecaca;
-    transform: translateX(2px);
-}
-.qbank-delete-menu-item:active:not(.is-disabled) {
-    transform: scale(0.98);
 }
 .qbank-delete-menu-item.is-disabled {
     opacity: 0.48;
@@ -1410,11 +1366,9 @@
     background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%) !important;
     color: #ffffff !important;
     border: 1.2px solid #2dd4bf !important;
-    box-shadow: 0 2px 7px rgba(13, 148, 136, 0.32) !important;
 }
 .btn-qbank-export-file.is-open {
     background: linear-gradient(135deg, #0f766e 0%, #115e59 100%) !important;
-    box-shadow: 0 0 0 2.5px rgba(20, 184, 166, 0.38) !important;
 }
 
 /* =========================================
@@ -1469,23 +1423,22 @@
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    transition: all 0.14s ease;
+    transition: filter 0.12s ease;
     user-select: none;
     white-space: nowrap;
     font-family: inherit;
     color: #ffffff;
 }
-.btn-qb-edit-tool:hover { filter: brightness(1.12); transform: translateY(-1px); }
-.btn-qb-edit-tool:active { transform: translateY(1px) scale(0.96); }
+.btn-qb-edit-tool:hover { filter: brightness(1.1); }
+.btn-qb-edit-tool:active { transform: scale(0.96); }
 .btn-qb-edit-save {
     background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
     border: 1px solid #fde68a;
     font-weight: 900;
-    box-shadow: 0 2px 6px rgba(245, 158, 11, 0.35);
 }
 .btn-qb-edit-save.has-pending-changes {
     background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
-    box-shadow: 0 0 0 2px rgba(253, 224, 71, 0.65), 0 3px 10px rgba(234, 88, 12, 0.5);
+    outline: 1.5px solid #fde047;
 }
 .btn-qb-edit-upload { background: linear-gradient(135deg, #10b981 0%, #059669 100%); }
 .btn-qb-edit-add { background: linear-gradient(135deg, #14b8a6 0%, #0f766e 100%); }
@@ -1546,7 +1499,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: background 0.15s;
+    transition: background-color 0.12s;
     z-index: 15;
     touch-action: none;
 }
@@ -1630,6 +1583,12 @@
     padding: 8px 10px;
     margin-bottom: 8px;
 }
+.qbank-mid-edit-workspace .soide-editor-qcard,
+.qbank-mid-edit-workspace .soide-preview-card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 220px;
+    contain: layout style;
+}
 .qbank-mid-edit-workspace .soide-raw-textarea {
     min-height: 360px;
 }
@@ -1688,11 +1647,10 @@
 }
 .qb-edit-jump-input:focus {
     border-color: #38bdf8;
-    box-shadow: 0 0 0 1.5px rgba(56, 189, 248, 0.35);
 }
 .soide-editor-qcard.is-dirty-card,
 .soide-preview-card.is-dirty-card {
-    box-shadow: inset 4px 0 0 #f59e0b, 0 2px 8px rgba(245, 158, 11, 0.16) !important;
+    border-left: 4px solid #f59e0b !important;
 }
 
 /* =========================================
@@ -1707,11 +1665,10 @@
     background: #ffffff;
     border-radius: 14px;
     border: 1.8px solid #0d9488;
-    box-shadow: 0 22px 55px rgba(15, 23, 42, 0.42), 0 0 0 1px rgba(13, 148, 136, 0.18);
+    box-shadow: 0 18px 44px rgba(15, 23, 42, 0.38);
     z-index: 10000080 !important;
     flex-direction: column;
     overflow: visible;
-    animation: popInQbank 0.18s cubic-bezier(0.16, 1, 0.3, 1);
     box-sizing: border-box;
     font-family: 'Be Vietnam Pro', sans-serif;
 }
@@ -1744,7 +1701,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: background 0.15s;
+    transition: background-color 0.12s;
 }
 .qbank-export-close-btn:hover { background: #ef4444; }
 
@@ -1769,7 +1726,7 @@
     font-weight: 800;
     cursor: pointer;
     font-family: inherit;
-    transition: all 0.12s;
+    transition: background-color 0.12s, border-color 0.12s;
 }
 .qbank-export-mini-btn:hover { background: #ccfbf1; border-color: #0d9488; }
 .qbank-export-key-toggle {
@@ -1809,7 +1766,6 @@
 }
 .qbank-export-title-row input:focus {
     border-color: #0d9488;
-    box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.16);
 }
 
 .qbank-export-tree-list {
@@ -1831,7 +1787,7 @@
     gap: 5px;
     padding: 4px 6px;
     border-radius: 6px;
-    transition: background 0.12s;
+    transition: background-color 0.1s;
     user-select: none;
 }
 .export-tree-row:hover { background: #f0f9ff; }
@@ -1911,7 +1867,6 @@
     border: 1px solid #7dd3fc !important;
     padding: 6px 12px !important;
     font-size: 12px !important;
-    box-shadow: 0 3px 10px rgba(2, 132, 199, 0.35) !important;
 }
 
 .qbank-export-format-menu {
@@ -1923,10 +1878,9 @@
     background: #ffffff;
     border-radius: 12px;
     border: 1.5px solid #0284c7;
-    box-shadow: 0 16px 38px rgba(15, 23, 42, 0.35);
+    box-shadow: 0 14px 32px rgba(15, 23, 42, 0.32);
     padding: 6px;
     z-index: 10000090;
-    animation: popInQbank 0.16s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .qbank-export-format-menu.show { display: flex !important; flex-direction: column; gap: 4px; }
 .qbank-export-format-menu.open-upward { top: auto; bottom: calc(100% + 6px); }
@@ -1937,10 +1891,10 @@
     padding: 8px 10px;
     border-radius: 8px;
     cursor: pointer;
-    transition: all 0.14s ease;
+    transition: background-color 0.12s ease;
     user-select: none;
 }
-.qbank-export-format-item:hover { background: #eff6ff; transform: translateX(2px); }
+.qbank-export-format-item:hover { background: #eff6ff; }
 .qbank-export-format-item .fmt-icon { font-size: 20px; line-height: 1; flex-shrink: 0; }
 .qbank-export-format-item .fmt-text b { display: block; font-size: 12.5px; font-weight: 900; color: #0f172a; line-height: 1.2; }
 .qbank-export-format-item .fmt-text span { display: block; font-size: 10.5px; font-weight: 600; color: #64748b; margin-top: 2px; }
@@ -1993,7 +1947,7 @@
     background: #ffffff !important;
     color: #475569 !important;
     border: 1.5px solid #cbd5e1 !important;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.05) !important;
+    box-shadow: none !important;
 }
 .btn-toggle-assigned:hover {
     background: #f8fafc !important;
@@ -2004,7 +1958,6 @@
     background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%) !important;
     color: #ffffff !important;
     border-color: #d97706 !important;
-    box-shadow: 0 2px 6px rgba(217, 119, 6, 0.3) !important;
 }
 
 .btn-toggle-hide-assigned {
@@ -2063,7 +2016,7 @@
     cursor: pointer;
     padding: 1px 3px;
     border-radius: 4px;
-    transition: background 0.12s;
+    transition: background-color 0.1s;
 }
 .matrix-group:hover, .matrix-group.active-filter { background: #e0f2fe; }
 .matrix-title { font-weight: 900; color: #0284c7; font-size: 10px; white-space: nowrap; }
@@ -2077,9 +2030,8 @@
     line-height: 1.35;
     cursor: pointer;
     user-select: none;
-    transition: all 0.12s;
+    transition: border-color 0.1s ease;
 }
-.stat-pill:hover { transform: scale(1.08); }
 .stat-pill.active-filter { outline: 1.5px solid #0284c7; font-weight: 900; }
 .stat-pill.nb { background: #f0fdf4; color: #166534; border-color: #86efac; }
 .stat-pill.th { background: #e0f2fe; color: #075985; border-color: #7dd3fc; }
@@ -2112,7 +2064,7 @@
 }
 .btn-clear-filter:hover { background: #fee2e2; }
 
-/* DANH SÁCH THẺ CÂU HỎI */
+/* DANH SÁCH THẺ CÂU HỎI (TỐI ƯU GPU: CONTENT-VISIBILITY: AUTO) */
 .qbank-questions-list { 
     flex: 1; 
     overflow-y: auto; 
@@ -2131,18 +2083,21 @@
     border-radius: 10px; 
     padding: 9px 11px; 
     border: 1.5px solid #cbd5e1; 
-    box-shadow: 0 1px 4px rgba(0,0,0,0.04); 
+    box-shadow: none; 
     cursor: grab; 
     position: relative; 
-    transition: all 0.15s ease; 
+    content-visibility: auto;
+    contain-intrinsic-size: auto 200px;
+    contain: layout style;
+    transition: border-color 0.12s ease, background-color 0.12s ease; 
 }
 .qbank-q-card.is-assigned-card {
     border-color: #fca5a5;
     border-left: 4px solid #dc2626;
 }
-.qbank-q-card:active { cursor: grabbing; transform: scale(0.99); box-shadow: 0 6px 16px rgba(0,0,0,0.1); }
-.qbank-q-card:hover { border-color: #94a3b8; box-shadow: 0 3px 10px rgba(0,0,0,0.06); }
-.qbank-q-card.selected { border-color: #10b981 !important; background: #f0fdf4 !important; box-shadow: 0 0 0 2px rgba(16,185,129,0.3) !important; }
+.qbank-q-card:active { cursor: grabbing; }
+.qbank-q-card:hover { border-color: #94a3b8; }
+.qbank-q-card.selected { border-color: #10b981 !important; background: #f0fdf4 !important; outline: 1.5px solid #10b981; box-shadow: none !important; }
 
 .qbank-q-header { 
     display: flex; 
@@ -2163,7 +2118,6 @@
     font-weight: 900; 
     font-size: 11.5px; 
     letter-spacing: -0.1px;
-    box-shadow: 0 1px 3px rgba(220, 38, 38, 0.14);
 }
 .qbank-q-id-badge.is-unassigned {
     background: #f8fafc;
@@ -2181,11 +2135,11 @@
     display: inline-flex;
     align-items: center;
     gap: 2px;
-    transition: 0.14s ease;
+    transition: filter 0.12s ease;
     line-height: 1.2;
     font-family: inherit;
 }
-.qbank-q-card .btn-soide-mini:hover { filter: brightness(0.95); transform: translateY(-1px); }
+.qbank-q-card .btn-soide-mini:hover { filter: brightness(0.95); }
 
 .qbank-options-preview {
     display: grid;
@@ -2229,7 +2183,7 @@
 }
 .qbank-opt-item.is-correct .qbank-opt-circle { background: #16a34a; color: #fff; }
 
-.qbank-img-tool-zone { user-select: none; transition: background 0.15s ease; }
+.qbank-img-tool-zone { user-select: none; }
 .qbank-img-tool-zone:focus { outline: none; border-color: #0284c7 !important; background: #f0f9ff !important; }
 
 .btn-qbank-img { 
@@ -2241,7 +2195,7 @@
     cursor: pointer; 
     background: #e0f2fe; 
     color: #0284c7; 
-    transition: 0.15s; 
+    transition: background-color 0.12s, color 0.12s; 
     display: inline-flex; 
     align-items: center; 
     gap: 3px; 
@@ -2278,7 +2232,7 @@
     box-sizing: border-box;
 }
 .qbank-exam-builder-form input:focus, 
-.qbank-exam-builder-form select:focus { border-color: #0284c7; box-shadow: 0 0 0 2px rgba(2,132,199,0.15); }
+.qbank-exam-builder-form select:focus { border-color: #0284c7; }
 .qbank-selected-stats { 
     background: #f8fafc; 
     border: 1.5px dashed #94a3b8; 
@@ -2311,11 +2265,13 @@
     display: flex; 
     justify-content: space-between; 
     align-items: center; 
-    box-shadow: 0 1px 4px rgba(0,0,0,0.04); 
-    transition: 0.15s; 
+    transition: border-color 0.12s ease; 
     gap: 8px;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 85px;
+    contain: layout style;
 }
-.saved-exam-item:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,0.08); border-color: #94a3b8; }
+.saved-exam-item:hover { border-color: #94a3b8; }
 .exam-tag { background: #e0f2fe; color: #0369a1; padding: 2px 6px; border-radius: 5px; font-size: 10.5px; font-weight: 800; border: 1px solid #7dd3fc; display: inline-block; }
 
 /* =========================================
@@ -2328,19 +2284,18 @@
     font-size: 11.5px; 
     cursor: pointer; 
     border: none; 
-    transition: all 0.12s ease; 
+    transition: filter 0.12s ease; 
     color: #ffffff; 
     font-family: inherit; 
     display: inline-flex; 
     align-items: center; 
     gap: 4px; 
-    box-shadow: 0 1px 4px rgba(0,0,0,0.1); 
     user-select: none;
     white-space: nowrap; 
     line-height: 1.2;
 }
-.btn-qbank:hover { filter: brightness(1.1); transform: translateY(-1px); }
-.btn-qbank:active { transform: translateY(1px) scale(0.96); }
+.btn-qbank:hover { filter: brightness(1.08); }
+.btn-qbank:active { transform: scale(0.97); }
 .btn-qbank-primary { background: linear-gradient(135deg, #0284c7, #0369a1); }
 .btn-qbank-success { background: linear-gradient(135deg, #10b981, #059669); }
 .btn-qbank-warning { background: linear-gradient(135deg, #f59e0b, #d97706); }
@@ -2429,12 +2384,11 @@
     flex-shrink: 0;
     user-select: none;
     cursor: pointer;
-    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.14);
-    transition: transform 0.12s ease, filter 0.12s ease;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+    transition: filter 0.12s ease;
 }
 .qb-img-source-badge:hover {
-    transform: scale(1.08);
-    filter: brightness(0.96);
+    filter: brightness(0.94);
 }
 .qb-img-source-badge.is-c {
     background: #e0f2fe;
