@@ -2,9 +2,12 @@
 // FILE: portal-exam-scoring.js (BẢN FIX TRIỆT ĐỂ LỖI CHẤM 0 ĐIỂM)
 // HỖ TRỢ TRÍCH XUẤT ĐÁP ÁN DỰ PHÒNG TỪ CHÍNH OBJECT CÂU HỎI
 // ĐÃ SỬA: ÉP CHUỖI data_string SẮP XẾP CHÍNH XÁC THEO CÂU 1,2,3 GỐC
+// & CẬP NHẬT ĐÚNG LỚP ĐANG MỞ BIỂU ĐIỂM (ĐỘC LẬP 100% GIỮA CÁC LỚP NHÂN BẢN)
 // =========================================================
 
 let currentScoringQuizId = null;
+let currentScoringItemId = null;
+let currentScoringCategoryId = null;
 let currentScoringQuizData = null;
 
 (function injectScoringModalStyles() {
@@ -124,10 +127,12 @@ function countQuestionsByPart(questions) {
     return { p1, p2, p3, p4, total: questions.length };
 }
 
-async function openGradingScaleModal(quizId, categoryId, event) {
+async function openGradingScaleModal(quizId, categoryId, event, itemId = null) {
     if (event) { event.preventDefault(); event.stopPropagation(); }
     ensureScoringModalInDOM();
     currentScoringQuizId = quizId;
+    currentScoringItemId = itemId || quizId;
+    currentScoringCategoryId = categoryId || null;
 
     const modal = document.getElementById("exam-scoring-modal");
     const titleEl = document.getElementById("scoring-modal-exam-title");
@@ -135,7 +140,8 @@ async function openGradingScaleModal(quizId, categoryId, event) {
     if (modal) modal.style.display = "flex";
 
     try {
-        const { data: qData, error } = await supabaseClient.from('quizzes').select('*').eq('id', quizId).single();
+        const client = (typeof getSupabaseClient === 'function') ? getSupabaseClient() : supabaseClient;
+        const { data: qData, error } = await client.from('quizzes').select('*').eq('id', quizId).single();
         if (error || !qData || !qData.questions) throw new Error("Không thể tải cấu trúc đề thi!");
 
         currentScoringQuizData = qData;
@@ -166,6 +172,8 @@ function closeGradingScaleModal() {
     const modal = document.getElementById("exam-scoring-modal");
     if (modal) modal.style.display = "none";
     currentScoringQuizId = null;
+    currentScoringItemId = null;
+    currentScoringCategoryId = null;
     currentScoringQuizData = null;
 }
 
@@ -243,8 +251,19 @@ async function saveGradingScaleConfig() {
     };
 
     try {
-        await supabaseClient.from('quizzes').update({ scoring_config: scoringPayload }).match({ id: currentScoringQuizId });
-        await supabaseClient.from('custom_links').update({ scoring_config: scoringPayload }).match({ id: currentScoringQuizId });
+        const client = (typeof getSupabaseClient === 'function') ? getSupabaseClient() : supabaseClient;
+        await client.from('quizzes').update({ scoring_config: scoringPayload }).match({ id: currentScoringQuizId });
+
+        const targetItemId = currentScoringItemId || currentScoringQuizId;
+        if (currentScoringCategoryId) {
+            await client.from('custom_links').update({ scoring_config: scoringPayload }).match({ id: targetItemId, category_id: currentScoringCategoryId });
+        } else {
+            await client.from('custom_links').update({ scoring_config: scoringPayload }).match({ id: targetItemId });
+        }
+
+        try {
+            localStorage.removeItem(`exam_quiz_cache_${currentScoringQuizId}`);
+        } catch(eCache) {}
 
         alert("🎯 ĐÃ LƯU BIỂU ĐIỂM THÀNH CÔNG!\nBài thi từ giờ sẽ được chấm theo biểu điểm này.");
         closeGradingScaleModal();
@@ -253,6 +272,22 @@ async function saveGradingScaleConfig() {
     } finally {
         btn.disabled = false; btn.innerText = "💾 Lưu Biểu Điểm";
     }
+}
+
+function normalizeScoringMcqVal(raw, letters) {
+    if (raw === undefined || raw === null) return undefined;
+    if (typeof raw === 'number' && !isNaN(raw)) return letters[Math.floor(raw)] || undefined;
+    const clean = String(raw).trim().toUpperCase().replace(/[^A-D0-3]/g, "");
+    if (/^[0-3]$/.test(clean)) return letters[parseInt(clean, 10)];
+    return clean ? clean.charAt(0) : undefined;
+}
+
+function normalizeScoringTfVal(raw) {
+    if (raw === undefined || raw === null) return undefined;
+    if (raw === true || raw === 1) return "Đúng";
+    if (raw === false || raw === 0) return "Sai";
+    const s = String(raw).trim().toLowerCase();
+    return (s === 'true' || s === 'đúng' || s === 'dung' || s === '1' || s === 'd' || s === 'yes') ? "Đúng" : "Sai";
 }
 
 function calculateExamScoreWithConfig(questions, userAnswers, answerVault, scoringConfig) {
@@ -272,7 +307,8 @@ function calculateExamScoreWithConfig(questions, userAnswers, answerVault, scori
     let correctCount = 0; let wrongCount = 0; let totalScore = 0; let maxScoreOfExam = 0; let dataDetails = [];
     const letters = ["A", "B", "C", "D"];
 
-    questions.forEach(q => {
+    (questions || []).forEach(q => {
+        if (!q) return;
         const isP4 = isPart4QuestionScoring(q);
         
         // 1. PHẦN I
@@ -280,13 +316,11 @@ function calculateExamScoreWithConfig(questions, userAnswers, answerVault, scori
             maxScoreOfExam += isOption1 ? 1.0 : p1PerQ;
             const uVal = userAnswers[`q${q.id}`] || "Chưa chọn";
             let cVal = answerVault ? answerVault[`q${q.id}`] : undefined;
-
-            if (cVal === undefined || cVal === null) {
-                if (q.correct !== undefined) {
-                    cVal = typeof q.correct === 'number' ? letters[q.correct] : String(q.correct).trim().toUpperCase();
-                } else if (q.answer !== undefined) {
-                    cVal = typeof q.answer === 'number' ? letters[q.answer] : String(q.answer).trim().toUpperCase();
-                }
+            if (cVal !== undefined && cVal !== null) {
+                cVal = normalizeScoringMcqVal(cVal, letters);
+            }
+            if (cVal === undefined) {
+                cVal = normalizeScoringMcqVal(q.correct !== undefined ? q.correct : (q.answer !== undefined ? q.answer : q.dapan), letters);
             }
 
             if (cVal && String(uVal).trim().toUpperCase() === String(cVal).trim().toUpperCase()) {
@@ -310,9 +344,10 @@ function calculateExamScoreWithConfig(questions, userAnswers, answerVault, scori
                 let cVal = answerVault ? answerVault[subKey] : undefined;
 
                 if (cVal === undefined || cVal === null) {
-                    if (st.correct !== undefined) {
-                        cVal = (st.correct === true || String(st.correct).toLowerCase() === 'đúng') ? "Đúng" : "Sai";
-                    }
+                    const stRaw = st.correct !== undefined ? st.correct : (st.answer !== undefined ? st.answer : st.dapan);
+                    cVal = normalizeScoringTfVal(stRaw);
+                } else {
+                    cVal = normalizeScoringTfVal(cVal);
                 }
 
                 if (cVal && uVal === cVal) {
@@ -336,15 +371,17 @@ function calculateExamScoreWithConfig(questions, userAnswers, answerVault, scori
         // 3. PHẦN IV (TỰ LUẬN ĐIỀN ĐÁP ÁN NGẮN)
         else if (isP4) {
             maxScoreOfExam += isOption1 ? 1.0 : p4PerQ;
-            const uVal = String(userAnswers[`q${q.id}`] || "").trim().replace(',', '.');
+            const uVal = String(userAnswers[`q${q.id}`] || "").trim().replace(',', '.').replace(/\s+/g, '');
             let cVal = answerVault ? answerVault[`q${q.id}`] : undefined;
 
             if (cVal === undefined || cVal === null) {
-                cVal = q.correctAnswer !== undefined ? q.correctAnswer : (q.correct !== undefined ? q.correct : (q.answer !== undefined ? q.answer : ""));
+                cVal = q.correctAnswer !== undefined ? q.correctAnswer : (q.correct !== undefined ? q.correct : (q.answer !== undefined ? q.answer : (q.dapan !== undefined ? q.dapan : "")));
             }
-            cVal = String(cVal || "").trim().replace(',', '.');
+            cVal = String(cVal || "").trim().replace(',', '.').replace(/\s+/g, '');
 
-            const isRight = (uVal !== "" && cVal !== "" && (uVal === cVal || Number(uVal) === Number(cVal)));
+            const uNum = Number(uVal);
+            const cNum = Number(cVal);
+            const isRight = (uVal !== "" && cVal !== "" && (uVal === cVal || (!isNaN(uNum) && !isNaN(cNum) && uNum === cNum)));
             if (isRight) {
                 correctCount++; 
                 totalScore += isOption1 ? 1.0 : p4PerQ; 
@@ -357,15 +394,17 @@ function calculateExamScoreWithConfig(questions, userAnswers, answerVault, scori
         // 4. PHẦN III (TRẢ LỜI NGẮN)
         else {
             maxScoreOfExam += isOption1 ? 1.0 : p3PerQ;
-            const uVal = String(userAnswers[`q${q.id}`] || "").trim().replace(',', '.');
+            const uVal = String(userAnswers[`q${q.id}`] || "").trim().replace(',', '.').replace(/\s+/g, '');
             let cVal = answerVault ? answerVault[`q${q.id}`] : undefined;
 
             if (cVal === undefined || cVal === null) {
-                cVal = q.correctAnswer !== undefined ? q.correctAnswer : (q.correct !== undefined ? q.correct : (q.answer !== undefined ? q.answer : ""));
+                cVal = q.correctAnswer !== undefined ? q.correctAnswer : (q.correct !== undefined ? q.correct : (q.answer !== undefined ? q.answer : (q.dapan !== undefined ? q.dapan : "")));
             }
-            cVal = String(cVal || "").trim().replace(',', '.');
+            cVal = String(cVal || "").trim().replace(',', '.').replace(/\s+/g, '');
 
-            const isRight = (uVal !== "" && cVal !== "" && (uVal === cVal || Number(uVal) === Number(cVal)));
+            const uNum = Number(uVal);
+            const cNum = Number(cVal);
+            const isRight = (uVal !== "" && cVal !== "" && (uVal === cVal || (!isNaN(uNum) && !isNaN(cNum) && uNum === cNum)));
             if (isRight) {
                 correctCount++; 
                 totalScore += isOption1 ? 1.0 : p3PerQ; 
