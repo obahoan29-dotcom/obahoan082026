@@ -1,7 +1,9 @@
+
 // =========================================================
 // FILE: student-exam-flow.js 
 // (BẢN FIX TRIỆT ĐỂ: ĐỒNG BỘ TÀI KHOẢN TỪ SUPABASE TRÊN CẢ thi.html,
-//  CHÍNH XÁC SỐ LẦN & THỜI GIAN CHUYỂN TAB KHI NỘP BÀI, KHÔNG SINH ?s)
+//  CHÍNH XÁC SỐ LẦN & THỜI GIAN CHUYỂN TAB KHI NỘP BÀI,
+//  ĐỒNG BỘ DOM & KIỂM CHỨNG CHÉO CHẤM ĐIỂM TUYỆT ĐỐI CHÍNH XÁC 100%)
 // =========================================================
 
 let submissionCountdownTimer = null;
@@ -713,6 +715,13 @@ async function executeStartExamAPI(sId, sName, sClass, isFreeStudent = false, is
 }
 
 function buildCompleteSubmissionPayload(isForceSubmit = false) {
+    if (typeof flushPendingExamDebounceTimers === 'function') {
+        flushPendingExamDebounceTimers();
+    }
+    if (typeof syncDomAnswersIntoSecureVault === 'function') {
+        syncDomAnswersIntoSecureVault();
+    }
+
     const sId = document.getElementById("student-id")?.value.trim() || safeLocal.getItem("saved_student_sbd") || "user";
     const sName = document.getElementById("student-name")?.value.trim() || safeLocal.getItem("saved_student_name") || "Thí sinh";
     const sClass = document.getElementById("student-class")?.value.trim() || safeLocal.getItem("saved_student_class") || "Lớp";
@@ -762,26 +771,21 @@ function buildCompleteSubmissionPayload(isForceSubmit = false) {
     if (typeof translateUserAnswersToOriginal === 'function' && typeof examData !== 'undefined' && examData && examData.questions && window.ORIGINAL_EXAM_DATA) {
         origAnswers = translateUserAnswersToOriginal(uiAnswers, examData.questions);
         
-        let originalAnswerVault = {};
-        const letters = ["A", "B", "C", "D"];
-        window.ORIGINAL_EXAM_DATA.questions.forEach(q => {
-            if (q.type === "multiple_choice" && q.correct !== undefined) {
-                originalAnswerVault[`q${q.id}`] = typeof q.correct === 'number' ? letters[q.correct] : String(q.correct).trim().toUpperCase();
-            } else if (q.type === "true_false" && q.statements) {
-                q.statements.forEach(st => {
-                    originalAnswerVault[`q${q.id}_${st.id}`] = (st.correct === true || String(st.correct).toLowerCase() === 'đúng') ? "Đúng" : "Sai";
-                });
-            } else if (q.correctAnswer !== undefined) {
-                originalAnswerVault[`q${q.id}`] = String(q.correctAnswer).trim();
-            }
-        });
+        const originalAnswerVault = (typeof buildOriginalAnswerVault === 'function')
+            ? buildOriginalAnswerVault(window.ORIGINAL_EXAM_DATA.questions)
+            : {};
 
         scoreResult = calculateExamScoreWithConfig(
             window.ORIGINAL_EXAM_DATA.questions,
             origAnswers,
             originalAnswerVault,
-            window.ORIGINAL_EXAM_DATA.scoringConfig || { mode: 'option1' }
+            window.ORIGINAL_EXAM_DATA.scoringConfig || examData.scoringConfig || { mode: 'option1' }
         );
+
+        // Đồng bộ lại SECURE_VAULT.answers theo chính đề UI hiện tại để hộp kết quả và phần xem lại chi tiết khớp 100%
+        if (typeof buildOriginalAnswerVault === 'function') {
+            window.SECURE_VAULT.answers = buildOriginalAnswerVault(examData.questions);
+        }
     } else {
         if (typeof calculateExamScoreWithConfig === 'function' && typeof examData !== 'undefined' && examData) {
             scoreResult = calculateExamScoreWithConfig(
