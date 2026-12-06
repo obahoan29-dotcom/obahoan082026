@@ -3,8 +3,8 @@
 // BỔ SUNG 3 NÂNG CẤP CHO MODAL NGÂN HÀNG CÂU HỎI & ĐỀ THI:
 // 1. THANH CHẠY NGANG LOAD TRANG THÔNG MINH (TỰ KHỚP TỐC ĐỘ NHANH / CHẬM THỰC TẾ)
 // 2. PHÂN TRANG 50 CÂU / TRANG Ở DÒNG CUỐI CỘT GIỮA (SỐ TRANG NHỎ GỌN, ĐÁNH DẤU RÕ RÀNG)
-// 3. NÚT "👁️ Xem thử đề" Ở CỘT PHẢI (NGAY TRÊN NÚT LƯU ĐỀ) + MODAL XEM THỬ ĐỀ ĐẦY ĐỦ
-//    CÓ ĐỦ CÁC NÚT CHỨC NĂNG TỪNG CÂU, TẢI LẠI ẢNH / DRIVE & NÚT CHỌN TÍCH SẴN
+// 3. NÚT "👁️ Xem thử đề" Ở CỘT PHẢI + MODAL XEM THỬ ĐỀ ĐẦY ĐỦ
+//    CÓ NÚT "↩️ Quay về trích xuất" ĐỂ THÊM/BỚT CÂU VÀO ĐỀ ĐÃ LƯU
 // =========================================================
 
 (function initQbankPreviewAndPaginationModule() {
@@ -261,6 +261,18 @@
                 align-items: center;
                 gap: 5px;
                 flex-wrap: wrap;
+            }
+            .qb-preview-back-extract-btn {
+                background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%) !important;
+                color: #ffffff !important;
+                border: 1px solid #fcd34d !important;
+                padding: 5px 10px !important;
+                font-size: 11.5px !important;
+                font-weight: 900 !important;
+                box-shadow: 0 2px 8px rgba(245, 158, 11, 0.35) !important;
+            }
+            .qb-preview-back-extract-btn:hover {
+                filter: brightness(1.08);
             }
             .qb-preview-body {
                 flex: 1;
@@ -584,6 +596,20 @@
     // =========================================================================
     // 3. NÚT "👁️ Xem thử đề" CỘT PHẢI & MODAL XEM THỬ ĐỀ ĐẦY ĐỦ TƯƠNG TÁC
     // =========================================================================
+    function getTotalSelectedPreviewCount() {
+        if (typeof window.getTotalSelectedQuestionsCountForBuilder === "function") {
+            return window.getTotalSelectedQuestionsCountForBuilder();
+        }
+        if (typeof qbankState === "undefined") return 0;
+        const base = (typeof pruneStaleSelectedQuestionIds === "function")
+            ? pruneStaleSelectedQuestionIds()
+            : qbankState.selectedQuestionIds.size;
+        const orphans = (qbankState.editingSavedExam && Array.isArray(qbankState.editingSavedExam.orphanQuestions))
+            ? qbankState.editingSavedExam.orphanQuestions.length
+            : 0;
+        return base + orphans;
+    }
+
     function ensurePreviewButtonInRightColumn() {
         injectQbankPreviewPaginationStyles();
         const rightCol = document.getElementById("qbank-col-right");
@@ -608,9 +634,7 @@
     function updatePreviewExtractedButtonUI() {
         const prevBtn = document.getElementById("btn-qbank-preview-extracted");
         if (!prevBtn || typeof qbankState === "undefined") return;
-        const count = (typeof pruneStaleSelectedQuestionIds === "function")
-            ? pruneStaleSelectedQuestionIds()
-            : qbankState.selectedQuestionIds.size;
+        const count = getTotalSelectedPreviewCount();
         prevBtn.classList.toggle("is-empty", count === 0);
         prevBtn.innerHTML = count > 0
             ? `<span>👁️</span> <span>Xem thử đề (${count} câu)</span>`
@@ -639,7 +663,23 @@
     function ensureQbankExamPreviewModalDOM() {
         injectQbankPreviewPaginationStyles();
         let modal = document.getElementById("modal-qbank-exam-preview");
-        if (modal) return modal;
+        if (modal) {
+            // Đảm bảo nếu modal đã dựng trước đó chưa có nút Quay về trích xuất thì tiêm vào ngay
+            const tools = modal.querySelector(".qb-preview-header-tools");
+            if (tools && !document.getElementById("btn-qb-preview-back-to-extract")) {
+                const backBtn = document.createElement("button");
+                backBtn.type = "button";
+                backBtn.id = "btn-qb-preview-back-to-extract";
+                backBtn.className = "btn-qbank qb-preview-back-extract-btn";
+                backBtn.onclick = returnToExtractFromPreviewModal;
+                backBtn.title = "Quay lại giao diện 3 cột Trích xuất để tích chọn thêm câu hoặc bỏ bớt câu trong các thư mục";
+                backBtn.innerHTML = "↩️ Quay về trích xuất";
+                const saveBtn = tools.querySelector('button[onclick*="saveExamDirectlyFromPreviewModal"]');
+                if (saveBtn) tools.insertBefore(backBtn, saveBtn);
+                else tools.insertBefore(backBtn, tools.lastElementChild);
+            }
+            return modal;
+        }
 
         modal = document.createElement("div");
         modal.id = "modal-qbank-exam-preview";
@@ -663,6 +703,9 @@
                         <button type="button" class="btn-qbank btn-qbank-primary" style="padding:5px 10px; font-size:11.5px;" onclick="exportFromExamPreviewModal('word')" title="Tải file Word (.doc) đề đang xem">
                             📝 Xuất Word
                         </button>
+                        <button type="button" id="btn-qb-preview-back-to-extract" class="btn-qbank qb-preview-back-extract-btn" onclick="returnToExtractFromPreviewModal()" title="Quay lại giao diện 3 cột Trích xuất để tích chọn thêm câu hoặc bỏ bớt câu trong các thư mục">
+                            ↩️ Quay về trích xuất
+                        </button>
                         <button type="button" class="btn-qbank btn-qbank-success" style="padding:5px 10px; font-size:11.5px;" onclick="saveExamDirectlyFromPreviewModal()" title="Lưu đề này vào Ngân hàng đề (Đã lưu)">
                             💾 Lưu đề vào Ngân hàng
                         </button>
@@ -674,7 +717,7 @@
 
                 <div class="qb-preview-footer">
                     <span style="font-size:11.5px; font-weight:700; color:#475569;">
-                        💡 Tại mỗi câu đều có đầy đủ nút chức năng. Bỏ dấu tích <b>☑️ Chọn</b> câu nào, câu đó sẽ tự rút khỏi đề ngay lập tức!
+                        💡 Bỏ dấu tích <b>☑️ Chọn</b> để rút câu khỏi đề, hoặc bấm <b>↩️ Quay về trích xuất</b> để chọn thêm câu từ thư mục ngân hàng!
                     </span>
                     <button type="button" class="btn-qbank" style="background:#64748b;" onclick="closeQbankExamPreviewModal()">Đóng</button>
                 </div>
@@ -686,7 +729,12 @@
 
     function getOrderedSelectedPreviewQuestions() {
         if (typeof qbankState === "undefined") return [];
-        const pickedRaw = (qbankState.rawQuestions || []).filter(q => q && qbankState.selectedQuestionIds.has(String(q.id)));
+        const pickedBank = (qbankState.rawQuestions || []).filter(q => q && qbankState.selectedQuestionIds.has(String(q.id)));
+        const orphans = (typeof window.getEditingSavedExamOrphanQuestions === "function")
+            ? window.getEditingSavedExamOrphanQuestions()
+            : ((qbankState.editingSavedExam && Array.isArray(qbankState.editingSavedExam.orphanQuestions)) ? qbankState.editingSavedExam.orphanQuestions : []);
+        const pickedRaw = [...pickedBank, ...orphans];
+
         const { orderMap } = (typeof buildTreeOrderMap === "function") ? buildTreeOrderMap() : { orderMap: {} };
         const levelOrder = { nb: 1, th: 2, vdt: 3, vdc: 4 };
 
@@ -728,16 +776,21 @@
         const letters = ["A", "B", "C", "D"];
         const p = getQbankQuestionPart(q);
         const levelText = getQbankLevelLabel(q.level || "nb");
-        const isAssigned = Boolean(q.folderId && q.matrixId);
-        const displayIdText = isAssigned ? q.matrixId : `ID gốc: ${q.origIndex || displayNum} • Chưa xếp`;
+        const isOrphan = Boolean(q._isSavedOrphan);
+        const isAssigned = Boolean(!isOrphan && q.folderId && q.matrixId);
+        const displayIdText = isOrphan
+            ? (q.sourceMatrixId || q.matrixId || `Câu ${displayNum} • Câu riêng của đề`)
+            : (isAssigned ? q.matrixId : `ID gốc: ${q.origIndex || displayNum} • Chưa xếp`);
         const imgKey = String(q.imageKey || `img_q_${q.id}`).replace(/'/g, "");
         const imgUrl = resolveQbankImageUrl(q, qbankState.imagesMap);
         const safeQId = safeQbankJsArg(q.id);
         const attrQId = escapeQbankAttr(q.id);
         const hasAnyImgOrDrive = Boolean(imgUrl || q.imageDriveFileId || q.imageBackupUrl || (q.imageDrivePath && q.imageDriveFilename));
-        const driveBadgeHtml = buildPreviewDriveBadgeHtml(q, imgUrl, safeQId);
+        const driveBadgeHtml = isOrphan ? "" : buildPreviewDriveBadgeHtml(q, imgUrl, safeQId);
 
-        const uploaderHtml = `
+        const uploaderHtml = isOrphan
+            ? (imgUrl ? `<div style="text-align:center; margin:6px 0;"><img src="${escapeQbankAttr(imgUrl)}" onerror="handleQbankImgError(this)" style="max-height:220px; max-width:100%; border-radius:8px; border:1px solid #cbd5e1;" alt="Hình câu ${displayNum}"></div>` : "")
+            : `
             <div class="qbank-img-tool-zone" id="zone-qbpreview-${attrQId}" tabindex="0" title="Bấm vào đây rồi ấn Ctrl+V để dán ảnh" style="display:flex; align-items:center; flex-wrap:wrap; gap:5px; background:#f8fafc; padding:3px 7px; border-radius:6px; border:1px dashed #cbd5e1; margin:5px 0;">
                 <span style="font-size:10.5px; font-weight:800; color:#475569;">🖼️ Ảnh:</span>
                 <button type="button" class="btn-qbank-img" onclick="triggerQbPreviewPaste('${safeQId}')">📋 Dán (Ctrl+V)</button>
@@ -762,8 +815,15 @@
         }
 
         const explainHtml = q.explanation ? `<div style="font-size:12px; color:#78350f; background:#fffbeb; padding:6px 9px; border-radius:7px; border-left:3.5px solid #f59e0b; margin-top:6px;">💡 <b>Lời giải:</b> ${q.explanation}</div>` : "";
-        const folderTag = q.folderName ? `<span style="font-size:10.5px; color:#16a34a; background:#dcfce7; padding:1px 6px; border-radius:6px; border:1px solid #bbf7d0; font-weight:800;">📁 ${escapeQbankHtml(q.folderName)}</span>` : "";
+        const folderTag = isOrphan
+            ? `<span style="font-size:10.5px; color:#9a3412; background:#ffedd5; padding:1px 6px; border-radius:6px; border:1px solid #fdba74; font-weight:800;">📌 Câu riêng của đề</span>`
+            : (q.folderName ? `<span style="font-size:10.5px; color:#16a34a; background:#dcfce7; padding:1px 6px; border-radius:6px; border:1px solid #bbf7d0; font-weight:800;">📁 ${escapeQbankHtml(q.folderName)}</span>` : "");
         const unassignBtnHtml = isAssigned ? `<button type="button" class="btn-soide-mini" style="background:#fff7ed; color:#c2410c; border:1px solid #fdba74;" onclick="unassignQbankQuestion('${safeQId}')">↩️ Bỏ xếp</button>` : "";
+        const bankActionsHtml = isOrphan ? "" : `
+            ${unassignBtnHtml}
+            <button type="button" class="btn-soide-mini" style="background:#f1f5f9; color:#0f172a; border:1px solid #cbd5e1;" onclick="promptMoveQuestion('${safeQId}')">🔄 Chuyển</button>
+            <button type="button" class="btn-soide-mini" style="background:#fee2e2; color:#dc2626; border:1px solid #fca5a5;" onclick="deleteQbankQuestion('${safeQId}')">🗑️ Xóa</button>
+        `;
 
         return `
             <div class="qb-preview-qcard" id="qb-preview-qcard-${attrQId}" data-qid="${attrQId}">
@@ -775,9 +835,7 @@
                         ${folderTag}
                     </div>
                     <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
-                        ${unassignBtnHtml}
-                        <button type="button" class="btn-soide-mini" style="background:#f1f5f9; color:#0f172a; border:1px solid #cbd5e1;" onclick="promptMoveQuestion('${safeQId}')">🔄 Chuyển</button>
-                        <button type="button" class="btn-soide-mini" style="background:#fee2e2; color:#dc2626; border:1px solid #fca5a5;" onclick="deleteQbankQuestion('${safeQId}')">🗑️ Xóa</button>
+                        ${bankActionsHtml}
                         <label class="qb-preview-check-pill" title="Đang chọn trong đề — Bỏ tích để rút câu này khỏi đề">
                             <input type="checkbox" checked onchange="onPreviewCardToggleSelect('${safeQId}', this.checked, this)">
                             <span>Chọn</span>
@@ -825,7 +883,7 @@
                 <div style="background:#fff; border:1.5px dashed #cbd5e1; border-radius:14px; padding:42px 20px; text-align:center; color:#64748b;">
                     <div style="font-size:40px; margin-bottom:8px;">📭</div>
                     <b style="font-size:15px; color:#0f172a; display:block;">Đề xem thử hiện không còn câu hỏi nào!</b>
-                    <p style="font-size:12.5px; margin-top:6px;">Bạn đã rút hết toàn bộ câu khỏi đề. Hãy đóng cửa sổ để tích chọn thêm ở cột giữa hoặc bấm <b>↩️ Hoàn tác bỏ câu</b>.</p>
+                    <p style="font-size:12.5px; margin-top:6px;">Bạn đã rút hết toàn bộ câu khỏi đề. Hãy bấm <b>↩️ Quay về trích xuất</b> để tích chọn thêm ở cột giữa hoặc bấm <b>↩️ Hoàn tác bỏ câu</b>.</p>
                 </div>
             `;
             return;
@@ -869,9 +927,7 @@
 
     function openQbankExamPreviewModal() {
         if (typeof requireQbankAdminOrPrompt === "function" && !requireQbankAdminOrPrompt()) return;
-        const count = (typeof pruneStaleSelectedQuestionIds === "function")
-            ? pruneStaleSelectedQuestionIds()
-            : qbankState.selectedQuestionIds.size;
+        const count = getTotalSelectedPreviewCount();
 
         if (count === 0) {
             if (typeof showQbankToast === "function") {
@@ -895,6 +951,35 @@
         _qbPreviewRemovedUndoStack = [];
     }
 
+    function returnToExtractFromPreviewModal() {
+        closeQbankExamPreviewModal();
+        if (typeof closeSavedExamsModal === "function") closeSavedExamsModal();
+
+        const creatorModal = document.getElementById("modal-qbank-creator");
+        if (creatorModal && creatorModal.style.display !== "flex") {
+            creatorModal.style.display = "flex";
+        }
+
+        if (typeof qbankState !== "undefined") {
+            const navMode = (qbankState.pendingNav && qbankState.pendingNav.mode) || "none";
+            if (navMode === "root" || navMode === "kho") {
+                qbankState.pendingNav = { mode: "none", khoId: null, examId: null };
+            }
+        }
+
+        if (typeof syncAssignModeButtonsUI === "function") syncAssignModeButtonsUI();
+        if (typeof updateQbankDeleteSelectedButtonUI === "function") updateQbankDeleteSelectedButtonUI();
+        if (typeof renderQbankTree === "function") renderQbankTree();
+        if (typeof renderQbankQuestions === "function") renderQbankQuestions();
+        if (typeof updateQbankMatrixStats === "function") updateQbankMatrixStats();
+        if (typeof updateQbankBuilderStats === "function") updateQbankBuilderStats();
+
+        const total = getTotalSelectedPreviewCount();
+        if (typeof showQbankToast === "function") {
+            showQbankToast(`↩️ Đã quay về Trích xuất (${total} câu vẫn đang được giữ chọn trong ngân hàng)!`, "info");
+        }
+    }
+
     function refreshQbankExamPreviewModalIfOpen() {
         const modal = document.getElementById("modal-qbank-exam-preview");
         if (modal && modal.classList.contains("show")) {
@@ -914,15 +999,26 @@
         const idStr = String(qId);
         if (isChecked) return;
 
-        _qbPreviewRemovedUndoStack.push(idStr);
-        qbankState.selectedQuestionIds.delete(idStr);
+        const orphans = (qbankState.editingSavedExam && Array.isArray(qbankState.editingSavedExam.orphanQuestions))
+            ? qbankState.editingSavedExam.orphanQuestions
+            : null;
+        const orphanIdx = orphans ? orphans.findIndex(x => x && String(x.id) === idStr) : -1;
 
-        const midCard = document.getElementById(`qbank-card-${idStr}`);
-        if (midCard) {
-            midCard.classList.remove("selected");
-            const midChk = midCard.querySelector('.qbank-q-header input[type="checkbox"]');
-            if (midChk) midChk.checked = false;
+        if (orphanIdx !== -1) {
+            const removedOrphan = orphans.splice(orphanIdx, 1)[0];
+            _qbPreviewRemovedUndoStack.push({ type: "orphan", question: removedOrphan });
+        } else {
+            _qbPreviewRemovedUndoStack.push({ type: "bank", id: idStr });
+            qbankState.selectedQuestionIds.delete(idStr);
+
+            const midCard = document.getElementById(`qbank-card-${idStr}`);
+            if (midCard) {
+                midCard.classList.remove("selected");
+                const midChk = midCard.querySelector('.qbank-q-header input[type="checkbox"]');
+                if (midChk) midChk.checked = false;
+            }
         }
+
         if (typeof updateQbankDeleteSelectedButtonUI === "function") updateQbankDeleteSelectedButtonUI();
         if (typeof updateQbankBuilderStats === "function") updateQbankBuilderStats();
 
@@ -939,7 +1035,25 @@
 
     function undoRemoveInExamPreviewModal() {
         if (_qbPreviewRemovedUndoStack.length === 0) return;
-        const idStr = _qbPreviewRemovedUndoStack.pop();
+        const entry = _qbPreviewRemovedUndoStack.pop();
+        if (!entry) return;
+
+        if (typeof entry === "object" && entry.type === "orphan" && entry.question) {
+            if (!qbankState.editingSavedExam) {
+                qbankState.editingSavedExam = { id: "", title: "", grade: "Lop_11", orphanQuestions: [] };
+            }
+            if (!Array.isArray(qbankState.editingSavedExam.orphanQuestions)) {
+                qbankState.editingSavedExam.orphanQuestions = [];
+            }
+            qbankState.editingSavedExam.orphanQuestions.push(entry.question);
+            if (typeof updateQbankDeleteSelectedButtonUI === "function") updateQbankDeleteSelectedButtonUI();
+            if (typeof updateQbankBuilderStats === "function") updateQbankBuilderStats();
+            renderQbankExamPreviewModalBody(true);
+            if (typeof showQbankToast === "function") showQbankToast("✅ Đã khôi phục câu vừa rút vào đề!", "success");
+            return;
+        }
+
+        const idStr = typeof entry === "string" ? entry : String(entry.id || "");
         const exists = (qbankState.rawQuestions || []).some(q => q && String(q.id) === idStr);
         if (exists) {
             qbankState.selectedQuestionIds.add(idStr);
@@ -994,6 +1108,12 @@
 
     document.addEventListener("keydown", function(e) {
         if (e.key !== "Escape") return;
+        const choiceModal = document.getElementById("modal-qbank-save-edit-choice");
+        if (choiceModal) {
+            e.stopPropagation();
+            choiceModal.remove();
+            return;
+        }
         const pdfPop = document.getElementById("qb-pdf-export-popover");
         if (pdfPop && pdfPop.classList.contains("show")) {
             e.stopPropagation();
@@ -1020,8 +1140,10 @@
     window.paginateQbankQuestionsList = paginateQbankQuestionsList;
     window.renderQbankPaginationFooter = renderQbankPaginationFooter;
     window.goToQbankMidPage = goToQbankMidPage;
+    window.getOrderedSelectedPreviewQuestions = getOrderedSelectedPreviewQuestions;
     window.openQbankExamPreviewModal = openQbankExamPreviewModal;
     window.closeQbankExamPreviewModal = closeQbankExamPreviewModal;
+    window.returnToExtractFromPreviewModal = returnToExtractFromPreviewModal;
     window.refreshQbankExamPreviewModalIfOpen = refreshQbankExamPreviewModalIfOpen;
     window.triggerQbPreviewPaste = triggerQbPreviewPaste;
     window.onPreviewCardToggleSelect = onPreviewCardToggleSelect;
