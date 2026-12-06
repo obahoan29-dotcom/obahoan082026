@@ -1,6 +1,7 @@
 // =========================================================
 // FILE: exam-render.js (BẢN FIX ĐỒNG BỘ ẢNH 4 PHẦN VÀ HIỂN THỊ CHUẨN XÁC)
-// ĐÃ SỬA: XỬ LÝ TẬN GỐC LỖI LATEX CENTER/TABULAR & BỌC CHUỖI AN TOÀN CHO q.id DẠNG qb_...
+// ĐÃ SỬA: XỬ LÝ TẬN GỐC LỖI LATEX CENTER/TABULAR, BỌC CHUỖI AN TOÀN CHO q.id DẠNG qb_...,
+// VÀ ĐỒNG BỘ ĐÁP ÁN AN TOÀN CHO CẢ CHUỘT, CẢM ỨNG & BÀN PHÍM
 // =========================================================
 
 function isPart4Question(q) {
@@ -177,17 +178,23 @@ function renderQuizLayout(questions, imageMap) {
             window.SECURE_VAULT.questionData[q.id] = q; 
             const safeQId = escapeRenderJsArg(q.id);
             
-            let resolvedCorrect = undefined;
-            if (q.correct !== undefined) resolvedCorrect = q.correct;
-            else if (q.answer !== undefined) resolvedCorrect = q.answer;
-            else if (q.dapan !== undefined) resolvedCorrect = q.dapan;
+            if (typeof resolveMcqCorrectLetter === 'function') {
+                window.SECURE_VAULT.answers[`q${q.id}`] = resolveMcqCorrectLetter(q);
+            } else {
+                let resolvedCorrect = undefined;
+                if (q.correct !== undefined) resolvedCorrect = q.correct;
+                else if (q.answer !== undefined) resolvedCorrect = q.answer;
+                else if (q.dapan !== undefined) resolvedCorrect = q.dapan;
 
-            if (typeof resolvedCorrect === 'number') {
-                window.SECURE_VAULT.answers[`q${q.id}`] = letters[resolvedCorrect] || "A";
-            } else if (typeof resolvedCorrect === 'string') {
-                window.SECURE_VAULT.answers[`q${q.id}`] = resolvedCorrect.trim().toUpperCase();
-            } else if (!window.SECURE_VAULT.answers[`q${q.id}`]) {
-                window.SECURE_VAULT.answers[`q${q.id}`] = "A";
+                if (typeof resolvedCorrect === 'number') {
+                    window.SECURE_VAULT.answers[`q${q.id}`] = letters[resolvedCorrect] || "A";
+                } else if (typeof resolvedCorrect === 'string') {
+                    const tr = resolvedCorrect.trim().toUpperCase();
+                    if (/^[0-3]$/.test(tr)) window.SECURE_VAULT.answers[`q${q.id}`] = letters[parseInt(tr, 10)] || "A";
+                    else window.SECURE_VAULT.answers[`q${q.id}`] = tr.charAt(0) || "A";
+                } else if (!window.SECURE_VAULT.answers[`q${q.id}`]) {
+                    window.SECURE_VAULT.answers[`q${q.id}`] = "A";
+                }
             }
 
             if (q.explanation) window.SECURE_VAULT.explanations[`q${q.id}`] = q.explanation;
@@ -200,7 +207,7 @@ function renderQuizLayout(questions, imageMap) {
                 <div class="q-header"><div class="q-num-badge">${displayIndex}</div><div class="q-content-text">${formatQuestionText(q.question)}</div></div> 
                 ${uploaderHTML}
                 ${imgHTML} 
-                <div class="options-list grid-2"> ${q.options.map((opt, oIdx) => `<label class="opt-label" id="opt-box-${q.id}-${letters[oIdx]}" onclick="selectOption('${safeQId}', '${letters[oIdx]}')"> <input type="radio" name="q${q.id}" value="${letters[oIdx]}"> <span class="opt-circle">${letters[oIdx]}</span> <span class="opt-text">${opt}</span> </label>`).join('')} </div> 
+                <div class="options-list grid-2"> ${(q.options || []).map((opt, oIdx) => { const L = letters[oIdx] || String.fromCharCode(65 + oIdx); return `<label class="opt-label" id="opt-box-${q.id}-${L}" onclick="selectOption('${safeQId}', '${L}')"> <input type="radio" name="q${q.id}" value="${L}" onchange="selectOption('${safeQId}', '${L}')"> <span class="opt-circle">${L}</span> <span class="opt-text">${opt}</span> </label>`; }).join('')} </div> 
             </div>`; 
             displayIndex++; 
         }); 
@@ -220,15 +227,20 @@ function renderQuizLayout(questions, imageMap) {
                 const subKey = `q${q.id}_${st.id}`; 
                 const safeSubKey = escapeRenderJsArg(subKey);
                 
-                let stVal = undefined;
-                if (st.correct !== undefined) stVal = st.correct;
-                else if (st.answer !== undefined) stVal = st.answer;
-                else if (st.dapan !== undefined) stVal = st.dapan;
+                if (typeof resolveTfStatementCorrect === 'function') {
+                    window.SECURE_VAULT.answers[subKey] = resolveTfStatementCorrect(st);
+                } else {
+                    let stVal = undefined;
+                    if (st.correct !== undefined) stVal = st.correct;
+                    else if (st.answer !== undefined) stVal = st.answer;
+                    else if (st.dapan !== undefined) stVal = st.dapan;
 
-                if (stVal !== undefined) {
-                    window.SECURE_VAULT.answers[subKey] = (stVal === true || String(stVal).toLowerCase() === 'đúng' || String(stVal).toLowerCase() === 'true') ? "Đúng" : "Sai";
-                } else if (!window.SECURE_VAULT.answers[subKey]) {
-                    window.SECURE_VAULT.answers[subKey] = "Đúng";
+                    if (stVal !== undefined) {
+                        const sv = String(stVal).trim().toLowerCase();
+                        window.SECURE_VAULT.answers[subKey] = (stVal === true || stVal === 1 || sv === 'đúng' || sv === 'dung' || sv === 'true' || sv === '1' || sv === 'd') ? "Đúng" : "Sai";
+                    } else if (!window.SECURE_VAULT.answers[subKey]) {
+                        window.SECURE_VAULT.answers[subKey] = "Đúng";
+                    }
                 }
                 
                 rows += `<tr><td><b>${st.id})</b> ${st.statement}</td> <td width="70" align="center"><input type="radio" name="${subKey}" value="Đúng" onchange="onStatementChange('${safeSubKey}')"></td> <td width="70" align="center"><input type="radio" name="${subKey}" value="Sai" onchange="onStatementChange('${safeSubKey}')"></td></tr>`; 
@@ -259,7 +271,7 @@ function renderQuizLayout(questions, imageMap) {
             else if (q.answer !== undefined) resolvedAns = q.answer;
             else if (q.dapan !== undefined) resolvedAns = q.dapan;
 
-            if (resolvedAns !== undefined) {
+            if (resolvedAns !== undefined && resolvedAns !== null) {
                 window.SECURE_VAULT.answers[`q${q.id}`] = String(resolvedAns).trim();
             } else if (!window.SECURE_VAULT.answers[`q${q.id}`]) {
                 window.SECURE_VAULT.answers[`q${q.id}`] = "0";
@@ -305,7 +317,7 @@ function renderQuizLayout(questions, imageMap) {
             else if (q.answer !== undefined) resolvedAns = q.answer;
             else if (q.dapan !== undefined) resolvedAns = q.dapan;
 
-            if (resolvedAns !== undefined) {
+            if (resolvedAns !== undefined && resolvedAns !== null) {
                 window.SECURE_VAULT.answers[`q${q.id}`] = String(resolvedAns).trim();
             } else if (!window.SECURE_VAULT.answers[`q${q.id}`]) {
                 window.SECURE_VAULT.answers[`q${q.id}`] = "0";
