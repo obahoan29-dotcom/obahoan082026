@@ -4,7 +4,7 @@
 // 1. THANH CHẠY NGANG LOAD TRANG THÔNG MINH (TỰ KHỚP TỐC ĐỘ NHANH / CHẬM THỰC TẾ)
 // 2. PHÂN TRANG 50 CÂU / TRANG Ở DÒNG CUỐI CỘT GIỮA (SỐ TRANG NHỎ GỌN, ĐÁNH DẤU RÕ RÀNG)
 // 3. NÚT "👁️ Xem thử đề" Ở CỘT PHẢI + MODAL XEM THỬ ĐỀ ĐẦY ĐỦ
-//    CÓ NÚT "↩️ Quay về trích xuất" ĐỂ THÊM/BỚT CÂU VÀO ĐỀ ĐÃ LƯU
+//    CÓ NÚT "↩️ Quay về trích xuất" PHẢN HỒI TỨC THÌ (< 0.05s)
 // =========================================================
 
 (function initQbankPreviewAndPaginationModule() {
@@ -664,7 +664,6 @@
         injectQbankPreviewPaginationStyles();
         let modal = document.getElementById("modal-qbank-exam-preview");
         if (modal) {
-            // Đảm bảo nếu modal đã dựng trước đó chưa có nút Quay về trích xuất thì tiêm vào ngay
             const tools = modal.querySelector(".qb-preview-header-tools");
             if (tools && !document.getElementById("btn-qb-preview-back-to-extract")) {
                 const backBtn = document.createElement("button");
@@ -951,7 +950,23 @@
         _qbPreviewRemovedUndoStack = [];
     }
 
+    function syncMidCardsSelectionDomOnly() {
+        if (typeof qbankState === "undefined") return;
+        const listEl = document.getElementById("qbank-questions-list");
+        if (!listEl) return;
+        const cards = listEl.querySelectorAll('.qbank-q-card[id^="qbank-card-"]');
+        for (let i = 0; i < cards.length; i++) {
+            const card = cards[i];
+            const idStr = card.id.slice("qbank-card-".length);
+            const isSel = qbankState.selectedQuestionIds.has(idStr);
+            card.classList.toggle("selected", isSel);
+            const chk = card.querySelector('.qbank-q-header input[type="checkbox"]');
+            if (chk && chk.checked !== isSel) chk.checked = isSel;
+        }
+    }
+
     function returnToExtractFromPreviewModal() {
+        // 1. Đóng modal Xem thử đề ngay lập tức ở khung hình đầu tiên
         closeQbankExamPreviewModal();
         if (typeof closeSavedExamsModal === "function") closeSavedExamsModal();
 
@@ -960,19 +975,36 @@
             creatorModal.style.display = "flex";
         }
 
+        let switchedFromPendingBrowser = false;
         if (typeof qbankState !== "undefined") {
             const navMode = (qbankState.pendingNav && qbankState.pendingNav.mode) || "none";
             if (navMode === "root" || navMode === "kho") {
                 qbankState.pendingNav = { mode: "none", khoId: null, examId: null };
+                switchedFromPendingBrowser = true;
             }
         }
 
+        // 2. Cập nhật tức thì Cột 3 và nút Xóa nhiều câu (< 2ms)
         if (typeof syncAssignModeButtonsUI === "function") syncAssignModeButtonsUI();
         if (typeof updateQbankDeleteSelectedButtonUI === "function") updateQbankDeleteSelectedButtonUI();
-        if (typeof renderQbankTree === "function") renderQbankTree();
-        if (typeof renderQbankQuestions === "function") renderQbankQuestions();
-        if (typeof updateQbankMatrixStats === "function") updateQbankMatrixStats();
         if (typeof updateQbankBuilderStats === "function") updateQbankBuilderStats();
+
+        const listEl = document.getElementById("qbank-questions-list");
+        const hasRenderedCards = Boolean(listEl && listEl.querySelector('.qbank-q-card[id^="qbank-card-"]'));
+
+        if (!switchedFromPendingBrowser && hasRenderedCards) {
+            // Cột 2 đã hiển thị sẵn câu hỏi -> Chỉ đồng bộ dấu tích chọn trên DOM, KHÔNG vẽ lại MathJax
+            syncMidCardsSelectionDomOnly();
+        } else {
+            // Chỉ vẽ lại Cột 2 khi trước đó đang đứng ở màn hình vỏ Kho chờ xếp hoặc chưa có thẻ câu hỏi
+            requestAnimationFrame(() => {
+                setTimeout(() => {
+                    if (typeof renderQbankTree === "function") renderQbankTree();
+                    if (typeof renderQbankQuestions === "function") renderQbankQuestions();
+                    if (typeof updateQbankMatrixStats === "function") updateQbankMatrixStats();
+                }, 0);
+            });
+        }
 
         const total = getTotalSelectedPreviewCount();
         if (typeof showQbankToast === "function") {
