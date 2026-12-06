@@ -1,6 +1,8 @@
+
 // =========================================================
 // FILE: exam-engine-core.js 
-// (BẢN FIX TRIỆT ĐỂ + CACHE ĐỀ THI 5 PHÚT + LƯU/KHÔI PHỤC LOG CHUYỂN TAB BỀN VỮNG)
+// (BẢN FIX TRIỆT ĐỂ: ĐỒNG BỘ 100% ĐÁP ÁN TRỘN ↔ ĐỀ GỐC,
+//  CHỐNG LỆCH CACHE KHI KHÔI PHỤC, CHỮ KÝ ĐỀ + BẢO TOÀN ĐÁP ÁN 4 PHẦN)
 // =========================================================
 
 window.SECURE_VAULT = window.SECURE_VAULT || {
@@ -55,6 +57,177 @@ let _autoSaveDebounceTimer = null;
     `;
     document.head.appendChild(style);
 })();
+
+// =========================================================
+// BỘ CHUẨN HÓA ĐÁP ÁN THỐNG NHẤT CHO TOÀN HỆ THỐNG PHÒNG THI
+// =========================================================
+function resolveMcqCorrectIndex(q) {
+    const letters = ["A", "B", "C", "D"];
+    if (!q) return 0;
+    let raw = undefined;
+    if (q.correct !== undefined && q.correct !== null) raw = q.correct;
+    else if (q.answer !== undefined && q.answer !== null) raw = q.answer;
+    else if (q.dapan !== undefined && q.dapan !== null) raw = q.dapan;
+
+    if (typeof raw === "number" && !isNaN(raw)) {
+        return (raw >= 0 && raw < 4) ? Math.floor(raw) : 0;
+    }
+    if (typeof raw === "string") {
+        const clean = raw.trim().toUpperCase().replace(/[^A-D0-3]/g, "");
+        if (/^[0-3]$/.test(clean)) return parseInt(clean, 10);
+        const first = clean.charAt(0);
+        const idx = letters.indexOf(first);
+        if (idx !== -1) return idx;
+    }
+    return 0;
+}
+
+function resolveMcqCorrectLetter(q) {
+    const letters = ["A", "B", "C", "D"];
+    return letters[resolveMcqCorrectIndex(q)] || "A";
+}
+
+function resolveTfStatementCorrect(st) {
+    if (!st) return "Đúng";
+    let raw = undefined;
+    if (st.correct !== undefined && st.correct !== null) raw = st.correct;
+    else if (st.answer !== undefined && st.answer !== null) raw = st.answer;
+    else if (st.dapan !== undefined && st.dapan !== null) raw = st.dapan;
+
+    if (raw === undefined || raw === null) return "Đúng";
+    if (raw === true || raw === 1) return "Đúng";
+    if (raw === false || raw === 0) return "Sai";
+    const s = String(raw).trim().toLowerCase();
+    return (s === "true" || s === "đúng" || s === "dung" || s === "1" || s === "d" || s === "yes") ? "Đúng" : "Sai";
+}
+
+function resolveShortAnswerText(q) {
+    if (!q) return "";
+    let raw = undefined;
+    if (q.correctAnswer !== undefined && q.correctAnswer !== null) raw = q.correctAnswer;
+    else if (q.correct !== undefined && q.correct !== null) raw = q.correct;
+    else if (q.answer !== undefined && q.answer !== null) raw = q.answer;
+    else if (q.dapan !== undefined && q.dapan !== null) raw = q.dapan;
+    return raw !== undefined && raw !== null ? String(raw).trim() : "";
+}
+
+function buildOriginalAnswerVault(questions) {
+    const vault = {};
+    if (!Array.isArray(questions)) return vault;
+    const isP4Fn = typeof isPart4Question === 'function'
+        ? isPart4Question
+        : (q => (parseInt(q?.part, 10) === 4 || q?.isPart4 === true || q?.type === "essay" || q?.type === "essay_answer" || q?.type === "part4"));
+
+    questions.forEach(q => {
+        if (!q) return;
+        const isP4 = isP4Fn(q);
+        if (q.type === "multiple_choice" && !isP4) {
+            vault[`q${q.id}`] = resolveMcqCorrectLetter(q);
+        } else if (q.type === "true_false" && !isP4 && Array.isArray(q.statements)) {
+            q.statements.forEach(st => {
+                if (!st) return;
+                vault[`q${q.id}_${st.id}`] = resolveTfStatementCorrect(st);
+            });
+        } else {
+            vault[`q${q.id}`] = resolveShortAnswerText(q);
+        }
+    });
+    return vault;
+}
+
+function ensureUniqueExamQuestionIds(questionsList, imageMap) {
+    if (!Array.isArray(questionsList)) return [];
+    const seen = new Set();
+    questionsList.forEach((q, idx) => {
+        if (!q || typeof q !== 'object') return;
+        let idStr = (q.id !== undefined && q.id !== null && String(q.id).trim() !== "") ? String(q.id).trim() : "";
+        if (!idStr || seen.has(idStr)) {
+            let candidate = idx + 1;
+            while (seen.has(String(candidate))) candidate++;
+            if (q.imageKey && imageMap && imageMap[q.imageKey] && !q.imageUrl) {
+                q.imageUrl = String(imageMap[q.imageKey]).trim();
+            }
+            q.id = candidate;
+            idStr = String(candidate);
+        }
+        seen.add(idStr);
+    });
+    return questionsList;
+}
+
+function computeExamQuestionsSignature(questions) {
+    if (!Array.isArray(questions)) return "0";
+    try {
+        const compact = questions.map(q => {
+            if (!q) return "";
+            const p1Ans = q.type === "multiple_choice" ? resolveMcqCorrectIndex(q) : "";
+            const p2Ans = Array.isArray(q.statements) ? q.statements.map(s => `${s.id}:${resolveTfStatementCorrect(s)}:${String(s.statement || "").slice(0, 24)}`).join(",") : "";
+            const p3Ans = (q.type !== "multiple_choice" && q.type !== "true_false") ? resolveShortAnswerText(q) : "";
+            const opts = Array.isArray(q.options) ? q.options.map(o => String(o || "").slice(0, 24)).join("|") : "";
+            return `${q.id}#${q.type}#${q.part || ""}#${p1Ans}#${p2Ans}#${p3Ans}#${opts}`;
+        }).join(";");
+        let hash = 2166136261;
+        for (let i = 0; i < compact.length; i++) {
+            hash ^= compact.charCodeAt(i);
+            hash += (hash << 1) + (hash << 4) + (hash << 7) + (hash << 8) + (hash << 24);
+        }
+        return `${questions.length}_${(hash >>> 0).toString(36)}`;
+    } catch (e) {
+        return String(questions.length || 0);
+    }
+}
+
+function syncDomAnswersIntoSecureVault() {
+    if (typeof examData === 'undefined' || !examData || !Array.isArray(examData.questions)) return;
+    const quizContent = document.getElementById("quiz-content");
+    if (!quizContent || quizContent.querySelectorAll('.question-card').length === 0) return;
+
+    window.SECURE_VAULT = window.SECURE_VAULT || { answers: {}, explanations: {}, userAnswers: {}, padletClicked: {}, questionData: {} };
+    window.SECURE_VAULT.userAnswers = window.SECURE_VAULT.userAnswers || {};
+
+    const isP4Fn = typeof isPart4Question === 'function'
+        ? isPart4Question
+        : (q => (parseInt(q?.part, 10) === 4 || q?.isPart4 === true || q?.type === "essay" || q?.type === "essay_answer" || q?.type === "part4"));
+
+    examData.questions.forEach(q => {
+        if (!q) return;
+        const isP4 = isP4Fn(q);
+        if (q.type === "multiple_choice" && !isP4) {
+            const radios = document.getElementsByName(`q${q.id}`);
+            for (let i = 0; i < radios.length; i++) {
+                if (radios[i].checked && radios[i].value) {
+                    window.SECURE_VAULT.userAnswers[`q${q.id}`] = radios[i].value;
+                    break;
+                }
+            }
+        } else if (q.type === "true_false" && !isP4 && Array.isArray(q.statements)) {
+            q.statements.forEach(st => {
+                if (!st) return;
+                const subKey = `q${q.id}_${st.id}`;
+                const radios = document.getElementsByName(subKey);
+                for (let i = 0; i < radios.length; i++) {
+                    if (radios[i].checked && radios[i].value) {
+                        window.SECURE_VAULT.userAnswers[subKey] = radios[i].value;
+                        break;
+                    }
+                }
+            });
+        } else {
+            const inp = document.getElementById(`q${q.id}-input`);
+            if (inp) {
+                const v = inp.value.trim();
+                if (v) window.SECURE_VAULT.userAnswers[`q${q.id}`] = v;
+                else delete window.SECURE_VAULT.userAnswers[`q${q.id}`];
+            }
+        }
+    });
+}
+
+function flushPendingExamDebounceTimers() {
+    if (_storageDebounceTimer) { clearTimeout(_storageDebounceTimer); _storageDebounceTimer = null; }
+    if (_statementDebounceTimer) { clearTimeout(_statementDebounceTimer); _statementDebounceTimer = null; }
+    if (_autoSaveDebounceTimer) { clearTimeout(_autoSaveDebounceTimer); _autoSaveDebounceTimer = null; }
+}
 
 function checkAndInjectIOSMessengerBanner() {
     try {
@@ -167,24 +340,52 @@ function translateUserAnswersToOriginal(uiAnswers, shuffledQuestions) {
     if (!window.ORIGINAL_EXAM_DATA || !Array.isArray(shuffledQuestions)) return uiAnswers;
     let origAnswers = {};
     const letters = ["A", "B", "C", "D"];
+
+    const qById = new Map();
+    shuffledQuestions.forEach(cand => {
+        if (cand && cand.id !== undefined && cand.id !== null) {
+            qById.set(String(cand.id), cand);
+        }
+    });
+
+    const origById = new Map();
+    (window.ORIGINAL_EXAM_DATA.questions || []).forEach(oq => {
+        if (oq && oq.id !== undefined && oq.id !== null) {
+            origById.set(String(oq.id), oq);
+        }
+    });
     
     for (let key in uiAnswers) {
         let val = uiAnswers[key];
         let q = null;
         let stId = null;
 
-        for (let i = 0; i < shuffledQuestions.length; i++) {
-            const cand = shuffledQuestions[i];
-            if (!cand) continue;
-            const prefix = `q${cand.id}`;
-            if (key === prefix) {
-                q = cand;
+        if (key.startsWith("q")) {
+            const body = key.slice(1);
+            if (qById.has(body)) {
+                q = qById.get(body);
                 stId = null;
-                break;
-            } else if (key.startsWith(prefix + "_")) {
-                q = cand;
-                stId = key.slice(prefix.length + 1);
-                break;
+            } else {
+                const lastUnderscore = body.lastIndexOf("_");
+                if (lastUnderscore !== -1) {
+                    const candId = body.slice(0, lastUnderscore);
+                    if (qById.has(candId)) {
+                        q = qById.get(candId);
+                        stId = body.slice(lastUnderscore + 1);
+                    }
+                }
+                if (!q) {
+                    for (let i = 0; i < shuffledQuestions.length; i++) {
+                        const cand = shuffledQuestions[i];
+                        if (!cand) continue;
+                        const prefix = `q${cand.id}`;
+                        if (key === prefix) {
+                            q = cand; stId = null; break;
+                        } else if (key.startsWith(prefix + "_")) {
+                            q = cand; stId = key.slice(prefix.length + 1); break;
+                        }
+                    }
+                }
             }
         }
         
@@ -193,23 +394,52 @@ function translateUserAnswersToOriginal(uiAnswers, shuffledQuestions) {
             continue;
         }
 
+        const origQ = origById.get(String(q.id));
+
         if (q.type === "multiple_choice" && !stId) {
-            if (q.originalLettersMap && val) {
-                let uiIdx = letters.indexOf(String(val).toUpperCase());
-                if (uiIdx !== -1 && q.originalLettersMap[uiIdx]) {
-                    origAnswers[key] = q.originalLettersMap[uiIdx];
-                } else {
-                    origAnswers[key] = val;
+            const uiLetter = String(val || "").trim().toUpperCase();
+            const uiIdx = letters.indexOf(uiLetter);
+
+            if (uiIdx !== -1 && Array.isArray(q.options) && q.options[uiIdx] !== undefined) {
+                let mappedLetter = (Array.isArray(q.originalLettersMap) && q.originalLettersMap[uiIdx])
+                    ? String(q.originalLettersMap[uiIdx]).trim().toUpperCase()
+                    : null;
+
+                // Đối chiếu chéo bằng nội dung thực tế của phương án trên đề gốc để không bao giờ bị nhảy đáp án
+                if (origQ && Array.isArray(origQ.options) && origQ.options.length > 0) {
+                    const uiOptText = String(q.options[uiIdx] ?? "");
+                    const mappedOrigIdx = mappedLetter ? letters.indexOf(mappedLetter) : -1;
+                    const mappedMatchesText = (mappedOrigIdx !== -1 && String(origQ.options[mappedOrigIdx] ?? "") === uiOptText);
+
+                    if (!mappedMatchesText) {
+                        const exactOrigIdx = origQ.options.findIndex(optText => String(optText ?? "") === uiOptText);
+                        if (exactOrigIdx !== -1 && letters[exactOrigIdx]) {
+                            mappedLetter = letters[exactOrigIdx];
+                        }
+                    }
                 }
+
+                origAnswers[key] = mappedLetter || uiLetter;
             } else {
                 origAnswers[key] = val;
             }
         } 
         else if (q.type === "true_false" && stId) {
-            if (q.statements) {
+            if (Array.isArray(q.statements)) {
                 let st = q.statements.find(x => String(x.id) === String(stId));
-                if (st && st.originalId) {
-                    origAnswers[`q${q.id}_${st.originalId}`] = val;
+                let targetOrigId = st && st.originalId ? String(st.originalId) : null;
+
+                if (origQ && Array.isArray(origQ.statements) && st) {
+                    const stText = String(st.statement ?? "");
+                    const origMatch = targetOrigId ? origQ.statements.find(ox => String(ox.id) === targetOrigId) : null;
+                    if (!origMatch || String(origMatch.statement ?? "") !== stText) {
+                        const foundOrig = origQ.statements.find(ox => String(ox.statement ?? "") === stText);
+                        if (foundOrig && foundOrig.id) targetOrigId = String(foundOrig.id);
+                    }
+                }
+
+                if (targetOrigId) {
+                    origAnswers[`q${q.id}_${targetOrigId}`] = val;
                 } else {
                     origAnswers[key] = val;
                 }
@@ -227,6 +457,8 @@ function translateUserAnswersToOriginal(uiAnswers, shuffledQuestions) {
 function buildCurrentLiveDraftPayload() {
     const sId = document.getElementById("student-id")?.value.trim() || safeLocal.getItem("saved_student_sbd") || "";
     if (!sId) return null;
+
+    syncDomAnswersIntoSecureVault();
 
     const sName = document.getElementById("student-name")?.value.trim() || safeLocal.getItem("saved_student_name") || "Thí sinh";
     const sClass = document.getElementById("student-class")?.value.trim() || safeLocal.getItem("saved_student_class") || "Lớp";
@@ -256,20 +488,7 @@ function buildCurrentLiveDraftPayload() {
 
     if (typeof translateUserAnswersToOriginal === 'function' && examData && examData.questions && window.ORIGINAL_EXAM_DATA) {
         origAnswers = translateUserAnswersToOriginal(uiAnswers, examData.questions);
-        
-        let originalAnswerVault = {};
-        const letters = ["A", "B", "C", "D"];
-        window.ORIGINAL_EXAM_DATA.questions.forEach(q => {
-            if (q.type === "multiple_choice" && q.correct !== undefined) {
-                originalAnswerVault[`q${q.id}`] = typeof q.correct === 'number' ? letters[q.correct] : String(q.correct).trim().toUpperCase();
-            } else if (q.type === "true_false" && q.statements) {
-                q.statements.forEach(st => {
-                    originalAnswerVault[`q${q.id}_${st.id}`] = (st.correct === true || String(st.correct).toLowerCase() === 'đúng') ? "Đúng" : "Sai";
-                });
-            } else if (q.correctAnswer !== undefined) {
-                originalAnswerVault[`q${q.id}`] = String(q.correctAnswer).trim();
-            }
-        });
+        const originalAnswerVault = buildOriginalAnswerVault(window.ORIGINAL_EXAM_DATA.questions);
 
         scoreResult = calculateExamScoreWithConfig(
             window.ORIGINAL_EXAM_DATA.questions,
@@ -415,6 +634,8 @@ function ensureSomeUIElementsAreVisible() {
 function synchronizeExamQuestionsAndImages(questionsList, imageMap) {
     if (!Array.isArray(questionsList)) return [];
     if (!imageMap || typeof imageMap !== 'object') imageMap = {};
+
+    ensureUniqueExamQuestionIds(questionsList, imageMap);
 
     questionsList.forEach(q => {
         if (!q) return;
@@ -613,24 +834,21 @@ function shuffleArray(arr) {
 }
 
 function shuffleExamData(data) {
-    if (!data || !data.questions) return;
+    if (!data || !data.questions || data._isShuffledApplied) return;
+    data._isShuffledApplied = true;
+
     const isP4 = typeof isPart4Question === 'function' ? isPart4Question : (q => (q.part === 4 || q.isPart4 === true || q.type === "essay" || q.type === "essay_answer"));
     const letters = ["A", "B", "C", "D"];
     const tfLetters = ['a', 'b', 'c', 'd'];
     
     data.questions.forEach(q => {
+        if (!q) return;
         if (q.type === "multiple_choice" && !isP4(q) && Array.isArray(q.options) && q.options.length > 0) {
-            let originalCorrectIdx = 0;
-            if (typeof q.correct === 'number') {
-                originalCorrectIdx = q.correct;
-            } else if (typeof q.correct === 'string') {
-                const u = q.correct.trim().toUpperCase();
-                originalCorrectIdx = letters.indexOf(u) !== -1 ? letters.indexOf(u) : 0;
-            }
+            const originalCorrectIdx = resolveMcqCorrectIndex(q);
             
             let mappedOptions = q.options.map((opt, idx) => ({
                 text: opt,
-                originalLetter: letters[idx],
+                originalLetter: letters[idx] || String.fromCharCode(65 + idx),
                 isCorrect: (idx === originalCorrectIdx)
             }));
             
@@ -644,14 +862,14 @@ function shuffleExamData(data) {
         else if (q.type === "true_false" && !isP4(q) && Array.isArray(q.statements) && q.statements.length > 0) {
             let mappedStatements = q.statements.map((st, idx) => ({
                 ...st,
-                originalId: st.id || tfLetters[idx]
+                originalId: st.originalId || st.id || tfLetters[idx]
             }));
             
             mappedStatements = shuffleArray(mappedStatements);
             
             q.statements = mappedStatements.map((st, idx) => ({
                 ...st,
-                id: tfLetters[idx],
+                id: tfLetters[idx] || String(idx + 1),
                 originalId: st.originalId
             }));
         }
@@ -663,6 +881,75 @@ function shuffleExamData(data) {
     let p4 = shuffleArray(data.questions.filter(q => isP4(q)));
     
     data.questions = [...p1, ...p2, ...p3, ...p4];
+}
+
+function reconstructQuestionsFromShuffleOrderMap(orderMap) {
+    if (!Array.isArray(orderMap) || !window.ORIGINAL_EXAM_DATA || !Array.isArray(window.ORIGINAL_EXAM_DATA.questions)) {
+        return false;
+    }
+    const origCopy = JSON.parse(JSON.stringify(window.ORIGINAL_EXAM_DATA.questions));
+    const origById = new Map();
+    origCopy.forEach(q => {
+        if (q) origById.set(String(q.id), q);
+    });
+    if (orderMap.length !== origCopy.length) return false;
+
+    const letters = ["A", "B", "C", "D"];
+    const tfLetters = ["a", "b", "c", "d"];
+    const rebuilt = [];
+    const usedIds = new Set();
+
+    for (let i = 0; i < orderMap.length; i++) {
+        const meta = orderMap[i];
+        if (!meta || usedIds.has(String(meta.id))) return false;
+        const origQ = origById.get(String(meta.id));
+        if (!origQ) return false;
+        usedIds.add(String(meta.id));
+
+        if (origQ.type === "multiple_choice" && Array.isArray(origQ.options) && Array.isArray(meta.originalLettersMap) && meta.originalLettersMap.length === origQ.options.length) {
+            const origCorrectIdx = resolveMcqCorrectIndex(origQ);
+            const origCorrectLetter = letters[origCorrectIdx] || "A";
+            const newOptions = [];
+            let newCorrectIdx = 0;
+            for (let o = 0; o < meta.originalLettersMap.length; o++) {
+                const srcLetter = String(meta.originalLettersMap[o]).toUpperCase();
+                const srcIdx = letters.indexOf(srcLetter);
+                if (srcIdx === -1 || origQ.options[srcIdx] === undefined) return false;
+                newOptions.push(origQ.options[srcIdx]);
+                if (srcLetter === origCorrectLetter) newCorrectIdx = o;
+            }
+            origQ.options = newOptions;
+            origQ.originalLettersMap = [...meta.originalLettersMap];
+            origQ.correct = newCorrectIdx;
+        } else if (origQ.type === "true_false" && Array.isArray(origQ.statements) && Array.isArray(meta.statementOriginalIds) && meta.statementOriginalIds.length === origQ.statements.length) {
+            const newSts = [];
+            for (let s = 0; s < meta.statementOriginalIds.length; s++) {
+                const stMeta = meta.statementOriginalIds[s];
+                const foundSt = origQ.statements.find(x => String(x.id) === String(stMeta.originalId));
+                if (!foundSt) return false;
+                newSts.push({
+                    ...foundSt,
+                    id: stMeta.id || tfLetters[s],
+                    originalId: String(stMeta.originalId)
+                });
+            }
+            origQ.statements = newSts;
+        }
+        rebuilt.push(origQ);
+    }
+
+    examData.questions = rebuilt;
+    examData._isShuffledApplied = true;
+    const urlParams = new URLSearchParams(window.location.search);
+    const currentQuizId = urlParams.get('id') || examData.id || "quiz";
+    const shuffleKey = `shuffled_exam_${currentQuizId}_${getExamCode()}`;
+    const origSig = computeExamQuestionsSignature(window.ORIGINAL_EXAM_DATA.questions);
+    safeLocal.setItem(shuffleKey, JSON.stringify({ sig: origSig, questions: examData.questions }));
+    renderQuizLayout(examData.questions, examData.images || {});
+    if (window.MathJax && MathJax.typesetPromise) {
+        try { MathJax.typesetPromise().catch(() => {}); } catch (e) {}
+    }
+    return true;
 }
 
 function trackPadletClick(qId) { 
@@ -721,7 +1008,6 @@ function resetToFreshLoginScreen() {
 
     redirectToPortalNewLogin(quizId, cat);
 }
-
 async function checkSessionStatus(isAutostart = false) { 
     syncStudentFromParamsAndStorage();
     const hideLoading = () => {
@@ -903,6 +1189,25 @@ async function checkSessionStatus(isAutostart = false) {
     }
 }
 
+function isValidCachedShufflePayload(parsedQ, expectedCount, expectedSig, cachedSig) {
+    if (!Array.isArray(parsedQ) || parsedQ.length !== expectedCount) return false;
+    if (expectedSig && cachedSig && expectedSig !== cachedSig) return false;
+    const isP4Fn = typeof isPart4Question === 'function'
+        ? isPart4Question
+        : (q => (parseInt(q?.part, 10) === 4 || q?.isPart4 === true || q?.type === "essay" || q?.type === "essay_answer" || q?.type === "part4"));
+    for (let i = 0; i < parsedQ.length; i++) {
+        const q = parsedQ[i];
+        if (!q || q.id === undefined || q.id === null) return false;
+        if (q.type === "multiple_choice" && !isP4Fn(q) && Array.isArray(q.options) && q.options.length > 0) {
+            if (!Array.isArray(q.originalLettersMap) || q.originalLettersMap.length !== q.options.length) return false;
+        }
+        if (q.type === "true_false" && !isP4Fn(q) && Array.isArray(q.statements) && q.statements.length > 0) {
+            if (q.statements.some(st => !st || !st.originalId)) return false;
+        }
+    }
+    return true;
+}
+
 function fetchExamQuestions(isAutostart = false) { 
     try { 
         if (typeof examData === 'undefined' || !examData) { 
@@ -949,57 +1254,42 @@ function fetchExamQuestions(isAutostart = false) {
         let shouldShuffle = (examData.isShuffled !== false) && !isAdminPreviewUrl; 
 
         examData.questions = synchronizeExamQuestionsAndImages(examData.questions || [], examData.images || {});
+        const origSig = computeExamQuestionsSignature(
+            (window.ORIGINAL_EXAM_DATA && Array.isArray(window.ORIGINAL_EXAM_DATA.questions))
+                ? window.ORIGINAL_EXAM_DATA.questions
+                : examData.questions
+        );
 
         if (shouldShuffle) {
             const cachedShuffle = safeLocal.getItem(shuffleKey);
+            let usedCached = false;
             if (cachedShuffle) {
                 try {
-                    let parsedQ = JSON.parse(cachedShuffle);
-                    if (Array.isArray(parsedQ) && parsedQ.length === examData.questions.length) {
-                        let needsReorganize = false;
+                    const parsedRaw = JSON.parse(cachedShuffle);
+                    const parsedQ = Array.isArray(parsedRaw) ? parsedRaw : (parsedRaw && Array.isArray(parsedRaw.questions) ? parsedRaw.questions : null);
+                    const cachedSig = (!Array.isArray(parsedRaw) && parsedRaw && parsedRaw.sig) ? parsedRaw.sig : origSig;
+
+                    if (isValidCachedShufflePayload(parsedQ, examData.questions.length, origSig, cachedSig)) {
                         parsedQ.forEach(qCached => {
                             const originalQ = examData.questions.find(orig => String(orig.id) === String(qCached.id));
                             if (originalQ) {
-                                qCached.imageUrl = originalQ.imageUrl || getEffectiveImageUrl(originalQ, examData.images);
+                                qCached.imageUrl = originalQ.imageUrl || (typeof getEffectiveImageUrl === 'function' ? getEffectiveImageUrl(originalQ, examData.images) : "");
                                 qCached.imageKey = originalQ.imageKey;
                                 qCached.question = originalQ.question;
                                 qCached.explanation = originalQ.explanation;
-                                if (qCached.type !== originalQ.type || qCached.part !== originalQ.part || qCached.isPart4 !== originalQ.isPart4) {
-                                    qCached.type = originalQ.type;
-                                    qCached.part = originalQ.part;
-                                    qCached.isPart4 = originalQ.isPart4;
-                                    if (originalQ.options) qCached.options = [...originalQ.options];
-                                    if (originalQ.statements) qCached.statements = JSON.parse(JSON.stringify(originalQ.statements));
-                                    if (originalQ.correct !== undefined) qCached.correct = originalQ.correct;
-                                    if (originalQ.correctAnswer !== undefined) qCached.correctAnswer = originalQ.correctAnswer;
-                                    delete qCached.originalLettersMap;
-                                    needsReorganize = true;
-                                } else {
-                                    if (originalQ.correctAnswer !== undefined) qCached.correctAnswer = originalQ.correctAnswer;
-                                }
+                                if (originalQ.correctAnswer !== undefined) qCached.correctAnswer = originalQ.correctAnswer;
                             }
                         });
-                        if (needsReorganize) {
-                            const isP4 = typeof isPart4Question === 'function' ? isPart4Question : (q => (q.part === 4 || q.isPart4 === true || q.type === "essay" || q.type === "essay_answer"));
-                            const p1 = parsedQ.filter(q => q.type === "multiple_choice" && !isP4(q));
-                            const p2 = parsedQ.filter(q => q.type === "true_false" && !isP4(q));
-                            const p3 = parsedQ.filter(q => q.type === "short_answer" && !isP4(q));
-                            const p4 = parsedQ.filter(q => isP4(q));
-                            parsedQ = [...p1, ...p2, ...p3, ...p4];
-                        }
                         examData.questions = parsedQ;
-                        safeLocal.setItem(shuffleKey, JSON.stringify(examData.questions));
-                    } else {
-                        shuffleExamData(examData);
-                        safeLocal.setItem(shuffleKey, JSON.stringify(examData.questions));
+                        examData._isShuffledApplied = true;
+                        safeLocal.setItem(shuffleKey, JSON.stringify({ sig: origSig, questions: examData.questions }));
+                        usedCached = true;
                     }
-                } catch(e) {
-                    shuffleExamData(examData);
-                    safeLocal.setItem(shuffleKey, JSON.stringify(examData.questions));
-                }
-            } else {
+                } catch(e) {}
+            }
+            if (!usedCached) {
                 shuffleExamData(examData);
-                safeLocal.setItem(shuffleKey, JSON.stringify(examData.questions));
+                safeLocal.setItem(shuffleKey, JSON.stringify({ sig: origSig, questions: examData.questions }));
             }
         }
         
@@ -1029,23 +1319,24 @@ function showError(title, msg) {
 
 function selectOption(qId, letter) { 
     if (isSubmitted || isExamLocked) return; 
+    const cleanLetter = String(letter || "").trim().toUpperCase();
     const letters = ["A", "B", "C", "D"]; 
     letters.forEach(l => { 
         const el = document.getElementById(`opt-box-${qId}-${l}`); 
         if (el) el.classList.remove('selected'); 
     }); 
-    const current = document.getElementById(`opt-box-${qId}-${letter}`); 
+    const current = document.getElementById(`opt-box-${qId}-${cleanLetter}`); 
     if (current) current.classList.add('selected'); 
-    const radio = document.querySelector(`input[name="q${qId}"][value="${letter}"]`); 
+    const radio = document.querySelector(`input[name="q${qId}"][value="${cleanLetter}"]`); 
     if (radio) radio.checked = true; 
-    window.SECURE_VAULT.userAnswers[`q${qId}`] = letter; 
+    window.SECURE_VAULT.userAnswers[`q${qId}`] = cleanLetter; 
     
     updateProgress(); 
 
     if (_storageDebounceTimer) clearTimeout(_storageDebounceTimer);
     _storageDebounceTimer = setTimeout(() => {
         saveExamStateToStorage();
-        autoSaveAnswerToCloud(`q${qId}`, letter);
+        autoSaveAnswerToCloud(`q${qId}`, cleanLetter);
     }, 180);
 }
 
@@ -1129,7 +1420,7 @@ function reapplySavedAnswers() {
         const matchedInput = document.querySelector(`input[name="${key}"][value="${val}"]`);
         if (matchedInput) {
             matchedInput.checked = true;
-            if (key.startsWith('q')) {
+            if (key.startsWith('q') && !key.includes('_')) {
                 const qId = key.slice(1);
                 const optBox = document.getElementById(`opt-box-${qId}-${val}`);
                 if (optBox) {
@@ -1248,9 +1539,18 @@ function saveExamStateToStorage() {
     const durationsCopy = (typeof tabSwitchDurations !== 'undefined' && Array.isArray(tabSwitchDurations))
         ? [...tabSwitchDurations] : [];
 
+    const shuffleOrderMap = (typeof examData !== 'undefined' && examData && Array.isArray(examData.questions) && examData._isShuffledApplied)
+        ? examData.questions.map(q => ({
+            id: q.id,
+            originalLettersMap: Array.isArray(q.originalLettersMap) ? [...q.originalLettersMap] : null,
+            statementOriginalIds: Array.isArray(q.statements) ? q.statements.map(s => ({ id: s.id, originalId: s.originalId || s.id })) : null
+        }))
+        : null;
+
     const dataToSave = { 
         userAnswers: window.SECURE_VAULT.userAnswers, 
         padletClickedMap: window.SECURE_VAULT.padletClicked, 
+        shuffleOrderMap: shuffleOrderMap,
         examStartTime: examStartTime, 
         tabSwitchCount: tabSwitchCount, 
         tabSwitchDurations: durationsCopy,
@@ -1276,6 +1576,20 @@ function saveExamStateToStorage() {
             }).catch(() => {});
         } catch(e) {}
     }
+}
+
+function doesCurrentShuffleMatchOrderMap(orderMap) {
+    if (!Array.isArray(orderMap) || typeof examData === 'undefined' || !examData || !Array.isArray(examData.questions)) return true;
+    if (orderMap.length !== examData.questions.length) return false;
+    for (let i = 0; i < orderMap.length; i++) {
+        const m = orderMap[i];
+        const q = examData.questions[i];
+        if (!m || !q || String(m.id) !== String(q.id)) return false;
+        if (Array.isArray(m.originalLettersMap) && Array.isArray(q.originalLettersMap)) {
+            if (m.originalLettersMap.join(",") !== q.originalLettersMap.join(",")) return false;
+        }
+    }
+    return true;
 }
 
 function restoreExamStateFromStorage() { 
@@ -1317,6 +1631,10 @@ function restoreExamStateFromStorage() {
                 return false;
             }
 
+            if (!isAdminPreviewUrl && Array.isArray(parsed.shuffleOrderMap) && !doesCurrentShuffleMatchOrderMap(parsed.shuffleOrderMap)) {
+                reconstructQuestionsFromShuffleOrderMap(parsed.shuffleOrderMap);
+            }
+
             window.SECURE_VAULT.userAnswers = parsed.userAnswers || {}; 
             window.SECURE_VAULT.padletClicked = parsed.padletClickedMap || {}; 
             tabSwitchDurations = Array.isArray(parsed.tabSwitchDurations) ? [...parsed.tabSwitchDurations] : [];
@@ -1350,6 +1668,16 @@ function restoreExamStateFromStorage() {
         } 
     } catch(e) {} 
     return false; 
+}
+
+function isShortAnswerMatched(uVal, cVal) {
+    const uNorm = String(uVal || "").trim().replace(',', '.').replace(/\s+/g, '');
+    const cNorm = String(cVal || "").trim().replace(',', '.').replace(/\s+/g, '');
+    if (!uNorm || !cNorm) return false;
+    if (uNorm === cNorm) return true;
+    const uNum = Number(uNorm);
+    const cNum = Number(cNorm);
+    return (!isNaN(uNum) && !isNaN(cNum) && uNum === cNum);
 }
 
 function renderResultSummaryScreen(correct, wrong, spentMins, spentTimeStr, finalScore, maxScale = 10.0, quizId = "") { 
@@ -1422,42 +1750,41 @@ function renderResultSummaryScreen(correct, wrong, spentMins, spentTimeStr, fina
         let revHTML = ""; 
         let idx = 1; 
         const letters = ["A", "B", "C", "D"];
+        const isP4Fn = typeof isPart4Question === 'function'
+            ? isPart4Question
+            : (q => (parseInt(q?.part, 10) === 4 || q?.isPart4 === true || q?.type === "essay" || q?.type === "essay_answer" || q?.type === "part4"));
 
         (examData.questions || []).forEach(q => { 
             const imgUrl = (typeof getEffectiveImageUrl === 'function') ? getEffectiveImageUrl(q, examData.images || {}) : (q.imageUrl || ""); 
             const imgTag = (typeof buildImgHtml === 'function') ? buildImgHtml(imgUrl, `rev_${q.id}`) : ""; 
             const explainText = (window.SECURE_VAULT.explanations[`q${q.id}`] || q.explanation) ? `<div class="explanation-box">💡 <b>Lời giải chi tiết:</b> ${window.SECURE_VAULT.explanations[`q${q.id}`] || q.explanation}</div>` : ""; 
             
-            if (q.type === "multiple_choice" && !isPart4Question(q)) { 
-                const uAns = window.SECURE_VAULT.userAnswers[`q${q.id}`]; 
-                let cAns = window.SECURE_VAULT.answers[`q${q.id}`]; 
-                if (!cAns && q.correct !== undefined) {
-                    cAns = typeof q.correct === 'number' ? letters[q.correct] : String(q.correct).trim().toUpperCase();
-                }
+            if (q.type === "multiple_choice" && !isP4Fn(q)) { 
+                const uAnsRaw = window.SECURE_VAULT.userAnswers[`q${q.id}`];
+                const uAns = uAnsRaw ? String(uAnsRaw).trim().toUpperCase() : "";
+                const cAns = resolveMcqCorrectLetter(q);
+                const isOk = (uAns !== "" && uAns === cAns);
 
-                revHTML += `<div class="question-card"><div class="q-header"><div class="q-num-badge" style="background:${uAns===cAns?'#22c55e':'#ef4444'}">${idx}</div><div class="q-content-text">${formatQuestionText(q.question)}</div></div>${imgTag} <div class="options-list grid-2">${(q.options || []).map((opt, oIdx) => { const L = letters[oIdx]; let cls = ""; let icon = ""; if (L === cAns) { cls = "is-correct"; icon = " ✓"; } else if (L === uAns && uAns !== cAns) { cls = "is-wrong"; icon = " ✗"; } return `<div class="opt-label ${cls}"><span class="opt-circle">${L}</span><span class="opt-text">${opt} <b>${icon}</b></span></div>`; }).join('')}</div>${explainText}</div>`; 
-            } else if (q.type === "true_false" && !isPart4Question(q)) { 
+                revHTML += `<div class="question-card"><div class="q-header"><div class="q-num-badge" style="background:${isOk?'#22c55e':'#ef4444'}">${idx}</div><div class="q-content-text">${formatQuestionText(q.question)}</div></div>${imgTag} <div class="options-list grid-2">${(q.options || []).map((opt, oIdx) => { const L = letters[oIdx] || String.fromCharCode(65 + oIdx); let cls = ""; let icon = ""; if (L === cAns) { cls = "is-correct"; icon = (L === uAns) ? " ✓ (Bạn chọn đúng)" : " ✓"; } else if (L === uAns && uAns !== cAns) { cls = "is-wrong"; icon = " ✗ (Bạn chọn)"; } return `<div class="opt-label ${cls}"><span class="opt-circle">${L}</span><span class="opt-text">${opt} <b>${icon}</b></span></div>`; }).join('')}</div>${!uAns ? '<div style="margin-top:6px; font-size:12px; font-weight:700; color:#dc2626;">⚠️ Bạn chưa chọn đáp án câu này</div>' : ''}${explainText}</div>`; 
+            } else if (q.type === "true_false" && !isP4Fn(q)) { 
                 let rows = ""; 
-                (q.statements || []).forEach(st => { 
+                let cSt = 0;
+                const stList = q.statements || [];
+                stList.forEach(st => { 
                     const sub = `q${q.id}_${st.id}`; 
                     const uVal = window.SECURE_VAULT.userAnswers[sub] || "Chưa chọn"; 
-                    let cVal = window.SECURE_VAULT.answers[sub]; 
-                    if (!cVal && st.correct !== undefined) {
-                        cVal = (st.correct === true || String(st.correct).toLowerCase() === 'đúng') ? "Đúng" : "Sai";
-                    }
-                    if (!cVal) cVal = "Đúng";
-
+                    const cVal = resolveTfStatementCorrect(st);
                     const ok = (uVal === cVal); 
+                    if (ok) cSt++;
                     rows += `<tr><td><b>${st.id})</b> ${st.statement}</td><td align="center">${uVal==="Đúng"?(ok?"🟢 Đúng":"🔴 Đúng (Sai)"):""}</td><td align="center">${uVal==="Sai"?(ok?"🟢 Sai":"🔴 Sai (Sai)"):""}</td><td align="center"><b>${cVal}</b></td></tr>`; 
                 }); 
-                revHTML += `<div class="question-card"><div class="q-header"><div class="q-num-badge">${idx}</div><div class="q-content-text">${formatQuestionText(q.question)}</div></div>${imgTag} <div class="tf-table-box"><table class="tf-table"><thead><tr><th>Mệnh đề</th><th>Bạn chọn</th><th>Đ.Á Đúng</th></tr></thead><tbody>${rows}</tbody></table></div>${explainText}</div>`; 
+                const isP2AllOk = (stList.length > 0 && cSt === stList.length);
+                revHTML += `<div class="question-card"><div class="q-header"><div class="q-num-badge" style="background:${isP2AllOk?'#22c55e':'#ef4444'}">${idx}</div><div class="q-content-text">${formatQuestionText(q.question)}</div></div>${imgTag} <div class="tf-table-box"><table class="tf-table"><thead><tr><th>Mệnh đề</th><th>Chọn Đúng</th><th>Chọn Sai</th><th>Đ.Á Đúng</th></tr></thead><tbody>${rows}</tbody></table></div>${explainText}</div>`; 
             } else { 
-                const uVal = window.SECURE_VAULT.userAnswers[`q${q.id}`] || "(Để trống)"; 
-                let cVal = window.SECURE_VAULT.answers[`q${q.id}`]; 
-                if (cVal === undefined || cVal === null) {
-                    cVal = q.correctAnswer !== undefined ? q.correctAnswer : (q.correct !== undefined ? q.correct : (q.answer !== undefined ? q.answer : "---"));
-                }
-                revHTML += `<div class="question-card"><div class="q-header"><div class="q-num-badge">${idx}</div><div class="q-content-text">${formatQuestionText(q.question)}</div></div>${imgTag} <div style="margin-top:14px; font-size:1.05rem; font-weight:600;"><div style="color:#15803d; font-weight:800; margin-top:6px;">Đáp án đúng / tham khảo: ${cVal}</div><div>Tr.lời của bạn: <b>${uVal}</b></div></div>${explainText}</div>`; 
+                const uVal = window.SECURE_VAULT.userAnswers[`q${q.id}`] || ""; 
+                const cVal = resolveShortAnswerText(q) || "---";
+                const isShortOk = isShortAnswerMatched(uVal, cVal);
+                revHTML += `<div class="question-card"><div class="q-header"><div class="q-num-badge" style="background:${isShortOk?'#22c55e':'#ef4444'}">${idx}</div><div class="q-content-text">${formatQuestionText(q.question)}</div></div>${imgTag} <div style="margin-top:14px; font-size:1.05rem; font-weight:600;"><div style="color:#15803d; font-weight:800; margin-top:6px;">Đáp án đúng / tham khảo: ${cVal}</div><div>Tr.lời của bạn: <b style="color:${isShortOk?'#15803d':'#dc2626'};">${uVal || "(Để trống)"}</b></div></div>${explainText}</div>`; 
             } 
             idx++; 
         }); 
@@ -1483,19 +1810,8 @@ function renderOriginalReviewScreen() {
     reviewBannerEl.innerHTML = `<span>📖</span> TÀI LIỆU ĐỀ THI GỐC & LỜI GIẢI CHI TIẾT`;
     reviewBannerEl.style.background = "linear-gradient(135deg, #059669, #047857)";
 
-    let generatedAnswerKey = {};
+    const generatedAnswerKey = buildOriginalAnswerVault(examData.questions || []);
     const letters = ["A", "B", "C", "D"]; 
-    (examData.questions || []).forEach(q => {
-        if (q.type === "multiple_choice" && !isPart4Question(q)) {
-            generatedAnswerKey[`q${q.id}`] = typeof q.correct === 'number' ? letters[q.correct] : String(q.correct).trim().toUpperCase();
-        } else if (q.type === "true_false" && !isPart4Question(q)) {
-            (q.statements || []).forEach(st => {
-                generatedAnswerKey[`q${q.id}_${st.id}`] = (st.correct === true || String(st.correct).toLowerCase() === 'đúng' || String(st.correct).toLowerCase() === 'true') ? "Đúng" : "Sai";
-            });
-        } else {
-            generatedAnswerKey[`q${q.id}`] = String(q.correctAnswer !== undefined ? q.correctAnswer : (q.correct !== undefined ? q.correct : "0")).trim();
-        }
-    });
 
     let revHTML = ""; 
     let idx = 1; 
@@ -1507,7 +1823,7 @@ function renderOriginalReviewScreen() {
         
         if (q.type === "multiple_choice" && !isPart4Question(q)) { 
             const cAns = generatedAnswerKey[`q${q.id}`]; 
-            revHTML += `<div class="question-card"><div class="q-header"><div class="q-num-badge">${idx}</div><div class="q-content-text">${formatQuestionText(q.question)}</div></div>${imgTag} <div class="options-list grid-2">${(q.options || []).map((opt, oIdx) => { const L = letters[oIdx]; let cls = ""; let icon = ""; if (L === cAns) { cls = "is-correct"; icon = " ✓ Đ.Án"; } return `<div class="opt-label ${cls}"><span class="opt-circle">${L}</span><span class="opt-text">${opt} <b>${icon}</b></span></div>`; }).join('')}</div>${explainText}</div>`; 
+            revHTML += `<div class="question-card"><div class="q-header"><div class="q-num-badge">${idx}</div><div class="q-content-text">${formatQuestionText(q.question)}</div></div>${imgTag} <div class="options-list grid-2">${(q.options || []).map((opt, oIdx) => { const L = letters[oIdx] || String.fromCharCode(65 + oIdx); let cls = ""; let icon = ""; if (L === cAns) { cls = "is-correct"; icon = " ✓ Đ.Án"; } return `<div class="opt-label ${cls}"><span class="opt-circle">${L}</span><span class="opt-text">${opt} <b>${icon}</b></span></div>`; }).join('')}</div>${explainText}</div>`; 
         } else if (q.type === "true_false" && !isPart4Question(q)) { 
             let rows = ""; 
             (q.statements || []).forEach(st => { 
@@ -1530,6 +1846,15 @@ function renderOriginalReviewScreen() {
     }
 }
 
+window.resolveMcqCorrectIndex = resolveMcqCorrectIndex;
+window.resolveMcqCorrectLetter = resolveMcqCorrectLetter;
+window.resolveTfStatementCorrect = resolveTfStatementCorrect;
+window.resolveShortAnswerText = resolveShortAnswerText;
+window.buildOriginalAnswerVault = buildOriginalAnswerVault;
+window.syncDomAnswersIntoSecureVault = syncDomAnswersIntoSecureVault;
+window.flushPendingExamDebounceTimers = flushPendingExamDebounceTimers;
+window.translateUserAnswersToOriginal = translateUserAnswersToOriginal;
+window.buildCurrentLiveDraftPayload = buildCurrentLiveDraftPayload;
 window.synchronizeExamQuestionsAndImages = synchronizeExamQuestionsAndImages;
 window.selectOption = selectOption;
 window.onStatementChange = onStatementChange;
