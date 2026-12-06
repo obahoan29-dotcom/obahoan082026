@@ -1011,31 +1011,33 @@ function filterSavedExamsList(gradeVal) {
         return;
     }
 
+    const miniBtnStyle = "font-size:11px; padding:4px 7px; line-height:1.2; white-space:nowrap; border-radius:6px;";
+
     container.innerHTML = list.map(exam => {
         const dateStr = exam.updatedAt
             ? `Cập nhật: ${new Date(exam.updatedAt).toLocaleString("vi-VN")}`
             : (exam.createdAt ? `Tạo: ${new Date(exam.createdAt).toLocaleString("vi-VN")}` : "---");
         const assignedTags = (exam.assignedClasses && exam.assignedClasses.length > 0)
-            ? exam.assignedClasses.map(c => `<span class="exam-tag">✅ ${escapeQbankHtml(c)}</span>`).join("")
+            ? exam.assignedClasses.map(c => `<span class="exam-tag" style="font-size:10.5px; padding:1px 6px;">✅ ${escapeQbankHtml(c)}</span>`).join("")
             : `<span style="font-size:10.5px; color:#94a3b8; font-style:italic;">Chưa chuyển</span>`;
         const safeId = safeQbankJsArg(exam.id);
         return `
-            <div class="saved-exam-item" data-saved-exam-id="${escapeQbankAttr(exam.id)}">
-                <div style="flex:1; min-width:0;">
-                    <div style="font-size:14px; font-weight:900; color:#0f172a; word-break:break-word;">📑 ${escapeQbankHtml(exam.title)}</div>
-                    <div style="font-size:11.5px; color:#64748b; font-weight:600; margin-top:3px;">${exam.questionCount || (exam.questions ? exam.questions.length : 0)} câu • Khối: <b style="color:#0284c7;">${escapeQbankHtml(exam.grade)}</b> • ${dateStr}</div>
+            <div class="saved-exam-item" data-saved-exam-id="${escapeQbankAttr(exam.id)}" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 12px;">
+                <div style="flex:1 1 250px; min-width:220px;">
+                    <div style="font-size:13.5px; font-weight:900; color:#0f172a; line-height:1.35; word-break:break-word;">📑 ${escapeQbankHtml(exam.title)}</div>
+                    <div style="font-size:11.5px; color:#64748b; font-weight:600; margin-top:3px; line-height:1.35;">${exam.questionCount || (exam.questions ? exam.questions.length : 0)} câu • Khối: <b style="color:#0284c7;">${escapeQbankHtml(exam.grade)}</b> • ${dateStr}</div>
                     <div class="exam-assigned-tags" style="display:flex; gap:4px; margin-top:5px; flex-wrap:wrap;">${assignedTags}</div>
                 </div>
-                <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
-                    <button type="button" class="btn-qbank btn-qbank-primary" onclick="openTransferExamModal('${safeId}')">🚀 Chuyển lớp</button>
-                    <button type="button" class="btn-qbank btn-qbank-success" onclick="previewSavedExam('${safeId}')">👁️ Xem đề</button>
-                    <button type="button" class="btn-qbank" style="background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; border:1px solid #fbbf24;" onclick="editSavedExamViaPreview('${safeId}', event)" title="Quay lại Xem thử đề &amp; Trích xuất để thêm bớt câu hỏi cho đề này">🔄 Quay lại Xem thử đề</button>
-                    <button type="button" class="btn-qbank" style="background:#8b5cf6; color:#fff;" onclick="openInSoiDeFromBank('${safeId}')" title="Mở sang công cụ Soi đề">🔬 Soi đề</button>
-                    <button type="button" class="btn-qbank" style="background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;" onclick="renameSavedExam('${safeId}')" title="Đổi tên đề này">✏️</button>
-                    <button type="button" class="btn-qbank" style="background:#f0fdfa; color:#0f766e; border:1px solid #99f6e4;" onclick="exportSavedExamFromBank('${safeId}', 'pdf')" title="Xuất PDF đề thi">📄 PDF</button>
-                    <button type="button" class="btn-qbank" style="background:#f0f9ff; color:#0369a1; border:1px solid #bae6fd;" onclick="exportSavedExamFromBank('${safeId}', 'word')" title="Xuất file Word (.doc)">📝 Word</button>
-                    <button type="button" class="btn-qbank" style="background:#f1f5f9; color:#334155; border:1px solid #cbd5e1;" onclick="downloadSavedExamJson('${safeId}')">💾 JSON</button>
-                    <button type="button" class="btn-qbank btn-qbank-danger" onclick="deleteSavedExam('${safeId}', event)" title="Xóa vĩnh viễn đề này">🗑️</button>
+                <div style="flex:1.25 1 340px; display:flex; align-items:center; justify-content:flex-end; gap:4px; flex-wrap:wrap;">
+                    <button type="button" class="btn-qbank btn-qbank-primary" style="${miniBtnStyle}" onclick="openTransferExamModal('${safeId}')">🚀 Chuyển lớp</button>
+                    <button type="button" class="btn-qbank btn-qbank-success" style="${miniBtnStyle}" onclick="previewSavedExam('${safeId}')">👁️ Xem đề</button>
+                    <button type="button" class="btn-qbank" style="${miniBtnStyle} background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; border:1px solid #fbbf24;" onclick="editSavedExamViaPreview('${safeId}', event)" title="Quay lại Xem thử đề &amp; Trích xuất để thêm bớt câu hỏi cho đề này">🔄 Quay lại Xem thử đề</button>
+                    <button type="button" class="btn-qbank" style="${miniBtnStyle} background:#8b5cf6; color:#fff;" onclick="openInSoiDeFromBank('${safeId}')" title="Mở sang công cụ Soi đề">🔬 Soi đề</button>
+                    <button type="button" class="btn-qbank" style="${miniBtnStyle} background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;" onclick="renameSavedExam('${safeId}')" title="Đổi tên đề này">✏️</button>
+                    <button type="button" class="btn-qbank" style="${miniBtnStyle} background:#f0fdfa; color:#0f766e; border:1px solid #99f6e4;" onclick="exportSavedExamFromBank('${safeId}', 'pdf')" title="Xuất PDF đề thi">📄 PDF</button>
+                    <button type="button" class="btn-qbank" style="${miniBtnStyle} background:#f0f9ff; color:#0369a1; border:1px solid #bae6fd;" onclick="exportSavedExamFromBank('${safeId}', 'word')" title="Xuất file Word (.doc)">📝 Word</button>
+                    <button type="button" class="btn-qbank" style="${miniBtnStyle} background:#f1f5f9; color:#334155; border:1px solid #cbd5e1;" onclick="downloadSavedExamJson('${safeId}')">💾 JSON</button>
+                    <button type="button" class="btn-qbank btn-qbank-danger" style="${miniBtnStyle}" onclick="deleteSavedExam('${safeId}', event)" title="Xóa vĩnh viễn đề này">🗑️</button>
                 </div>
             </div>
         `;
