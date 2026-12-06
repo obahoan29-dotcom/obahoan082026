@@ -28,16 +28,22 @@ function ensureSavedExamLayoutStyles() {
             align-items: center !important;
             justify-content: space-between !important;
             gap: 8px 12px !important;
+            flex: 0 0 auto !important;
+            flex-shrink: 0 !important;
             height: auto !important;
-            min-height: 0 !important;
+            min-height: auto !important;
+            max-height: none !important;
+            overflow: visible !important;
+            box-sizing: border-box !important;
+            padding: 10px 12px !important;
         }
         .qb-saved-info-col {
-            flex: 1 1 250px;
-            min-width: 210px;
+            flex: 1 1 235px;
+            min-width: 200px;
             height: auto;
         }
         .qb-saved-actions-col {
-            flex: 1.25 1 340px;
+            flex: 1.4 1 360px;
             display: flex;
             align-items: center;
             align-content: flex-start;
@@ -47,8 +53,8 @@ function ensureSavedExamLayoutStyles() {
             height: auto;
         }
         .qb-saved-mini-btn {
-            font-size: 11px !important;
-            padding: 4px 7px !important;
+            font-size: 10.5px !important;
+            padding: 3.5px 6px !important;
             line-height: 1.25 !important;
             white-space: nowrap !important;
             border-radius: 6px !important;
@@ -62,17 +68,21 @@ function ensureSavedExamLayoutStyles() {
                 justify-content: flex-start !important;
                 gap: 8px !important;
                 padding: 10px 11px !important;
+                flex: 0 0 auto !important;
+                flex-shrink: 0 !important;
                 height: auto !important;
-                min-height: 0 !important;
+                min-height: auto !important;
+                max-height: none !important;
+                overflow: visible !important;
             }
             .qb-saved-info-col {
-                flex: none !important;
+                flex: 0 0 auto !important;
                 width: 100% !important;
                 min-width: 0 !important;
                 height: auto !important;
             }
             .qb-saved-actions-col {
-                flex: none !important;
+                flex: 0 0 auto !important;
                 width: 100% !important;
                 min-width: 0 !important;
                 height: auto !important;
