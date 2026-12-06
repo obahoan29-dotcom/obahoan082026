@@ -2,9 +2,9 @@
 // FILE: qbank-export-bank.js
 // MODULE 4/4 CỦA HỆ THỐNG NGÂN HÀNG ĐỀ:
 // - POPOVER XUẤT FILE (PDF / WORD) THEO CÂY THƯ MỤC KIẾN THỨC
-// - CỘT 3: TRÍCH XUẤT & LƯU ĐỀ THI MỚI VÀO NGÂN HÀNG
+// - CỘT 3: TRÍCH XUẤT & LƯU ĐỀ THI MỚI / CẬP NHẬT ĐỀ ĐANG SỬA VÀO NGÂN HÀNG
 // - MODAL NGÂN HÀNG ĐỀ ĐÃ LƯU (XÓA VĨNH VIỄN TRÊN SUPABASE + CHỐNG HỒI SINH,
-//   TÌM KIẾM, ĐỔI TÊN, XUẤT PDF/WORD, XEM TRƯỚC, SOI ĐỀ, JSON, CHUYỂN SANG 8 LỚP)
+//   TÌM KIẾM, ĐỔI TÊN, XUẤT PDF/WORD, XEM TRƯỚC, QUAY LẠI XEM THỬ ĐỀ, SOI ĐỀ, JSON, CHUYỂN SANG 8 LỚP)
 // =========================================================
 
 const QBANK_SAVED_EXAMS_LS_KEY = "qbank_saved_exams";
@@ -13,9 +13,10 @@ const QBANK_SAVED_EXAMS_TOMBSTONE_KEY = "qbank_deleted_saved_exam_ids";
 
 let _savedExamsLoadEpoch = 0;
 let _savedExamsSearchQuery = "";
+let _clearSelectedHooked = false;
 
 // ============================================================================
-// 0. TRỢ GIÚP ĐỒNG BỘ BỀN VỮNG CHO NGÂN HÀNG ĐỀ ĐÃ LƯU
+// 0. TRỢ GIÚP ĐỒNG BỘ BỀN VỮNG & CHẾ ĐỘ QUAY NGƯỢC SỬA ĐỀ ĐÃ LƯU
 // ============================================================================
 function getSavedExamTombstoneSet() {
     try {
@@ -41,6 +42,280 @@ function clearSavedExamsDirtyState() {
         localStorage.removeItem(QBANK_SAVED_EXAMS_DIRTY_KEY);
         localStorage.removeItem(QBANK_SAVED_EXAMS_TOMBSTONE_KEY);
     } catch (e) {}
+}
+
+function getEditingSavedExamState() {
+    if (typeof qbankState === "undefined" || !qbankState.editingSavedExam) return null;
+    return qbankState.editingSavedExam;
+}
+
+function getEditingSavedExamOrphanQuestions() {
+    const ed = getEditingSavedExamState();
+    return (ed && Array.isArray(ed.orphanQuestions)) ? ed.orphanQuestions : [];
+}
+
+function getTotalSelectedQuestionsCountForBuilder() {
+    const bankCount = (typeof pruneStaleSelectedQuestionIds === "function")
+        ? pruneStaleSelectedQuestionIds()
+        : ((typeof qbankState !== "undefined" && qbankState.selectedQuestionIds) ? qbankState.selectedQuestionIds.size : 0);
+    return bankCount + getEditingSavedExamOrphanQuestions().length;
+}
+
+function ensureClearSelectedQuestionsHooked() {
+    if (_clearSelectedHooked || typeof window.clearSelectedQuestions !== "function") return;
+    _clearSelectedHooked = true;
+    const origClear = window.clearSelectedQuestions;
+    window.clearSelectedQuestions = function(...args) {
+        const ed = getEditingSavedExamState();
+        if (ed && Array.isArray(ed.orphanQuestions)) {
+            ed.orphanQuestions = [];
+        }
+        return origClear.apply(this, args);
+    };
+}
+
+function normalizeQuestionTextForMatch(raw) {
+    return String(raw || "")
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&nbsp;/gi, " ")
+        .replace(/\/\/\s*[^\r\n]*/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
+}
+
+function findMatchingQbankQuestionForSavedItem(sq, bankList, usedBankIds) {
+    if (!sq || !Array.isArray(bankList) || bankList.length === 0) return null;
+
+    // Tầng 1: Khớp chính xác theo ID câu gốc trong ngân hàng (sourceBankQId)
+    if (sq.sourceBankQId) {
+        const targetId = String(sq.sourceBankQId);
+        const bySourceId = bankList.find(rq => rq && !usedBankIds.has(String(rq.id)) && String(rq.id) === targetId);
+        if (bySourceId) return bySourceId;
+    }
+
+    // Tầng 2: Khớp theo matrixId (chính xác từng vị trí trong ma trận)
+    const targetMatrixId = String(sq.sourceMatrixId || sq.matrixId || "").trim();
+    if (targetMatrixId) {
+        const byMatrix = bankList.find(rq => rq && !usedBankIds.has(String(rq.id)) && String(rq.matrixId || "").trim() === targetMatrixId);
+        if (byMatrix) return byMatrix;
+    }
+
+    // Tầng 3: Khớp theo nội dung đề bài chuẩn hóa + Phần thi (dành cho đề lưu từ bản cũ)
+    const sqPart = (typeof getQbankQuestionPart === "function") ? getQbankQuestionPart(sq) : 1;
+    const sqNorm = normalizeQuestionTextForMatch(sq.question);
+    if (sqNorm && sqNorm.length >= 6) {
+        const candidates = bankList.filter(rq => {
+            if (!rq || usedBankIds.has(String(rq.id))) return false;
+            const rqPart = (typeof getQbankQuestionPart === "function") ? getQbankQuestionPart(rq) : 1;
+            if (rqPart !== sqPart) return false;
+            return normalizeQuestionTextForMatch(rq.question) === sqNorm;
+        });
+        if (candidates.length === 1) return candidates[0];
+        if (candidates.length > 1) {
+            if (sqPart === 1 && Array.isArray(sq.options) && sq.options[0]) {
+                const opt0 = normalizeQuestionTextForMatch(sq.options[0]);
+                const exactOpt = candidates.find(rq => Array.isArray(rq.options) && normalizeQuestionTextForMatch(rq.options[0]) === opt0);
+                if (exactOpt) return exactOpt;
+            }
+            return candidates[0];
+        }
+    }
+
+    return null;
+}
+
+function exitEditingSavedExamMode(clearSelection = false) {
+    if (typeof qbankState === "undefined") return;
+    qbankState.editingSavedExam = null;
+    if (clearSelection && typeof window.clearSelectedQuestions === "function") {
+        window.clearSelectedQuestions();
+    } else {
+        updateQbankBuilderStats();
+        if (typeof refreshQbankExamPreviewModalIfOpen === "function") refreshQbankExamPreviewModalIfOpen();
+    }
+    if (typeof showQbankToast === "function") {
+        showQbankToast("🆕 Đã thoát chế độ sửa đề cũ — Sẵn sàng tạo đề mới!", "info");
+    }
+}
+
+async function editSavedExamViaPreview(examId, event) {
+    if (event) { event.preventDefault(); event.stopPropagation(); }
+    if (!requireQbankAdminOrPrompt()) return;
+
+    const exam = (qbankState.savedExams || []).find(e => String(e.id) === String(examId));
+    if (!exam) return alert("⚠️ Không tìm thấy đề thi này trong Ngân hàng đề đã lưu!");
+
+    const triggerBtn = event && event.currentTarget ? event.currentTarget : null;
+    const oldBtnHtml = triggerBtn ? triggerBtn.innerHTML : "";
+    if (triggerBtn) {
+        triggerBtn.disabled = true;
+        triggerBtn.innerHTML = "⏳ Đang nạp...";
+    }
+
+    try {
+        const needLoadBank = !Array.isArray(qbankState.rawQuestions) || qbankState.rawQuestions.length === 0;
+        const creatorModal = document.getElementById("modal-qbank-creator");
+        const isCreatorOpen = Boolean(creatorModal && creatorModal.style.display === "flex");
+
+        if (needLoadBank || !isCreatorOpen) {
+            if (typeof openQbankCreatorModal === "function") {
+                await openQbankCreatorModal({ skipDraftReload: !needLoadBank });
+            }
+        }
+
+        // Khớp các câu trong đề đã lưu về lại ID gốc trong qbankState.rawQuestions
+        const bankList = Array.isArray(qbankState.rawQuestions) ? qbankState.rawQuestions : [];
+        const usedBankIds = new Set();
+        const orphanQuestions = [];
+        const matchedFolderCount = new Map();
+        const examImages = (exam.images && typeof exam.images === "object") ? exam.images : {};
+
+        qbankState.selectedQuestionIds.clear();
+
+        (exam.questions || []).forEach((sq, idx) => {
+            if (!sq) return;
+            const matched = findMatchingQbankQuestionForSavedItem(sq, bankList, usedBankIds);
+            if (matched) {
+                const mIdStr = String(matched.id);
+                usedBankIds.add(mIdStr);
+                qbankState.selectedQuestionIds.add(mIdStr);
+                if (matched.folderId) {
+                    matchedFolderCount.set(matched.folderId, (matchedFolderCount.get(matched.folderId) || 0) + 1);
+                }
+            } else {
+                const copyOrphan = JSON.parse(JSON.stringify(sq));
+                const resolvedImg = (typeof resolveQbankImageUrl === "function") ? resolveQbankImageUrl(sq, examImages) : (sq.imageUrl || "");
+                copyOrphan.id = `__saved_extra_${exam.id}_${idx}_${Date.now()}`;
+                copyOrphan._isSavedOrphan = true;
+                copyOrphan.origIndex = idx + 1;
+                if (resolvedImg) copyOrphan.imageUrl = resolvedImg;
+                orphanQuestions.push(copyOrphan);
+            }
+        });
+
+        qbankState.editingSavedExam = {
+            id: exam.id,
+            title: exam.title || "",
+            grade: exam.grade || "Lop_11",
+            assignedClasses: Array.isArray(exam.assignedClasses) ? [...exam.assignedClasses] : [],
+            scoringConfig: exam.scoringConfig || { mode: "option1" },
+            orphanQuestions: orphanQuestions,
+            matchedCount: usedBankIds.size
+        };
+
+        // Điền sẵn tên đề & khối lớp vào Cột 3
+        const titleInp = document.getElementById("qbank-exam-name");
+        const gradeSel = document.getElementById("qbank-exam-grade");
+        if (titleInp) titleInp.value = exam.title || "";
+        if (gradeSel && exam.grade) gradeSel.value = exam.grade;
+
+        // Tự động mở đúng thư mục chứa nhiều câu của đề nhất (nếu có) để lúc quay về trích xuất nhìn thấy ngay câu đã tích
+        qbankState.pendingNav = { mode: "none", khoId: null, examId: null };
+        qbankState.searchQuery = "";
+        qbankState.currentMidPage = 1;
+        const sInp = document.getElementById("qbank-mid-search-input");
+        if (sInp) sInp.value = "";
+
+        if (matchedFolderCount.size > 0) {
+            let bestFolderId = null;
+            let bestCount = -1;
+            matchedFolderCount.forEach((cnt, fId) => {
+                if (cnt > bestCount) { bestCount = cnt; bestFolderId = fId; }
+            });
+            const fNode = (bestFolderId && typeof findNodeInTree === "function") ? findNodeInTree(qbankState.currentTree, bestFolderId) : null;
+            if (fNode) {
+                qbankState.activeFolderId = fNode.id;
+                qbankState.activeFolderObj = fNode;
+                qbankState.activeFilter = { folderId: fNode.id, folderName: fNode.name, part: null, level: null };
+                if (qbankState.expandedLeafMatrixIds) qbankState.expandedLeafMatrixIds.add(fNode.id);
+            }
+        } else {
+            qbankState.activeFolderId = null;
+            qbankState.activeFolderObj = null;
+            qbankState.activeFilter = { folderId: null, folderName: null, part: null, level: null };
+        }
+
+        closeSavedExamsModal();
+
+        if (typeof syncAssignModeButtonsUI === "function") syncAssignModeButtonsUI();
+        if (typeof updateQbankDeleteSelectedButtonUI === "function") updateQbankDeleteSelectedButtonUI();
+        if (typeof renderQbankTree === "function") renderQbankTree();
+        if (typeof renderQbankQuestions === "function") renderQbankQuestions();
+        if (typeof updateQbankMatrixStats === "function") updateQbankMatrixStats();
+        updateQbankBuilderStats();
+
+        const totalLoaded = usedBankIds.size + orphanQuestions.length;
+        if (totalLoaded === 0) {
+            alert("⚠️ Đề thi này hiện chưa có câu hỏi nào!");
+            return;
+        }
+
+        if (typeof openQbankExamPreviewModal === "function") {
+            openQbankExamPreviewModal();
+        }
+
+        if (typeof showQbankToast === "function") {
+            const msg = orphanQuestions.length > 0
+                ? `🔄 Đã nạp ${totalLoaded} câu (${usedBankIds.size} khớp thư mục gốc + ${orphanQuestions.length} câu riêng của đề).`
+                : `🔄 Đã nạp đầy đủ ${usedBankIds.size}/${totalLoaded} câu từ đề "${exam.title}"!`;
+            showQbankToast(msg, "success");
+        }
+    } catch (err) {
+        alert("❌ Không thể nạp đề vào Xem thử đề: " + (err.message || err));
+    } finally {
+        if (triggerBtn) {
+            triggerBtn.disabled = false;
+            triggerBtn.innerHTML = oldBtnHtml;
+        }
+    }
+}
+
+function askSavedExamOverwriteOrNewModal(examTitle, questionCount) {
+    return new Promise((resolve) => {
+        const old = document.getElementById("modal-qbank-save-edit-choice");
+        if (old) old.remove();
+
+        const overlay = document.createElement("div");
+        overlay.id = "modal-qbank-save-edit-choice";
+        overlay.className = "qbank-modal-overlay";
+        overlay.style.cssText = "display:flex; z-index:10000080;";
+        overlay.innerHTML = `
+            <div class="qbank-modal-container" style="width:480px; max-width:94vw; height:auto; padding:20px; background:#fff; border-radius:14px;" onclick="event.stopPropagation()">
+                <div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1.5px solid #e2e8f0; padding-bottom:8px; margin-bottom:12px;">
+                    <h3 style="margin:0; font-size:15px; font-weight:900; color:#0f172a;">💾 LƯU ĐỀ ĐANG CHỈNH SỬA (${questionCount} CÂU)</h3>
+                    <button type="button" id="btn-choice-close-x" style="background:none; border:none; font-size:18px; font-weight:900; cursor:pointer; color:#64748b;">✕</button>
+                </div>
+                <p style="font-size:12.5px; color:#334155; font-weight:600; line-height:1.5; margin:0 0 14px 0;">
+                    Thầy đang chỉnh sửa từ đề có sẵn: <b style="color:#0284c7;">${escapeQbankHtml(examTitle)}</b>.<br>
+                    Thầy muốn lưu thay đổi theo cách nào?
+                </p>
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                    <button type="button" id="btn-choice-overwrite" class="btn-qbank btn-qbank-success" style="width:100%; justify-content:center; padding:10px 12px; font-size:13px;">
+                        ✅ Cập nhật đè lại đề cũ (Giữ nguyên vị trí &amp; lớp đã chuyển)
+                    </button>
+                    <button type="button" id="btn-choice-save-new" class="btn-qbank btn-qbank-primary" style="width:100%; justify-content:center; padding:10px 12px; font-size:13px;">
+                        📑 Lưu thành một đề mới (Giữ nguyên bản cũ)
+                    </button>
+                    <button type="button" id="btn-choice-cancel" class="btn-qbank" style="width:100%; justify-content:center; background:#f1f5f9; color:#475569; border:1px solid #cbd5e1; padding:8px 12px;">
+                        ↩️ Hủy — Quay lại chỉnh tiếp
+                    </button>
+                </div>
+            </div>
+        `;
+
+        const done = (choice) => {
+            overlay.remove();
+            resolve(choice);
+        };
+        overlay.onclick = (e) => { if (e.target === overlay) done("cancel"); };
+        document.body.appendChild(overlay);
+
+        document.getElementById("btn-choice-overwrite").onclick = () => done("overwrite");
+        document.getElementById("btn-choice-save-new").onclick = () => done("new");
+        document.getElementById("btn-choice-cancel").onclick = () => done("cancel");
+        document.getElementById("btn-choice-close-x").onclick = () => done("cancel");
+    });
 }
 
 async function saveSavedExamsToCloud(listOverride = null) {
@@ -396,6 +671,17 @@ function normalizeQuestionForExamOutput(rawQ, idx, imagesMap) {
     const letters = ["A", "B", "C", "D"];
     const q = JSON.parse(JSON.stringify(rawQ));
     const p = getQbankQuestionPart(q);
+
+    // Lưu vết câu gốc trong ngân hàng để sau này quay ngược sửa đề khớp lại 100%
+    if (rawQ._isSavedOrphan) {
+        if (rawQ.sourceBankQId) q.sourceBankQId = String(rawQ.sourceBankQId);
+        if (rawQ.sourceMatrixId) q.sourceMatrixId = String(rawQ.sourceMatrixId);
+    } else {
+        q.sourceBankQId = rawQ.sourceBankQId ? String(rawQ.sourceBankQId) : (rawQ.id ? String(rawQ.id) : "");
+        if (rawQ.matrixId) q.sourceMatrixId = String(rawQ.matrixId);
+    }
+    delete q._isSavedOrphan;
+
     q.id = idx + 1;
     q.part = p;
     q.isPart4 = (p === 4);
@@ -461,13 +747,37 @@ function executeQbankExport(format, event) {
 // 2. CỘT 3: TRÍCH XUẤT ĐỀ THI & NGÂN HÀNG ĐÃ LƯU
 // ============================================================================
 function updateQbankBuilderStats() {
+    ensureClearSelectedQuestionsHooked();
     const container = document.getElementById("qbank-builder-stats");
     if (!container) return;
-    const total = pruneStaleSelectedQuestionIds();
+
+    const bankTotal = (typeof pruneStaleSelectedQuestionIds === "function")
+        ? pruneStaleSelectedQuestionIds()
+        : qbankState.selectedQuestionIds.size;
+    const orphans = getEditingSavedExamOrphanQuestions();
+    const total = bankTotal + orphans.length;
+    const ed = getEditingSavedExamState();
+
+    const editingBannerHtml = ed ? `
+        <div style="background:#fffbeb; border:1.5px solid #fcd34d; border-radius:7px; padding:5px 7px; margin-bottom:7px; font-size:11px; color:#92400e;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:4px;">
+                <b style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeQbankAttr(ed.title)}">✏️ Đang sửa đề: ${escapeQbankHtml(ed.title)}</b>
+                <button type="button" onclick="exitEditingSavedExamMode(false)" style="background:#fff; color:#b45309; border:1px solid #f59e0b; border-radius:5px; padding:1px 6px; font-size:10px; font-weight:800; cursor:pointer; flex-shrink:0;" title="Thoát chế độ sửa đề cũ để tạo đề mới">✕ Thoát sửa</button>
+            </div>
+            ${orphans.length > 0 ? `<div style="font-size:10px; margin-top:2px; color:#b45309;">Gồm <b>${bankTotal}</b> câu trong NH + <b>${orphans.length}</b> câu riêng của đề</div>` : ""}
+        </div>
+    ` : "";
+
+    const saveBtn = document.getElementById("btn-save-extracted-exam");
+    if (saveBtn) {
+        saveBtn.innerHTML = ed ? "💾 Cập nhật / Lưu đề" : "💾 Lưu đề vào Ngân hàng";
+    }
+
     if (total === 0) {
-        container.innerHTML = `<p style="color:#64748b; font-style:italic;">Chưa chọn câu hỏi nào. Tích chọn (☑️) các câu ở cột giữa để đưa vào đề thi.</p>`;
+        container.innerHTML = `${editingBannerHtml}<p style="color:#64748b; font-style:italic;">Chưa chọn câu hỏi nào. Tích chọn (☑️) các câu ở cột giữa để đưa vào đề thi.</p>`;
         return;
     }
+
     const pCounts = { 1: 0, 2: 0, 3: 0, 4: 0 }, lvlCounts = { nb: 0, th: 0, vdt: 0, vdc: 0 };
     qbankState.rawQuestions.forEach(q => {
         if (qbankState.selectedQuestionIds.has(String(q.id))) {
@@ -476,7 +786,14 @@ function updateQbankBuilderStats() {
             if (lvlCounts[lvl] !== undefined) lvlCounts[lvl]++;
         }
     });
+    orphans.forEach(q => {
+        const p = getQbankQuestionPart(q), lvl = normalizeQbankLevel(q.level);
+        if (pCounts[p] !== undefined) pCounts[p]++;
+        if (lvlCounts[lvl] !== undefined) lvlCounts[lvl]++;
+    });
+
     container.innerHTML = `
+        ${editingBannerHtml}
         <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:5px;">
             <span style="font-weight:900; color:#10b981; font-size:13px;">🎯 Đã chọn: ${total} câu</span>
             <button type="button" onclick="clearSelectedQuestions()" style="background:#fee2e2; color:#dc2626; border:1px solid #fca5a5; border-radius:5px; padding:2px 6px; font-size:10.5px; font-weight:800; cursor:pointer;">Bỏ chọn hết</button>
@@ -495,11 +812,21 @@ async function saveExtractedExamToBank() {
     const grade = gradeSel ? gradeSel.value : "Lop_11";
     if (!title) { alert("⚠️ Vui lòng nhập Tên đề thi mới!"); if (titleInp) titleInp.focus(); return; }
 
-    const pickedRaw = qbankState.rawQuestions.filter(q => qbankState.selectedQuestionIds.has(String(q.id)));
+    const pickedBank = qbankState.rawQuestions.filter(q => qbankState.selectedQuestionIds.has(String(q.id)));
+    const orphans = getEditingSavedExamOrphanQuestions();
+    const pickedRaw = [...pickedBank, ...orphans];
+
     if (pickedRaw.length === 0) {
         updateQbankDeleteSelectedButtonUI();
         updateQbankBuilderStats();
         return alert("⚠️ Thầy chưa tích chọn câu hỏi nào ở cột giữa!");
+    }
+
+    const ed = getEditingSavedExamState();
+    let saveMode = "new";
+    if (ed && ed.id) {
+        saveMode = await askSavedExamOverwriteOrNewModal(ed.title || title, pickedRaw.length);
+        if (saveMode === "cancel") return;
     }
 
     pickedRaw.sort((a, b) => getQbankQuestionPart(a) - getQbankQuestionPart(b));
@@ -518,22 +845,46 @@ async function saveExtractedExamToBank() {
     const btn = document.getElementById("btn-save-extracted-exam");
     if (btn) { btn.disabled = true; btn.innerText = "⏳ Đang lưu đề..."; }
 
-    const newExam = {
-        id: "exam_bank_" + Date.now(),
-        title,
-        grade,
-        questionCount: selectedQ.length,
-        createdAt: new Date().toISOString(),
-        assignedClasses: [],
-        questions: selectedQ,
-        images: examImagesMap,
-        scoringConfig: { mode: "option1" }
-    };
-
     try {
         await loadSavedExamsList(false);
         _savedExamsLoadEpoch++;
-        qbankState.savedExams.unshift(newExam);
+
+        let finalExamObj = null;
+        let successNotice = "";
+
+        if (saveMode === "overwrite" && ed && ed.id) {
+            const idx = (qbankState.savedExams || []).findIndex(e => String(e.id) === String(ed.id));
+            if (idx !== -1) {
+                const existing = qbankState.savedExams[idx];
+                finalExamObj = {
+                    ...existing,
+                    title,
+                    grade,
+                    questionCount: selectedQ.length,
+                    updatedAt: new Date().toISOString(),
+                    questions: selectedQ,
+                    images: examImagesMap
+                };
+                qbankState.savedExams[idx] = finalExamObj;
+                successNotice = `✅ ĐÃ CẬP NHẬT ĐỀ "${title}" (${selectedQ.length} câu) THÀNH CÔNG!`;
+            }
+        }
+
+        if (!finalExamObj) {
+            finalExamObj = {
+                id: "exam_bank_" + Date.now(),
+                title,
+                grade,
+                questionCount: selectedQ.length,
+                createdAt: new Date().toISOString(),
+                assignedClasses: [],
+                questions: selectedQ,
+                images: examImagesMap,
+                scoringConfig: (ed && ed.scoringConfig) ? ed.scoringConfig : { mode: "option1" }
+            };
+            qbankState.savedExams.unshift(finalExamObj);
+            successNotice = `🎉 ĐÃ LƯU ĐỀ "${title}" VÀO NGÂN HÀNG THÀNH CÔNG!`;
+        }
 
         const saveRes = await saveSavedExamsToCloud(qbankState.savedExams);
         if (!saveRes.ok) {
@@ -548,17 +899,23 @@ async function saveExtractedExamToBank() {
                     action: "saveQuestionBankData",
                     path: `KHO_TAI_LIEU_PDF_WORD_ANH_VIDEO/Kho_ngan_hang_cau_hoi/${grade}`,
                     filename: `${title.replace(/\s/g, "_")}.json`,
-                    data: newExam
+                    data: finalExamObj
                 })
             }).catch(() => {});
         }
-        alert(`🎉 ĐÃ LƯU ĐỀ "${title}" VÀO NGÂN HÀNG THÀNH CÔNG!`);
+
+        qbankState.editingSavedExam = null;
+        updateQbankBuilderStats();
+        alert(successNotice);
         closeQbankCreatorModal();
         openSavedExamsModal();
     } catch (err) {
         alert("❌ Lỗi lưu đề: " + (err.message || err));
     } finally {
-        if (btn) { btn.disabled = false; btn.innerText = "💾 Lưu đề vào Ngân hàng"; }
+        if (btn) {
+            btn.disabled = false;
+            btn.innerText = getEditingSavedExamState() ? "💾 Cập nhật / Lưu đề" : "💾 Lưu đề vào Ngân hàng";
+        }
     }
 }
 
@@ -596,7 +953,6 @@ async function loadSavedExamsList(doRender = true) {
 
             if (!error && data && Array.isArray(data.value)) {
                 if (isDirty) {
-                    // Bản trên máy có thay đổi (VD: vừa xóa offline) chưa đẩy lên Cloud -> giữ bản máy và đẩy bù lên Cloud
                     const filteredLocal = localList.filter(e => e && !tombstones.has(String(e.id)));
                     qbankState.savedExams = filteredLocal;
                     await saveSavedExamsToCloud(filteredLocal);
@@ -656,7 +1012,9 @@ function filterSavedExamsList(gradeVal) {
     }
 
     container.innerHTML = list.map(exam => {
-        const dateStr = exam.createdAt ? new Date(exam.createdAt).toLocaleString("vi-VN") : "---";
+        const dateStr = exam.updatedAt
+            ? `Cập nhật: ${new Date(exam.updatedAt).toLocaleString("vi-VN")}`
+            : (exam.createdAt ? `Tạo: ${new Date(exam.createdAt).toLocaleString("vi-VN")}` : "---");
         const assignedTags = (exam.assignedClasses && exam.assignedClasses.length > 0)
             ? exam.assignedClasses.map(c => `<span class="exam-tag">✅ ${escapeQbankHtml(c)}</span>`).join("")
             : `<span style="font-size:10.5px; color:#94a3b8; font-style:italic;">Chưa chuyển</span>`;
@@ -665,12 +1023,13 @@ function filterSavedExamsList(gradeVal) {
             <div class="saved-exam-item" data-saved-exam-id="${escapeQbankAttr(exam.id)}">
                 <div style="flex:1; min-width:0;">
                     <div style="font-size:14px; font-weight:900; color:#0f172a; word-break:break-word;">📑 ${escapeQbankHtml(exam.title)}</div>
-                    <div style="font-size:11.5px; color:#64748b; font-weight:600; margin-top:3px;">${exam.questionCount || (exam.questions ? exam.questions.length : 0)} câu • Khối: <b style="color:#0284c7;">${escapeQbankHtml(exam.grade)}</b> • Tạo: ${dateStr}</div>
+                    <div style="font-size:11.5px; color:#64748b; font-weight:600; margin-top:3px;">${exam.questionCount || (exam.questions ? exam.questions.length : 0)} câu • Khối: <b style="color:#0284c7;">${escapeQbankHtml(exam.grade)}</b> • ${dateStr}</div>
                     <div class="exam-assigned-tags" style="display:flex; gap:4px; margin-top:5px; flex-wrap:wrap;">${assignedTags}</div>
                 </div>
                 <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
                     <button type="button" class="btn-qbank btn-qbank-primary" onclick="openTransferExamModal('${safeId}')">🚀 Chuyển lớp</button>
                     <button type="button" class="btn-qbank btn-qbank-success" onclick="previewSavedExam('${safeId}')">👁️ Xem đề</button>
+                    <button type="button" class="btn-qbank" style="background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; border:1px solid #fbbf24;" onclick="editSavedExamViaPreview('${safeId}', event)" title="Quay lại Xem thử đề &amp; Trích xuất để thêm bớt câu hỏi cho đề này">🔄 Quay lại Xem thử đề</button>
                     <button type="button" class="btn-qbank" style="background:#8b5cf6; color:#fff;" onclick="openInSoiDeFromBank('${safeId}')" title="Mở sang công cụ Soi đề">🔬 Soi đề</button>
                     <button type="button" class="btn-qbank" style="background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;" onclick="renameSavedExam('${safeId}')" title="Đổi tên đề này">✏️</button>
                     <button type="button" class="btn-qbank" style="background:#f0fdfa; color:#0f766e; border:1px solid #99f6e4;" onclick="exportSavedExamFromBank('${safeId}', 'pdf')" title="Xuất PDF đề thi">📄 PDF</button>
@@ -927,6 +1286,11 @@ async function deleteSavedExam(examId, event) {
 }
 
 // Xuất ra window scope
+window.getEditingSavedExamState = getEditingSavedExamState;
+window.getEditingSavedExamOrphanQuestions = getEditingSavedExamOrphanQuestions;
+window.getTotalSelectedQuestionsCountForBuilder = getTotalSelectedQuestionsCountForBuilder;
+window.exitEditingSavedExamMode = exitEditingSavedExamMode;
+window.editSavedExamViaPreview = editSavedExamViaPreview;
 window.toggleQbankExportPopover = toggleQbankExportPopover;
 window.closeQbankExportPopover = closeQbankExportPopover;
 window.handleQbankExportPopoverInnerClick = handleQbankExportPopoverInnerClick;
@@ -938,6 +1302,7 @@ window.selectAllQbankExportFolders = selectAllQbankExportFolders;
 window.onQbankExportTitleManualInput = onQbankExportTitleManualInput;
 window.toggleQbankExportFormatMenu = toggleQbankExportFormatMenu;
 window.executeQbankExport = executeQbankExport;
+window.normalizeQuestionForExamOutput = normalizeQuestionForExamOutput;
 window.updateQbankBuilderStats = updateQbankBuilderStats;
 window.saveExtractedExamToBank = saveExtractedExamToBank;
 window.loadSavedExamsList = loadSavedExamsList;
