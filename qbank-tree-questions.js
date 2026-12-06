@@ -6,7 +6,7 @@
 //   + NÚT "📥 Upload file JSON đề" XÒE RA 4 KHO CHỜ XẾP (TỰ DỰNG BẢNG ĐẸP + LỌC PLACEHOLDER + KHUNG CHỜ ẢNH TÔ MÀU)
 //   + NÚT "☁️ Lưu tự động" LƯU NGẦM TOÀN BỘ ẢNH NGÂN HÀNG LÊN GOOGLE DRIVE QUA GAS
 //   + BANNER TIẾN TRÌNH LƯU NGẦM RÕ NÉT + HUY HIỆU TRẠNG THÁI LƯU DRIVE NGAY TRÊN TIÊU ĐỀ CÂU HỎI
-//   + DUYỆT THƯ MỤC 3 CẤP + NÚT BACK + PHÂN TRANG 50 CÂU / TRANG
+//   + DUYỆT THƯ MỤC 3 CẤP + NÚT BACK + PHÂN TRANG TÙY CHỈNH SỐ CÂU / TRANG
 //   + Ô TÌM KIẾM NHANH THEO TỪ KHÓA / MÃ ID / NGUỒN ĐỀ NGAY TRÊN THANH ĐỀ GỐC
 //   + NÚT "✏️ Sửa" TRỰC TIẾP TRÊN TỪNG CÂU HỎI (MỞ SỬA ĐỀ CHIA ĐÔI TẠI ĐÚNG CÂU ĐÓ)
 //   + UPLOAD ẢNH 2 TẦNG (CLOUDINARY + NGẦM LƯU BẮT BUỘC GOOGLE DRIVE) & NÚT "🔗 Xem đường dẫn"
@@ -16,6 +16,7 @@
 let _qbankLeafHoverTimer = null;
 let _qbankLeafHoverFolderId = null;
 let _qbankSearchDebounceTimer = null;
+let _qbMidRenderToken = 0;
 
 let _autoBackupRunning = false;
 let _autoBackupStopRequested = false;
@@ -44,13 +45,11 @@ function ensureWaitingImageBoxStyleInDOM() {
             background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
             color: #92400e;
             cursor: pointer;
-            transition: 0.15s;
-            box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.2);
+            transition: border-color 0.12s ease;
         }
         .qb-img-waiting-box:hover {
             background: linear-gradient(135deg, #fde68a 0%, #fcd34d 100%);
             border-color: #d97706;
-            transform: translateY(-1px);
         }
         .qb-img-waiting-left {
             display: flex;
@@ -76,7 +75,7 @@ function ensureWaitingImageBoxStyleInDOM() {
         }
         .qb-img-waiting-dismiss {
             flex-shrink: 0;
-            background: rgba(255, 255, 255, 0.88);
+            background: rgba(255, 255, 255, 0.9);
             color: #9a3412;
             border: 1px solid #f59e0b;
             border-radius: 6px;
@@ -376,7 +375,7 @@ function onQbankMidSearchInput(val) {
         qbankState.currentMidPage = 1;
         renderQbankQuestions();
         updateQbankMatrixStats();
-    }, 150);
+    }, 180);
 }
 
 function clearQbankMidSearch() {
@@ -1830,25 +1829,36 @@ function ensureQbankDeleteMultiDropdownInDOM() {
     return menu;
 }
 
-function updateQbankDeleteMenuCounts() {
+function updateQbankDeleteMenuCounts(forceFullRecount = false) {
+    const selectedCount = pruneStaleSelectedQuestionIds();
+    const elSelected = document.getElementById("qbank-del-count-selected");
+    const optSelected = document.getElementById("qbank-del-opt-selected");
+    if (elSelected) elSelected.textContent = `${selectedCount} câu`;
+    if (optSelected) optSelected.classList.toggle("is-disabled", selectedCount === 0);
+
+    const menu = document.getElementById("qbank-delete-multi-menu");
+    if (!forceFullRecount && (!menu || !menu.classList.contains("show"))) {
+        return;
+    }
+
     const allQ = qbankState.rawQuestions || [];
     const navMode = (qbankState.pendingNav && qbankState.pendingNav.mode) || "none";
     const hasPartOrLevelFilter = Boolean(qbankState.activeFilter.part || qbankState.activeFilter.level || (qbankState.searchQuery || "").trim());
     const isFolderBrowserLevel = (navMode === "root" || navMode === "kho") && !qbankState.activeFilter.folderId && !hasPartOrLevelFilter;
 
-    const unassignedCount = allQ.filter(q => Boolean(q && !q.folderId)).length;
+    let unassignedCount = 0;
+    for (let i = 0; i < allQ.length; i++) {
+        if (allQ[i] && !allQ[i].folderId) unassignedCount++;
+    }
     const displayedList = isFolderBrowserLevel ? [] : getFilteredAndSortedQuestions();
     const displayedCount = displayedList.length;
-    const selectedCount = pruneStaleSelectedQuestionIds();
 
     const elUnassigned = document.getElementById("qbank-del-count-unassigned");
     const elDisplayed = document.getElementById("qbank-del-count-displayed");
-    const elSelected = document.getElementById("qbank-del-count-selected");
     const subDisplayed = document.getElementById("qbank-del-sub-displayed");
 
     if (elUnassigned) elUnassigned.textContent = `${unassignedCount} câu`;
     if (elDisplayed) elDisplayed.textContent = isFolderBrowserLevel ? "Mở 1 đề" : `${displayedCount} câu`;
-    if (elSelected) elSelected.textContent = `${selectedCount} câu`;
     if (subDisplayed) {
         subDisplayed.textContent = isFolderBrowserLevel
             ? "Mở vào chi tiết 1 Đề để xóa câu đang hiển thị"
@@ -1857,11 +1867,9 @@ function updateQbankDeleteMenuCounts() {
 
     const optUnassigned = document.getElementById("qbank-del-opt-unassigned");
     const optDisplayed = document.getElementById("qbank-del-opt-displayed");
-    const optSelected = document.getElementById("qbank-del-opt-selected");
 
     if (optUnassigned) optUnassigned.classList.toggle("is-disabled", unassignedCount === 0);
     if (optDisplayed) optDisplayed.classList.toggle("is-disabled", isFolderBrowserLevel || displayedCount === 0);
-    if (optSelected) optSelected.classList.toggle("is-disabled", selectedCount === 0);
 }
 
 function updateQbankDeleteSelectedButtonUI() {
@@ -1873,7 +1881,7 @@ function updateQbankDeleteSelectedButtonUI() {
     btn.innerHTML = count > 0
         ? `<span>🗑️</span> <span>Xóa nhiều câu (${count}) ▾</span>`
         : `<span>🗑️</span> <span>Xóa nhiều câu ▾</span>`;
-    updateQbankDeleteMenuCounts();
+    updateQbankDeleteMenuCounts(false);
 }
 
 function closeQbankDeleteMultiMenu() {
@@ -1901,7 +1909,7 @@ function toggleQbankDeleteMultiMenu(event) {
     closeQbankUploadMenu();
     closeQbankTreeVisMenu();
     if (typeof closeQbankExportPopover === "function") closeQbankExportPopover();
-    updateQbankDeleteMenuCounts();
+    updateQbankDeleteMenuCounts(true);
 
     menu.classList.add("show");
     btn.classList.add("is-open");
@@ -2121,7 +2129,7 @@ function executeMoveQbankQuestion(qId) {
 }
 
 // ============================================================================
-// 6. LỌC, SẮP XẾP & RENDER CỘT GIỮA (3 CẤP THƯ MỤC + PHÂN TRANG 50 CÂU/TRANG)
+// 6. LỌC, SẮP XẾP & RENDER CỘT GIỮA (3 CẤP THƯ MỤC + PHÂN TRANG TÙY CHỈNH)
 // ============================================================================
 function getScopeQuestionsForMatrix() {
     let list = [...(qbankState.rawQuestions || [])];
@@ -2679,16 +2687,24 @@ function renderQbankQuestions() {
     const container = document.getElementById("qbank-questions-list");
     if (!container) return;
 
+    const currentPageSizeFallback = (typeof getQbankMidPageSize === "function")
+        ? getQbankMidPageSize()
+        : (qbankState.pageSize || 20);
+
     const nav = qbankState.pendingNav || { mode: "none", khoId: null, examId: null };
     const hasPartOrLevelFilter = Boolean(qbankState.activeFilter.part || qbankState.activeFilter.level || (qbankState.searchQuery || "").trim());
     if (!qbankState.activeFilter.folderId && !hasPartOrLevelFilter) {
         if (nav.mode === "root") {
-            if (typeof renderQbankPaginationFooter === "function") renderQbankPaginationFooter(0, 1, qbankState.pageSize || 50);
+            ++_qbMidRenderToken;
+            if (window.MathJax && MathJax.typesetClear) { try { MathJax.typesetClear([container]); } catch (e) {} }
+            if (typeof renderQbankPaginationFooter === "function") renderQbankPaginationFooter(0, 1, currentPageSizeFallback);
             renderPendingRootView(container);
             return;
         }
         if (nav.mode === "kho" && nav.khoId) {
-            if (typeof renderQbankPaginationFooter === "function") renderQbankPaginationFooter(0, 1, qbankState.pageSize || 50);
+            ++_qbMidRenderToken;
+            if (window.MathJax && MathJax.typesetClear) { try { MathJax.typesetClear([container]); } catch (e) {} }
+            if (typeof renderQbankPaginationFooter === "function") renderQbankPaginationFooter(0, 1, currentPageSizeFallback);
             renderPendingKhoView(container, nav.khoId);
             return;
         }
@@ -2699,8 +2715,13 @@ function renderQbankQuestions() {
         ? buildPendingNavBarHtml(nav.mode, nav.khoId, nav.examId)
         : "";
 
+    if (window.MathJax && MathJax.typesetClear) {
+        try { MathJax.typesetClear([container]); } catch (e) {}
+    }
+
     if (questions.length === 0) {
-        if (typeof renderQbankPaginationFooter === "function") renderQbankPaginationFooter(0, 1, qbankState.pageSize || 50);
+        ++_qbMidRenderToken;
+        if (typeof renderQbankPaginationFooter === "function") renderQbankPaginationFooter(0, 1, currentPageSizeFallback);
         const isFilterActive = qbankState.activeFilter.folderId || qbankState.activeFilter.part || qbankState.activeFilter.level || qbankState.hideAssigned || (qbankState.searchQuery || "").trim();
         const unassignedLeft = (qbankState.rawQuestions || []).filter(q => !q.folderId).length;
         const assignedTotal = (qbankState.rawQuestions || []).length - unassignedLeft;
@@ -2749,6 +2770,7 @@ function renderQbankQuestions() {
     }
     pageUnassigned.forEach((q, idx) => { html += renderQbankCardHtml(q, paged.startIdx + pageAssigned.length + idx); });
 
+    const renderToken = ++_qbMidRenderToken;
     container.innerHTML = html;
 
     if (typeof renderQbankPaginationFooter === "function") {
@@ -2756,7 +2778,10 @@ function renderQbankQuestions() {
     }
 
     if (window.MathJax && MathJax.typesetPromise) {
-        try { MathJax.typesetPromise([container]).catch(() => {}); } catch (e) {}
+        requestAnimationFrame(() => {
+            if (renderToken !== _qbMidRenderToken) return;
+            try { MathJax.typesetPromise([container]).catch(() => {}); } catch (e) {}
+        });
     }
 }
 
