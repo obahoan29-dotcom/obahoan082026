@@ -5,6 +5,7 @@
 // - CỘT 3: TRÍCH XUẤT & LƯU ĐỀ THI MỚI / CẬP NHẬT ĐỀ ĐANG SỬA VÀO NGÂN HÀNG
 // - MODAL NGÂN HÀNG ĐỀ ĐÃ LƯU (XÓA VĨNH VIỄN TRÊN SUPABASE + CHỐNG HỒI SINH,
 //   TÌM KIẾM, ĐỔI TÊN, COPY ĐỀ, XUẤT PDF/WORD, XEM TRƯỚC, QUAY LẠI XEM THỬ ĐỀ, SOI ĐỀ, JSON, CHUYỂN SANG 8 LỚP)
+// ĐÃ NÂNG CẤP: CHUYỂN NHIỀU LỚP TẠO quizId ĐỘC LẬP CHO TỪNG LỚP & BẢO LƯU TOÀN BỘ CẤU HÌNH
 // =========================================================
 
 const QBANK_SAVED_EXAMS_LS_KEY = "qbank_saved_exams";
@@ -184,21 +185,18 @@ function normalizeQuestionTextForMatch(raw) {
 function findMatchingQbankQuestionForSavedItem(sq, bankList, usedBankIds) {
     if (!sq || !Array.isArray(bankList) || bankList.length === 0) return null;
 
-    // Tầng 1: Khớp chính xác theo ID câu gốc trong ngân hàng (sourceBankQId)
     if (sq.sourceBankQId) {
         const targetId = String(sq.sourceBankQId);
         const bySourceId = bankList.find(rq => rq && !usedBankIds.has(String(rq.id)) && String(rq.id) === targetId);
         if (bySourceId) return bySourceId;
     }
 
-    // Tầng 2: Khớp theo matrixId (chính xác từng vị trí trong ma trận)
     const targetMatrixId = String(sq.sourceMatrixId || sq.matrixId || "").trim();
     if (targetMatrixId) {
         const byMatrix = bankList.find(rq => rq && !usedBankIds.has(String(rq.id)) && String(rq.matrixId || "").trim() === targetMatrixId);
         if (byMatrix) return byMatrix;
     }
 
-    // Tầng 3: Khớp theo nội dung đề bài chuẩn hóa + Phần thi (dành cho đề lưu từ bản cũ)
     const sqPart = (typeof getQbankQuestionPart === "function") ? getQbankQuestionPart(sq) : 1;
     const sqNorm = normalizeQuestionTextForMatch(sq.question);
     if (sqNorm && sqNorm.length >= 6) {
@@ -261,7 +259,6 @@ async function editSavedExamViaPreview(examId, event) {
             }
         }
 
-        // Khớp các câu trong đề đã lưu về lại ID gốc trong qbankState.rawQuestions
         const bankList = Array.isArray(qbankState.rawQuestions) ? qbankState.rawQuestions : [];
         const usedBankIds = new Set();
         const orphanQuestions = [];
@@ -301,13 +298,11 @@ async function editSavedExamViaPreview(examId, event) {
             matchedCount: usedBankIds.size
         };
 
-        // Điền sẵn tên đề & khối lớp vào Cột 3
         const titleInp = document.getElementById("qbank-exam-name");
         const gradeSel = document.getElementById("qbank-exam-grade");
         if (titleInp) titleInp.value = exam.title || "";
         if (gradeSel && exam.grade) gradeSel.value = exam.grade;
 
-        // Tự động mở đúng thư mục chứa nhiều câu của đề nhất (nếu có) để lúc quay về trích xuất nhìn thấy ngay câu đã tích
         qbankState.pendingNav = { mode: "none", khoId: null, examId: null };
         qbankState.searchQuery = "";
         qbankState.currentMidPage = 1;
@@ -769,7 +764,6 @@ function normalizeQuestionForExamOutput(rawQ, idx, imagesMap) {
     const q = JSON.parse(JSON.stringify(rawQ));
     const p = getQbankQuestionPart(q);
 
-    // Lưu vết câu gốc trong ngân hàng để sau này quay ngược sửa đề khớp lại 100%
     if (rawQ._isSavedOrphan) {
         if (rawQ.sourceBankQId) q.sourceBankQId = String(rawQ.sourceBankQId);
         if (rawQ.sourceMatrixId) q.sourceMatrixId = String(rawQ.sourceMatrixId);
@@ -793,25 +787,40 @@ function normalizeQuestionForExamOutput(rawQ, idx, imagesMap) {
     if (p === 1) {
         q.type = "multiple_choice";
         q.options = Array.isArray(q.options) ? q.options.map(o => String(o ?? "")) : ["", "", "", ""];
-        if (typeof q.correct === "string") {
-            const cIdx = letters.indexOf(q.correct.trim().toUpperCase());
-            q.correct = cIdx !== -1 ? cIdx : 0;
-        } else if (typeof q.correct !== "number" || q.correct < 0 || q.correct > 3) {
+        const rawAns = (q.correct !== undefined && q.correct !== null) ? q.correct : ((q.answer !== undefined && q.answer !== null) ? q.answer : q.dapan);
+        if (typeof rawAns === "string") {
+            const clean = rawAns.trim().toUpperCase().replace(/[^A-D0-3]/g, "");
+            if (/^[0-3]$/.test(clean)) {
+                q.correct = parseInt(clean, 10);
+            } else {
+                const cIdx = letters.indexOf(clean.charAt(0));
+                q.correct = cIdx !== -1 ? cIdx : 0;
+            }
+        } else if (typeof rawAns === "number" && rawAns >= 0 && rawAns <= 3) {
+            q.correct = Math.floor(rawAns);
+        } else {
             q.correct = 0;
         }
     } else if (p === 2) {
         q.type = "true_false";
-        q.statements = Array.isArray(q.statements) ? q.statements.map((st, sIdx) => ({
-            id: st.id || ["a", "b", "c", "d"][sIdx] || String(sIdx + 1),
-            statement: String(st.statement ?? ""),
-            correct: (st.correct === true || String(st.correct).toLowerCase() === "đúng" || String(st.correct).toLowerCase() === "true")
-        })) : [];
+        q.statements = Array.isArray(q.statements) ? q.statements.map((st, sIdx) => {
+            const stRaw = (st.correct !== undefined && st.correct !== null) ? st.correct : ((st.answer !== undefined && st.answer !== null) ? st.answer : st.dapan);
+            const sv = String(stRaw ?? "").trim().toLowerCase();
+            const isT = (stRaw === true || stRaw === 1 || sv === "đúng" || sv === "dung" || sv === "true" || sv === "1" || sv === "d" || sv === "yes");
+            return {
+                id: st.id || ["a", "b", "c", "d"][sIdx] || String(sIdx + 1),
+                statement: String(st.statement ?? ""),
+                correct: isT
+            };
+        }) : [];
     } else if (p === 4) {
         q.type = "essay";
-        q.correctAnswer = String(q.correctAnswer !== undefined ? q.correctAnswer : (q.correct !== undefined ? q.correct : ""));
+        const ans = q.correctAnswer !== undefined ? q.correctAnswer : (q.correct !== undefined ? q.correct : (q.answer !== undefined ? q.answer : q.dapan));
+        q.correctAnswer = String(ans ?? "");
     } else {
         q.type = "short_answer";
-        q.correctAnswer = String(q.correctAnswer !== undefined ? q.correctAnswer : (q.correct !== undefined ? q.correct : ""));
+        const ans = q.correctAnswer !== undefined ? q.correctAnswer : (q.correct !== undefined ? q.correct : (q.answer !== undefined ? q.answer : q.dapan));
+        q.correctAnswer = String(ans ?? "");
     }
     return q;
 }
@@ -1258,35 +1267,67 @@ async function confirmTransferExamToClasses() {
     if (!client) return alert("❌ Chưa kết nối Supabase!");
 
     try {
-        const quizId = "quiz_" + Date.now();
-        const dateStr = new Date().toLocaleString("vi-VN");
-        const { error: qErr } = await client.from("quizzes").upsert({
-            id: quizId,
-            title: exam.title,
-            made: "101",
-            time_limit_minutes: 90,
-            scoring_config: exam.scoringConfig || { mode: "option1" },
-            questions: exam.questions,
-            images: exam.images || {}
+        const baseTs = Date.now();
+        const nowObj = new Date(baseTs);
+        const pad = n => String(n).padStart(2, "0");
+        const dateStr = `${pad(nowObj.getDate())}/${pad(nowObj.getMonth() + 1)}/${nowObj.getFullYear()} - ${pad(nowObj.getHours())}:${pad(nowObj.getMinutes())}`;
+        const defaultAvatar = (typeof PRESET_AVATARS !== "undefined" && PRESET_AVATARS[0]) ? PRESET_AVATARS[0] : "";
+        const resolvedScoring = (exam.scoringConfig && typeof exam.scoringConfig === "object") ? exam.scoringConfig : { mode: "option1" };
+        const cleanImages = (exam.images && typeof exam.images === "object") ? exam.images : {};
+        const cleanQuestions = Array.isArray(exam.questions)
+            ? exam.questions.map((q, qIdx) => normalizeQuestionForExamOutput(q, qIdx, { ...cleanImages }))
+            : [];
+
+        // Mỗi lớp được chuyển sẽ có 1 quizId hoàn toàn độc lập để sửa lớp này không làm hỏng lớp kia
+        const quizRows = [];
+        const linkRows = [];
+        checked.forEach((cat, idx) => {
+            const classQuizId = (checked.length === 1)
+                ? `quiz_${baseTs}`
+                : `quiz_${baseTs}_${idx}_${Math.random().toString(36).slice(2, 5)}`;
+
+            quizRows.push({
+                id: classQuizId,
+                title: exam.title,
+                made: "101",
+                time_limit_minutes: 90,
+                allow_free: true,
+                result_mode: "show_all",
+                allow_review_original: false,
+                show_online_count: true,
+                allow_export_exam: false,
+                is_shuffled: true,
+                scoring_config: resolvedScoring,
+                questions: cleanQuestions,
+                images: cleanImages
+            });
+
+            linkRows.push({
+                id: classQuizId,
+                category_id: cat,
+                title: exam.title,
+                date: dateStr,
+                url: `./thi.html?id=${classQuizId}&cat=${encodeURIComponent(cat)}`,
+                badge_text: "HOT",
+                is_hot: true,
+                is_doc: false,
+                avatar: defaultAvatar,
+                is_shuffled: true,
+                allow_free: true,
+                result_mode: "show_all",
+                allow_review_original: false,
+                show_online_count: true,
+                allow_export_exam: false,
+                scoring_config: resolvedScoring,
+                time_limit_minutes: 90,
+                timestamp: baseTs + idx
+            });
         });
+
+        const { error: qErr } = await client.from("quizzes").upsert(quizRows);
         if (qErr) throw qErr;
 
-        const defaultAvatar = (typeof PRESET_AVATARS !== "undefined" && PRESET_AVATARS[0]) ? PRESET_AVATARS[0] : "";
-        const { error: lErr } = await client.from("custom_links").insert(checked.map(cat => ({
-            id: quizId,
-            category_id: cat,
-            title: exam.title,
-            date: dateStr,
-            url: `./thi.html?id=${quizId}&cat=${encodeURIComponent(cat)}`,
-            badge_text: "HOT",
-            is_hot: true,
-            is_doc: false,
-            avatar: defaultAvatar,
-            is_shuffled: true,
-            allow_free: true,
-            time_limit_minutes: 90,
-            timestamp: Date.now()
-        })));
+        const { error: lErr } = await client.from("custom_links").insert(linkRows);
         if (lErr) throw lErr;
 
         const classNamesMap = { "lop-11a": "Lớp 11A", "lop-11c": "Lớp 11C", "lop-10p": "Lớp 10P", "lop-11e": "Lớp 11E", "them-10": "Thêm 10", "them-11": "Thêm 11", "them-12": "Thêm 12", "hsg-toan-11": "HSG Toán 11" };
@@ -1296,7 +1337,7 @@ async function confirmTransferExamToClasses() {
         _savedExamsLoadEpoch++;
         await saveSavedExamsToCloud(qbankState.savedExams);
 
-        alert(`🎉 ĐÃ CHUYỂN ĐỀ "${exam.title}" THÀNH CÔNG VÀO ${checked.length} LỚP!`);
+        alert(`🎉 ĐÃ CHUYỂN ĐỀ "${exam.title}" THÀNH CÔNG VÀO ${checked.length} LỚP!\n(Mỗi lớp đều có mã đề độc lập 100%, bảo lưu toàn bộ đáp án và biểu điểm)`);
         document.getElementById("modal-transfer-exam").style.display = "none";
         filterSavedExamsList(qbankState.savedExamFilter);
         if (typeof loadDataFromSupabase === "function") loadDataFromSupabase();
@@ -1362,7 +1403,7 @@ async function copySavedExam(examId, event) {
             grade: sourceExam.grade || "Lop_11",
             questionCount: clonedQuestions.length,
             createdAt: new Date().toISOString(),
-            assignedClasses: [], // Bản sao là đề mới tinh -> chưa chuyển sang lớp nào
+            assignedClasses: [],
             questions: clonedQuestions,
             images: clonedImages,
             scoringConfig: clonedScoring
