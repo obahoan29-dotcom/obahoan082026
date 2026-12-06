@@ -4,7 +4,7 @@
 // - POPOVER XUẤT FILE (PDF / WORD) THEO CÂY THƯ MỤC KIẾN THỨC
 // - CỘT 3: TRÍCH XUẤT & LƯU ĐỀ THI MỚI / CẬP NHẬT ĐỀ ĐANG SỬA VÀO NGÂN HÀNG
 // - MODAL NGÂN HÀNG ĐỀ ĐÃ LƯU (XÓA VĨNH VIỄN TRÊN SUPABASE + CHỐNG HỒI SINH,
-//   TÌM KIẾM, ĐỔI TÊN, XUẤT PDF/WORD, XEM TRƯỚC, QUAY LẠI XEM THỬ ĐỀ, SOI ĐỀ, JSON, CHUYỂN SANG 8 LỚP)
+//   TÌM KIẾM, ĐỔI TÊN, COPY ĐỀ, XUẤT PDF/WORD, XEM TRƯỚC, QUAY LẠI XEM THỬ ĐỀ, SOI ĐỀ, JSON, CHUYỂN SANG 8 LỚP)
 // =========================================================
 
 const QBANK_SAVED_EXAMS_LS_KEY = "qbank_saved_exams";
@@ -14,6 +14,7 @@ const QBANK_SAVED_EXAMS_TOMBSTONE_KEY = "qbank_deleted_saved_exam_ids";
 let _savedExamsLoadEpoch = 0;
 let _savedExamsSearchQuery = "";
 let _clearSelectedHooked = false;
+let _lastCopiedSavedExamId = null;
 
 function ensureSavedExamLayoutStyles() {
     if (typeof document === "undefined" || !document.head) return;
@@ -36,6 +37,16 @@ function ensureSavedExamLayoutStyles() {
             overflow: visible !important;
             box-sizing: border-box !important;
             padding: 10px 12px !important;
+        }
+        .saved-exam-item.qb-saved-card-v2.qb-saved-card-just-copied {
+            border-color: #6366f1 !important;
+            background: #eef2ff !important;
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.22) !important;
+            animation: qbSavedCopyFlash 1.8s ease-out forwards;
+        }
+        @keyframes qbSavedCopyFlash {
+            0% { background: #e0e7ff; border-color: #4f46e5; box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.28); }
+            100% { background: #ffffff; border-color: #e2e8f0; box-shadow: none; }
         }
         .qb-saved-info-col {
             flex: 1 1 235px;
@@ -1098,6 +1109,9 @@ function filterSavedExamsList(gradeVal) {
         return;
     }
 
+    const justCopiedId = _lastCopiedSavedExamId ? String(_lastCopiedSavedExamId) : "";
+    _lastCopiedSavedExamId = null;
+
     container.innerHTML = list.map(exam => {
         const dateStr = exam.updatedAt
             ? `Cập nhật: ${new Date(exam.updatedAt).toLocaleString("vi-VN")}`
@@ -1106,8 +1120,9 @@ function filterSavedExamsList(gradeVal) {
             ? exam.assignedClasses.map(c => `<span class="exam-tag" style="font-size:10.5px; padding:1px 6px;">✅ ${escapeQbankHtml(c)}</span>`).join("")
             : `<span style="font-size:10.5px; color:#94a3b8; font-style:italic;">Chưa chuyển</span>`;
         const safeId = safeQbankJsArg(exam.id);
+        const copiedHighlightClass = (justCopiedId && String(exam.id) === justCopiedId) ? " qb-saved-card-just-copied" : "";
         return `
-            <div class="saved-exam-item qb-saved-card-v2" data-saved-exam-id="${escapeQbankAttr(exam.id)}">
+            <div class="saved-exam-item qb-saved-card-v2${copiedHighlightClass}" data-saved-exam-id="${escapeQbankAttr(exam.id)}">
                 <div class="qb-saved-info-col">
                     <div style="font-size:13.5px; font-weight:900; color:#0f172a; line-height:1.35; word-break:break-word;">📑 ${escapeQbankHtml(exam.title)}</div>
                     <div style="font-size:11.5px; color:#64748b; font-weight:600; margin-top:3px; line-height:1.35;">${exam.questionCount || (exam.questions ? exam.questions.length : 0)} câu • Khối: <b style="color:#0284c7;">${escapeQbankHtml(exam.grade)}</b> • ${dateStr}</div>
@@ -1120,6 +1135,7 @@ function filterSavedExamsList(gradeVal) {
                     <button type="button" class="btn-qbank qb-saved-mini-btn" style="background:#8b5cf6; color:#fff;" onclick="openInSoiDeFromBank('${safeId}')" title="Mở sang công cụ Soi đề">🔬 Soi đề</button>
                     <button type="button" class="btn-qbank qb-saved-mini-btn" style="background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;" onclick="renameSavedExam('${safeId}')" title="Đổi tên đề này">✏️</button>
                     <button type="button" class="btn-qbank qb-saved-mini-btn" style="background:#f0fdfa; color:#0f766e; border:1px solid #99f6e4;" onclick="exportSavedExamFromBank('${safeId}', 'pdf')" title="Xuất PDF đề thi">📄 PDF</button>
+                    <button type="button" class="btn-qbank qb-saved-mini-btn" style="background:#eef2ff; color:#4338ca; border:1px solid #c7d2fe;" onclick="copySavedExam('${safeId}', event)" title="Tạo bản sao giống hệt đề này (thêm - copy ở cuối tên)">📋 Copy</button>
                     <button type="button" class="btn-qbank qb-saved-mini-btn" style="background:#f0f9ff; color:#0369a1; border:1px solid #bae6fd;" onclick="exportSavedExamFromBank('${safeId}', 'word')" title="Xuất file Word (.doc)">📝 Word</button>
                     <button type="button" class="btn-qbank qb-saved-mini-btn" style="background:#f1f5f9; color:#334155; border:1px solid #cbd5e1;" onclick="downloadSavedExamJson('${safeId}')">💾 JSON</button>
                     <button type="button" class="btn-qbank btn-qbank-danger qb-saved-mini-btn" onclick="deleteSavedExam('${safeId}', event)" title="Xóa vĩnh viễn đề này">🗑️</button>
@@ -1307,6 +1323,78 @@ async function renameSavedExam(examId) {
     }
 }
 
+async function copySavedExam(examId, event) {
+    if (event) { event.preventDefault(); event.stopPropagation(); }
+    if (!requireQbankAdminOrPrompt()) return;
+
+    const list = Array.isArray(qbankState.savedExams) ? qbankState.savedExams : [];
+    const sourceIdx = list.findIndex(e => e && String(e.id) === String(examId));
+    if (sourceIdx === -1) {
+        return alert("⚠️ Không tìm thấy đề thi gốc để sao chép!");
+    }
+
+    const sourceExam = list[sourceIdx];
+    const triggerBtn = event && event.currentTarget ? event.currentTarget : null;
+    const oldBtnHtml = triggerBtn ? triggerBtn.innerHTML : "";
+    if (triggerBtn) {
+        triggerBtn.disabled = true;
+        triggerBtn.innerHTML = "⏳...";
+    }
+
+    try {
+        _savedExamsLoadEpoch++;
+
+        const clonedSource = JSON.parse(JSON.stringify(sourceExam));
+        const clonedQuestions = Array.isArray(clonedSource.questions) ? clonedSource.questions : [];
+        const clonedImages = (clonedSource.images && typeof clonedSource.images === "object") ? clonedSource.images : {};
+        const clonedScoring = (clonedSource.scoringConfig && typeof clonedSource.scoringConfig === "object")
+            ? clonedSource.scoringConfig
+            : { mode: "option1" };
+
+        const baseTitle = String(sourceExam.title || "Đề thi").trim();
+        const newTitle = `${baseTitle} - copy`;
+        const newId = "exam_bank_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+
+        const copiedExam = {
+            ...clonedSource,
+            id: newId,
+            title: newTitle,
+            grade: sourceExam.grade || "Lop_11",
+            questionCount: clonedQuestions.length,
+            createdAt: new Date().toISOString(),
+            assignedClasses: [], // Bản sao là đề mới tinh -> chưa chuyển sang lớp nào
+            questions: clonedQuestions,
+            images: clonedImages,
+            scoringConfig: clonedScoring
+        };
+        delete copiedExam.updatedAt;
+
+        list.splice(sourceIdx + 1, 0, copiedExam);
+        qbankState.savedExams = list;
+        _lastCopiedSavedExamId = newId;
+
+        try {
+            localStorage.setItem(QBANK_SAVED_EXAMS_LS_KEY, JSON.stringify(qbankState.savedExams));
+        } catch (e) {}
+
+        filterSavedExamsList(qbankState.savedExamFilter);
+
+        const res = await saveSavedExamsToCloud(qbankState.savedExams);
+        if (!res.ok) {
+            alert(`⚠️ Đã tạo bản sao "${newTitle}" trên máy, nhưng chưa đồng bộ được lên Supabase (${res.error?.message || "Lỗi mạng"}).`);
+        } else if (typeof showQbankToast === "function") {
+            showQbankToast(`📋 Đã tạo bản sao: "${newTitle}"`, "success");
+        }
+    } catch (err) {
+        alert("❌ Lỗi khi copy đề: " + (err.message || err));
+    } finally {
+        if (triggerBtn && triggerBtn.isConnected) {
+            triggerBtn.disabled = false;
+            triggerBtn.innerHTML = oldBtnHtml;
+        }
+    }
+}
+
 function exportSavedExamFromBank(examId, format) {
     if (!requireQbankAdminOrPrompt()) return;
     const exam = (qbankState.savedExams || []).find(e => String(e.id) === String(examId));
@@ -1399,6 +1487,7 @@ window.openInSoiDeFromBank = openInSoiDeFromBank;
 window.openTransferExamModal = openTransferExamModal;
 window.confirmTransferExamToClasses = confirmTransferExamToClasses;
 window.renameSavedExam = renameSavedExam;
+window.copySavedExam = copySavedExam;
 window.exportSavedExamFromBank = exportSavedExamFromBank;
 window.downloadSavedExamJson = downloadSavedExamJson;
 window.deleteSavedExam = deleteSavedExam;
