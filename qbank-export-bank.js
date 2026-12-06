@@ -15,6 +15,82 @@ let _savedExamsLoadEpoch = 0;
 let _savedExamsSearchQuery = "";
 let _clearSelectedHooked = false;
 
+function ensureSavedExamLayoutStyles() {
+    if (typeof document === "undefined" || !document.head) return;
+    if (document.getElementById("qbank-saved-exam-layout-styles")) return;
+    const style = document.createElement("style");
+    style.id = "qbank-saved-exam-layout-styles";
+    style.textContent = `
+        .saved-exam-item.qb-saved-card-v2 {
+            display: flex !important;
+            flex-direction: row !important;
+            flex-wrap: wrap !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            gap: 8px 12px !important;
+            height: auto !important;
+            min-height: 0 !important;
+        }
+        .qb-saved-info-col {
+            flex: 1 1 250px;
+            min-width: 210px;
+            height: auto;
+        }
+        .qb-saved-actions-col {
+            flex: 1.25 1 340px;
+            display: flex;
+            align-items: center;
+            align-content: flex-start;
+            justify-content: flex-end;
+            gap: 4px;
+            flex-wrap: wrap;
+            height: auto;
+        }
+        .qb-saved-mini-btn {
+            font-size: 11px !important;
+            padding: 4px 7px !important;
+            line-height: 1.25 !important;
+            white-space: nowrap !important;
+            border-radius: 6px !important;
+            height: auto !important;
+            min-height: 0 !important;
+        }
+        @media (max-width: 720px) {
+            .saved-exam-item.qb-saved-card-v2 {
+                flex-direction: column !important;
+                align-items: stretch !important;
+                justify-content: flex-start !important;
+                gap: 8px !important;
+                padding: 10px 11px !important;
+                height: auto !important;
+                min-height: 0 !important;
+            }
+            .qb-saved-info-col {
+                flex: none !important;
+                width: 100% !important;
+                min-width: 0 !important;
+                height: auto !important;
+            }
+            .qb-saved-actions-col {
+                flex: none !important;
+                width: 100% !important;
+                min-width: 0 !important;
+                height: auto !important;
+                justify-content: flex-start !important;
+                align-content: flex-start !important;
+                gap: 5px !important;
+                padding-top: 6px !important;
+                border-top: 1px dashed #e2e8f0 !important;
+            }
+            .qb-saved-mini-btn {
+                font-size: 10.5px !important;
+                padding: 4px 7px !important;
+            }
+        }
+    `;
+    document.head.appendChild(style);
+}
+
 // ============================================================================
 // 0. TRỢ GIÚP ĐỒNG BỘ BỀN VỮNG & CHẾ ĐỘ QUAY NGƯỢC SỬA ĐỀ ĐÃ LƯU
 // ============================================================================
@@ -985,6 +1061,7 @@ async function loadSavedExamsList(doRender = true) {
 }
 
 function filterSavedExamsList(gradeVal) {
+    ensureSavedExamLayoutStyles();
     ensureSavedExamsToolbarControls();
     qbankState.savedExamFilter = gradeVal || "all";
     const container = document.getElementById("qbank-saved-list");
@@ -1011,8 +1088,6 @@ function filterSavedExamsList(gradeVal) {
         return;
     }
 
-    const miniBtnStyle = "font-size:11px; padding:4px 7px; line-height:1.2; white-space:nowrap; border-radius:6px;";
-
     container.innerHTML = list.map(exam => {
         const dateStr = exam.updatedAt
             ? `Cập nhật: ${new Date(exam.updatedAt).toLocaleString("vi-VN")}`
@@ -1022,22 +1097,22 @@ function filterSavedExamsList(gradeVal) {
             : `<span style="font-size:10.5px; color:#94a3b8; font-style:italic;">Chưa chuyển</span>`;
         const safeId = safeQbankJsArg(exam.id);
         return `
-            <div class="saved-exam-item" data-saved-exam-id="${escapeQbankAttr(exam.id)}" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 12px;">
-                <div style="flex:1 1 250px; min-width:220px;">
+            <div class="saved-exam-item qb-saved-card-v2" data-saved-exam-id="${escapeQbankAttr(exam.id)}">
+                <div class="qb-saved-info-col">
                     <div style="font-size:13.5px; font-weight:900; color:#0f172a; line-height:1.35; word-break:break-word;">📑 ${escapeQbankHtml(exam.title)}</div>
                     <div style="font-size:11.5px; color:#64748b; font-weight:600; margin-top:3px; line-height:1.35;">${exam.questionCount || (exam.questions ? exam.questions.length : 0)} câu • Khối: <b style="color:#0284c7;">${escapeQbankHtml(exam.grade)}</b> • ${dateStr}</div>
                     <div class="exam-assigned-tags" style="display:flex; gap:4px; margin-top:5px; flex-wrap:wrap;">${assignedTags}</div>
                 </div>
-                <div style="flex:1.25 1 340px; display:flex; align-items:center; justify-content:flex-end; gap:4px; flex-wrap:wrap;">
-                    <button type="button" class="btn-qbank btn-qbank-primary" style="${miniBtnStyle}" onclick="openTransferExamModal('${safeId}')">🚀 Chuyển lớp</button>
-                    <button type="button" class="btn-qbank btn-qbank-success" style="${miniBtnStyle}" onclick="previewSavedExam('${safeId}')">👁️ Xem đề</button>
-                    <button type="button" class="btn-qbank" style="${miniBtnStyle} background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; border:1px solid #fbbf24;" onclick="editSavedExamViaPreview('${safeId}', event)" title="Quay lại Xem thử đề &amp; Trích xuất để thêm bớt câu hỏi cho đề này">🔄 Quay lại Xem thử đề</button>
-                    <button type="button" class="btn-qbank" style="${miniBtnStyle} background:#8b5cf6; color:#fff;" onclick="openInSoiDeFromBank('${safeId}')" title="Mở sang công cụ Soi đề">🔬 Soi đề</button>
-                    <button type="button" class="btn-qbank" style="${miniBtnStyle} background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;" onclick="renameSavedExam('${safeId}')" title="Đổi tên đề này">✏️</button>
-                    <button type="button" class="btn-qbank" style="${miniBtnStyle} background:#f0fdfa; color:#0f766e; border:1px solid #99f6e4;" onclick="exportSavedExamFromBank('${safeId}', 'pdf')" title="Xuất PDF đề thi">📄 PDF</button>
-                    <button type="button" class="btn-qbank" style="${miniBtnStyle} background:#f0f9ff; color:#0369a1; border:1px solid #bae6fd;" onclick="exportSavedExamFromBank('${safeId}', 'word')" title="Xuất file Word (.doc)">📝 Word</button>
-                    <button type="button" class="btn-qbank" style="${miniBtnStyle} background:#f1f5f9; color:#334155; border:1px solid #cbd5e1;" onclick="downloadSavedExamJson('${safeId}')">💾 JSON</button>
-                    <button type="button" class="btn-qbank btn-qbank-danger" style="${miniBtnStyle}" onclick="deleteSavedExam('${safeId}', event)" title="Xóa vĩnh viễn đề này">🗑️</button>
+                <div class="qb-saved-actions-col">
+                    <button type="button" class="btn-qbank btn-qbank-primary qb-saved-mini-btn" onclick="openTransferExamModal('${safeId}')">🚀 Chuyển lớp</button>
+                    <button type="button" class="btn-qbank btn-qbank-success qb-saved-mini-btn" onclick="previewSavedExam('${safeId}')">👁️ Xem đề</button>
+                    <button type="button" class="btn-qbank qb-saved-mini-btn" style="background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; border:1px solid #fbbf24;" onclick="editSavedExamViaPreview('${safeId}', event)" title="Quay lại Xem thử đề &amp; Trích xuất để thêm bớt câu hỏi cho đề này">🔄 Quay lại Xem thử đề</button>
+                    <button type="button" class="btn-qbank qb-saved-mini-btn" style="background:#8b5cf6; color:#fff;" onclick="openInSoiDeFromBank('${safeId}')" title="Mở sang công cụ Soi đề">🔬 Soi đề</button>
+                    <button type="button" class="btn-qbank qb-saved-mini-btn" style="background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;" onclick="renameSavedExam('${safeId}')" title="Đổi tên đề này">✏️</button>
+                    <button type="button" class="btn-qbank qb-saved-mini-btn" style="background:#f0fdfa; color:#0f766e; border:1px solid #99f6e4;" onclick="exportSavedExamFromBank('${safeId}', 'pdf')" title="Xuất PDF đề thi">📄 PDF</button>
+                    <button type="button" class="btn-qbank qb-saved-mini-btn" style="background:#f0f9ff; color:#0369a1; border:1px solid #bae6fd;" onclick="exportSavedExamFromBank('${safeId}', 'word')" title="Xuất file Word (.doc)">📝 Word</button>
+                    <button type="button" class="btn-qbank qb-saved-mini-btn" style="background:#f1f5f9; color:#334155; border:1px solid #cbd5e1;" onclick="downloadSavedExamJson('${safeId}')">💾 JSON</button>
+                    <button type="button" class="btn-qbank btn-qbank-danger qb-saved-mini-btn" onclick="deleteSavedExam('${safeId}', event)" title="Xóa vĩnh viễn đề này">🗑️</button>
                 </div>
             </div>
         `;
