@@ -1,8 +1,8 @@
-
 // =========================================================
 // FILE: exam-img-uploader.js
 // BẢN FIX TRIỆT ĐỂ MẤT ẢNH: UPLOAD 2 TẦNG (CLOUDINARY + NGẦM DRIVE),
-// FALLBACK ĐA TẦNG & NÚT TẢI LẠI ẢNH TRỰC TIẾP TỪ DRIVE
+// FALLBACK ĐA TẦNG, NÚT TẢI LẠI ẢNH TRỰC TIẾP TỪ DRIVE
+// & NHÃN NỀN TẢNG MINI (B / C / D) NGOÀI MÉP PHẢI TRÊN CỦA HÌNH
 // =========================================================
 
 let imageSyncChannel = null;
@@ -31,20 +31,51 @@ let imageSyncChannel = null;
             box-shadow: 0 1px 4px rgba(239, 68, 68, 0.18); letter-spacing: -0.2px; user-select: none;
         }
         .quiz-img-wrapper {
-            position: relative; display: inline-block; max-width: 100%;
+            position: relative;
+            display: inline-block;
+            max-width: 100%;
+            vertical-align: top;
         }
         .img-source-badge {
-            position: absolute; top: 7px; right: 7px;
-            background: rgba(15, 23, 42, 0.82); color: #ffffff;
-            font-size: 10.5px; font-weight: 800; padding: 2px 8px;
-            border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.35);
-            backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); pointer-events: none;
-            z-index: 5; letter-spacing: 0.2px; line-height: 1.3;
+            position: absolute;
+            top: 0;
+            left: calc(100% + 4px);
+            min-width: 17px;
+            height: 17px;
+            padding: 0 4px;
+            border-radius: 5px;
+            font-size: 10px;
+            font-weight: 900;
+            line-height: 15px;
+            text-align: center;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(15, 23, 42, 0.85);
+            color: #ffffff;
+            border: 1px solid rgba(255, 255, 255, 0.45);
+            box-shadow: 0 1px 4px rgba(15, 23, 42, 0.22);
+            pointer-events: auto;
+            cursor: default;
+            user-select: none;
+            z-index: 5;
+            box-sizing: border-box;
         }
-        .img-source-badge.badge-cloudinary { color: #38bdf8; border-color: #0284c7; }
-        .img-source-badge.badge-imgbb { color: #38bdf8; border-color: #0284c7; }
-        .img-source-badge.badge-drive { color: #4ade80; border-color: #16a34a; }
+        .img-source-badge.badge-cloudinary {
+            background: #e0f2fe;
+            color: #0369a1;
+            border-color: #7dd3fc;
+        }
+        .img-source-badge.badge-imgbb {
+            background: #ede9fe;
+            color: #6d28d9;
+            border-color: #c4b5fd;
+        }
+        .img-source-badge.badge-drive {
+            background: #dcfce7;
+            color: #15803d;
+            border-color: #86efac;
+        }
     `;
     document.head.appendChild(style);
 })();
@@ -77,19 +108,47 @@ function fileToBase64Async(file) {
     });
 }
 
-function detectImageSource(url) {
-    if (!url) return { text: "", cls: "" };
-    const u = String(url).toLowerCase();
-    if (u.includes("cloudinary.com") || u.includes("res.cloudinary")) {
-        return { text: "Cloudinary", cls: "badge-cloudinary" };
+function detectImageSource(url, imgEl) {
+    if (!url) return { text: "", cls: "", title: "" };
+    const u = String(url).trim().toLowerCase();
+
+    if (u.startsWith("data:image")) {
+        if (imgEl && (imgEl.dataset.imgSourceOverride === "D" || imgEl.dataset.gasTried === "1")) {
+            return { text: "D", cls: "badge-drive", title: "Đang hiển thị ảnh từ Google Drive (D)" };
+        }
+        return { text: "", cls: "", title: "" };
     }
     if (u.includes("ibb.co") || u.includes("imgbb")) {
-        return { text: "ImgBB", cls: "badge-imgbb" };
+        return { text: "B", cls: "badge-imgbb", title: "Đang lấy ảnh từ ImgBB (B)" };
+    }
+    if (u.includes("cloudinary.com") || u.includes("res.cloudinary")) {
+        return { text: "C", cls: "badge-cloudinary", title: "Đang lấy ảnh từ Cloudinary (C)" };
     }
     if (u.includes("drive.google") || u.includes("googleusercontent") || u.includes("script.google")) {
-        return { text: "Google Drive", cls: "badge-drive" };
+        return { text: "D", cls: "badge-drive", title: "Đang lấy ảnh từ Google Drive (D)" };
     }
-    return { text: "Kho ảnh", cls: "" };
+    return { text: "", cls: "", title: "" };
+}
+
+function syncQuizImgSourceBadge(imgEl, qId) {
+    if (!imgEl) return;
+    const badgeEl = document.getElementById(`img-source-${qId}`);
+    if (!badgeEl) return;
+
+    const activeUrl = imgEl.currentSrc || imgEl.getAttribute("src") || imgEl.src || "";
+    const srcInfo = detectImageSource(activeUrl, imgEl);
+
+    if (srcInfo.text && imgEl.style.display !== "none") {
+        badgeEl.innerText = srcInfo.text;
+        badgeEl.className = `img-source-badge ${srcInfo.cls}`;
+        badgeEl.title = srcInfo.title;
+        badgeEl.style.display = "inline-flex";
+    } else {
+        badgeEl.innerText = "";
+        badgeEl.className = "img-source-badge";
+        badgeEl.removeAttribute("title");
+        badgeEl.style.display = "none";
+    }
 }
 
 function getEffectiveImageUrl(q, imageMap) {
@@ -154,12 +213,16 @@ function handleQuizImgError(imgEl, qIdParam = "") {
     if (!imgEl || !imgEl.src) return;
     const rawKey = qIdParam || imgEl.dataset.qid || imgEl.id || "";
     const qObj = findQuizQuestionByDisplayKey(rawKey);
+    const badgeEl = document.getElementById(`img-source-${rawKey}`);
 
     if (typeof window.handleSmartQuestionImgError === "function") {
         window.handleSmartQuestionImgError(imgEl, qObj, {
             qId: rawKey,
             reloadFnName: "reloadQuizQuestionImg"
         });
+        if (imgEl.style.display === "none" && badgeEl) {
+            badgeEl.style.display = "none";
+        }
         return;
     }
 
@@ -186,6 +249,7 @@ function handleQuizImgError(imgEl, qIdParam = "") {
     }
 
     imgEl.style.display = "none";
+    if (badgeEl) badgeEl.style.display = "none";
     const parent = imgEl.closest('.quiz-img-container');
     if (parent && !parent.querySelector('.img-load-fail-notice')) {
         const notice = document.createElement('div');
@@ -210,8 +274,11 @@ async function reloadQuizQuestionImg(rawKey) {
             if (imgEl) {
                 const box = imgEl.parentElement && imgEl.parentElement.querySelector(".img-recovery-box");
                 if (box) box.remove();
-                imgEl.style.display = "inline-block";
+                if (info.fromDrive) imgEl.dataset.imgSourceOverride = "D";
+                else delete imgEl.dataset.imgSourceOverride;
+                imgEl.style.display = "block";
                 imgEl.src = info.displaySrc;
+                syncQuizImgSourceBadge(imgEl, rawKey);
             }
             if (statusEl) {
                 statusEl.className = "admin-uploader-status success";
@@ -226,13 +293,14 @@ function buildImgHtml(imgUrl, qId) {
     const cleanUrl = imgUrl ? String(imgUrl).trim() : "";
     const hasUrl = Boolean(cleanUrl !== "");
     const srcInfo = detectImageSource(cleanUrl);
+    const showBadge = Boolean(hasUrl && srcInfo.text);
     const safeQId = String(qId ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 
     return `
     <div class="quiz-img-container" id="img-container-${qId}" style="${hasUrl ? '' : 'display:none;'}">
         <div class="quiz-img-wrapper">
-            <img src="${cleanUrl}" class="quiz-img" id="img-display-${qId}" data-qid="${qId}" onerror="handleQuizImgError(this, '${safeQId}')" alt="Hình minh họa">
-            <span class="img-source-badge ${srcInfo.cls}" id="img-source-${qId}" style="${hasUrl ? '' : 'display:none;'}">${srcInfo.text}</span>
+            <img src="${cleanUrl}" class="quiz-img" id="img-display-${qId}" data-qid="${qId}" onload="syncQuizImgSourceBadge(this, '${safeQId}')" onerror="handleQuizImgError(this, '${safeQId}')" alt="Hình minh họa">
+            <span class="img-source-badge ${srcInfo.cls}" id="img-source-${qId}" title="${srcInfo.title}" style="${showBadge ? '' : 'display:none;'}">${srcInfo.text}</span>
         </div>
     </div>`;
 }
@@ -351,35 +419,47 @@ function applyRealtimeImageUpdate(syncData) {
     const safeQId = String(qId ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 
     if (isDeleteAction) {
-        if (imgEl) { imgEl.src = ""; imgEl.style.display = "none"; }
-        if (badgeSrcEl) { badgeSrcEl.innerText = ""; badgeSrcEl.style.display = "none"; }
+        if (imgEl) {
+            imgEl.src = "";
+            imgEl.style.display = "none";
+            delete imgEl.dataset.imgSourceOverride;
+        }
+        if (badgeSrcEl) {
+            badgeSrcEl.innerText = "";
+            badgeSrcEl.className = "img-source-badge";
+            badgeSrcEl.removeAttribute("title");
+            badgeSrcEl.style.display = "none";
+        }
         if (containerEl) containerEl.style.display = "none";
         if (delBtn) delBtn.style.display = "none";
         if (badgeEl) badgeEl.style.display = "none";
     } else {
         const srcInfo = detectImageSource(newUrl);
+        const showBadge = Boolean(srcInfo.text);
         if (containerEl) {
             containerEl.style.display = "block";
             if (!imgEl) {
                 containerEl.innerHTML = `
                     <div class="quiz-img-wrapper">
-                        <img src="${newUrl}" class="quiz-img" id="img-display-${qId}" data-qid="${qId}" onerror="handleQuizImgError(this, '${safeQId}')" alt="Hình minh họa">
-                        <span class="img-source-badge ${srcInfo.cls}" id="img-source-${qId}">${srcInfo.text}</span>
+                        <img src="${newUrl}" class="quiz-img" id="img-display-${qId}" data-qid="${qId}" onload="syncQuizImgSourceBadge(this, '${safeQId}')" onerror="handleQuizImgError(this, '${safeQId}')" alt="Hình minh họa">
+                        <span class="img-source-badge ${srcInfo.cls}" id="img-source-${qId}" title="${srcInfo.title}" style="${showBadge ? '' : 'display:none;'}">${srcInfo.text}</span>
                     </div>`;
             } else {
                 const box = imgEl.parentElement && imgEl.parentElement.querySelector(".img-recovery-box");
                 if (box) box.remove();
-                imgEl.src = newUrl;
-                imgEl.style.display = "inline-block";
                 delete imgEl.dataset.fallbackLevel;
                 delete imgEl.dataset.smartTryIdx;
                 delete imgEl.dataset.gasTried;
+                delete imgEl.dataset.imgSourceOverride;
+                imgEl.src = newUrl;
+                imgEl.style.display = "block";
             }
         }
         if (badgeSrcEl) {
             badgeSrcEl.innerText = srcInfo.text;
             badgeSrcEl.className = `img-source-badge ${srcInfo.cls}`;
-            badgeSrcEl.style.display = "inline-block";
+            badgeSrcEl.title = srcInfo.title;
+            badgeSrcEl.style.display = showBadge ? "inline-flex" : "none";
         }
         if (delBtn) delBtn.style.display = "inline-flex";
         if (badgeEl) badgeEl.style.display = "inline-flex";
@@ -688,6 +768,8 @@ window.handleAdminFileSelected = function(input, qId, imgKey, qIdx) {
 };
 
 window.uploadQuestionImageToCloudinary = uploadQuestionImageToImgBB;
+window.detectImageSource = detectImageSource;
+window.syncQuizImgSourceBadge = syncQuizImgSourceBadge;
 window.getEffectiveImageUrl = getEffectiveImageUrl;
 window.handleQuizImgError = handleQuizImgError;
 window.reloadQuizQuestionImg = reloadQuizQuestionImg;
