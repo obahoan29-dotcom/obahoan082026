@@ -2,6 +2,7 @@
 // FILE: portal-ui-cards.js
 // QUẢN LÝ THẺ BÀI THI, TÀI LIỆU, CÔNG TẮC GẠT, BIỂU ĐIỂM & POPOVER AVATAR
 // ĐÃ BỔ SUNG: NÚT "🏦 Chuyển ngân hàng đề" TRONG CHẾ ĐỘ ADMIN CHO MỖI ĐỀ THI
+// & TRUYỀN ĐẦY ĐỦ quizId + itemId + categoryId ĐỂ MỖI LỚP NHÂN BẢN HOẠT ĐỘNG ĐỘC LẬP 100%
 // =========================================================
 
 (function injectTransferQbankButtonStyles() {
@@ -52,6 +53,13 @@
         });
     }
 })();
+
+function clearLocalQuizCacheCardSafe(quizId) {
+    if (!quizId) return;
+    try {
+        localStorage.removeItem(`exam_quiz_cache_${quizId}`);
+    } catch (e) {}
+}
 
 function createItemCardElement(item, categoryId) {
     const wrapper = document.createElement("div");
@@ -275,7 +283,7 @@ function buildCardHtmlString(item, categoryId) {
                         <label class="free-student-toggle-wrap" title="Bật/Tắt chế độ thí sinh tự do" onclick="event.stopPropagation()">
                             <span class="free-toggle-lbl">Tự do:</span>
                             <span class="mini-switch">
-                                <input type="checkbox" id="free-toggle-${itemId}" ${isAllowFree ? "checked" : ""} onchange="handleAllowFreeToggleChange('${safeCategoryIdArg}', '${safeItemIdArg}', this.checked, event)">
+                                <input type="checkbox" id="free-toggle-${itemId}" ${isAllowFree ? "checked" : ""} onchange="handleAllowFreeToggleChange('${safeCategoryIdArg}', '${safeItemIdArg}', this.checked, event, '${safeQuizIdArg}')">
                                 <span class="slider-toggle"></span>
                             </span>
                             <span class="free-toggle-status ${isAllowFree ? 'st-on' : 'st-off'}" id="free-status-txt-${itemId}">
@@ -297,7 +305,7 @@ function buildCardHtmlString(item, categoryId) {
                         <label class="free-student-toggle-wrap" title="Bật/Tắt chế độ cho học sinh xem đáp án gốc không cần thi" onclick="event.stopPropagation()">
                             <span class="free-toggle-lbl" style="color:#059669;">Xem Giải:</span>
                             <span class="mini-switch">
-                                <input type="checkbox" id="review-toggle-${itemId}" ${item.allowReviewOriginal ? "checked" : ""} onchange="handleAllowReviewOriginalToggleChange('${safeCategoryIdArg}', '${safeItemIdArg}', this.checked, event)">
+                                <input type="checkbox" id="review-toggle-${itemId}" ${item.allowReviewOriginal ? "checked" : ""} onchange="handleAllowReviewOriginalToggleChange('${safeCategoryIdArg}', '${safeItemIdArg}', this.checked, event, '${safeQuizIdArg}')">
                                 <span class="slider-toggle" style="${item.allowReviewOriginal ? 'background-color:#10b981;' : ''}"></span>
                             </span>
                             <span class="free-toggle-status ${item.allowReviewOriginal ? 'st-on' : 'st-off'}" id="review-status-txt-${itemId}">
@@ -317,13 +325,13 @@ function buildCardHtmlString(item, categoryId) {
                         </label>
 
                         <div class="left-sub-btns-row">
-                            <button type="button" class="btn-time-sub-action btn-time-sub-minutes" onclick="openEditMinutesModal('${safeQuizIdArg}', '${safeItemIdArg}', event)" title="Đổi số phút làm bài">
+                            <button type="button" class="btn-time-sub-action btn-time-sub-minutes" onclick="openEditMinutesModal('${safeQuizIdArg}', '${safeItemIdArg}', event, '${safeCategoryIdArg}')" title="Đổi số phút làm bài">
                                 ⏱ Đổi phút
                             </button>
-                            <button type="button" class="btn-time-sub-action btn-time-sub-schedule" onclick="openEditScheduleModal('${safeQuizIdArg}', '${safeItemIdArg}', event)" title="Gia hạn thời gian đóng/mở đề">
+                            <button type="button" class="btn-time-sub-action btn-time-sub-schedule" onclick="openEditScheduleModal('${safeQuizIdArg}', '${safeItemIdArg}', event, '${safeCategoryIdArg}')" title="Gia hạn thời gian đóng/mở đề">
                                 📅 Gia hạn
                             </button>
-                            <button type="button" class="btn-time-sub-action btn-time-sub-score" onclick="openGradingScaleModal('${safeQuizIdArg}', '${safeCategoryIdArg}', event)" title="Cấu hình thang điểm và phân bổ điểm cho đề thi">
+                            <button type="button" class="btn-time-sub-action btn-time-sub-score" onclick="openGradingScaleModal('${safeQuizIdArg}', '${safeCategoryIdArg}', event, '${safeItemIdArg}')" title="Cấu hình thang điểm và phân bổ điểm cho đề thi">
                                 🎯 Biểu điểm
                             </button>
                             
@@ -355,7 +363,7 @@ function buildCardHtmlString(item, categoryId) {
                     ${!isDoc ? `
                         <span class="shuffle-label">Đảo:</span>
                         <label class="switch-toggle" title="Bật/Tắt đảo thứ tự câu hỏi và phương án">
-                            <input type="checkbox" ${item.isShuffled !== false ? "checked" : ""} onchange="toggleShuffle('${safeCategoryIdArg}', '${safeItemIdArg}', this.checked, event)">
+                            <input type="checkbox" ${item.isShuffled !== false ? "checked" : ""} onchange="toggleShuffle('${safeCategoryIdArg}', '${safeItemIdArg}', this.checked, event, '${safeQuizIdArg}')">
                             <span class="slider-toggle"></span>
                         </label>
                     ` : ''}
@@ -363,7 +371,7 @@ function buildCardHtmlString(item, categoryId) {
                     <button type="button" class="tool-btn tool-btn-down" onclick="moveItemOrder('${safeCategoryIdArg}', '${safeItemIdArg}', 'down', event)" title="Xuống dưới">▼</button>
                     <button type="button" class="tool-btn tool-btn-copy" onclick="openCopyModal('${safeCategoryIdArg}', '${safeItemIdArg}', '${encodedData}', event)" title="Nhân bản sang lớp khác">📋</button>
                     <button type="button" class="tool-btn tool-btn-move" onclick="openMoveModal('${safeCategoryIdArg}', '${safeItemIdArg}', '${encodedData}', event)" title="Chuyển lớp">🔄</button>
-                    <button type="button" class="tool-btn tool-btn-edit" onclick="${isReminder ? `openDantriArticleModal(${JSON.stringify(item).replace(/"/g, '&quot;')}, '${safeCategoryIdArg}', event, true)` : `renameItem('${safeCategoryIdArg}', '${safeItemIdArg}', ${isDoc}, '${(item.title || "").replace(/'/g, "\\'")}', event)`}" title="Sửa bài">✏️</button>
+                    <button type="button" class="tool-btn tool-btn-edit" onclick="${isReminder ? `openDantriArticleModal(${JSON.stringify(item).replace(/"/g, '&quot;')}, '${safeCategoryIdArg}', event, true)` : `renameItem('${safeCategoryIdArg}', '${safeItemIdArg}', ${isDoc}, '${(item.title || "").replace(/'/g, "\\'")}', event, '${safeQuizIdArg}')`}" title="Sửa bài">✏️</button>
                     <button type="button" class="tool-btn tool-btn-delete" onclick="deleteItem('${safeCategoryIdArg}', '${safeItemIdArg}', event)" title="Xóa vĩnh viễn">🗑️</button>
                 </div>
             </div>
@@ -394,7 +402,7 @@ function buildCardHtmlString(item, categoryId) {
                                 ✏️ Sửa
                             </button>
                         ` : `
-                            <button type="button" class="btn-edit-inline-title" onclick="renameItem('${safeCategoryIdArg}', '${safeItemIdArg}', ${isDoc}, '${(item.title || "").replace(/'/g, "\\'")}', event)" title="Sửa tên tiêu đề">
+                            <button type="button" class="btn-edit-inline-title" onclick="renameItem('${safeCategoryIdArg}', '${safeItemIdArg}', ${isDoc}, '${(item.title || "").replace(/'/g, "\\'")}', event, '${safeQuizIdArg}')" title="Sửa tên tiêu đề">
                                 ✏️ Sửa
                             </button>
                         `}
@@ -513,6 +521,7 @@ async function handleAllowExportExamToggleChange(categoryId, itemId, quizId, isC
         const effectiveQuizId = quizId || (itemId.startsWith('quiz_') ? itemId : null);
         if (effectiveQuizId) {
             await client.from('quizzes').update({ allow_export_exam: isChecked }).match({ id: effectiveQuizId });
+            clearLocalQuizCacheCardSafe(effectiveQuizId);
         }
     } catch(e) {
         console.error("Lỗi cập nhật trạng thái xuất đề:", e);
@@ -537,6 +546,7 @@ async function handleShowOnlineCountToggleChange(categoryId, itemId, quizId, isC
         await client.from('custom_links').update({ show_online_count: isChecked }).match({ id: itemId, category_id: categoryId });
         if (quizId) {
             await client.from('quizzes').update({ show_online_count: isChecked }).match({ id: quizId });
+            clearLocalQuizCacheCardSafe(quizId);
         }
     } catch(e) { console.error(e); }
 }
@@ -574,26 +584,27 @@ async function setResultMode(categoryId, itemId, quizId, mode, event) {
     try {
         const client = (typeof getSupabaseClient === 'function') ? getSupabaseClient() : supabaseClient;
         await client.from('custom_links').update({ result_mode: mode }).match({ id: itemId, category_id: categoryId });
-        if (quizId && quizId !== itemId) {
-            await client.from('quizzes').update({ result_mode: mode }).match({ id: quizId });
-        } else if (itemId.startsWith('quiz_')) {
-            await client.from('quizzes').update({ result_mode: mode }).match({ id: itemId });
+        const targetQuizId = quizId || (itemId.startsWith('quiz_') ? itemId : null);
+        if (targetQuizId) {
+            await client.from('quizzes').update({ result_mode: mode }).match({ id: targetQuizId });
+            clearLocalQuizCacheCardSafe(targetQuizId);
         }
         alert("✅ Đã cập nhật chế độ hiển thị kết quả thành công!"); 
         window.location.reload();
     } catch(e) { alert("❌ Lỗi cập nhật: " + e.message); }
 }
 
-async function handleAllowReviewOriginalToggleChange(categoryId, itemId, isChecked, event) {
+async function handleAllowReviewOriginalToggleChange(categoryId, itemId, isChecked, event, explicitQuizId = null) {
     if (event) event.stopPropagation();
     const txt = document.getElementById(`review-status-txt-${itemId}`);
     if (txt) { txt.innerText = isChecked ? 'MỞ' : 'TẮT'; txt.className = `free-toggle-status ${isChecked ? 'st-on' : 'st-off'}`; }
     try {
         const client = (typeof getSupabaseClient === 'function') ? getSupabaseClient() : supabaseClient;
         await client.from('custom_links').update({ allow_review_original: isChecked }).match({ id: itemId, category_id: categoryId });
-        const quizId = itemId.startsWith('quiz_') ? itemId : null;
+        const quizId = explicitQuizId || (itemId.startsWith('quiz_') ? itemId : null);
         if (quizId) {
             await client.from('quizzes').update({ allow_review_original: isChecked }).match({ id: quizId });
+            clearLocalQuizCacheCardSafe(quizId);
         }
     } catch(e) { console.error(e); }
 }
