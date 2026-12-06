@@ -1,7 +1,8 @@
 /* ========================================================= */
 /* FILE: style-modals.css                                    */
-/* BẢNG ĐIỀU KHIỂN ADMIN + ĐĂNG NHẬP HỌC SINH KÍNH MỜ TRONG SUỐT */
+/* BẢNG ĐIỀU KHIỂN ADMIN + ĐĂNG NHẬP HỌC SINH                */
 /* + MODAL QUẢN LÝ TÀI KHOẢN HỌC SINH DẠNG SHEET EXCEL      */
+/* (TỐI ƯU GPU: TẮT BACKDROP-FILTER BLUR NẶNG)               */
 /* ========================================================= */
 
 /* 1. KHU VỰC ĐIỀU KHIỂN QUẢN TRỊ VIÊN */
@@ -20,17 +21,15 @@
     display: flex; 
     align-items: center; 
     gap: 6px; 
-    background: rgba(15, 23, 42, 0.88); 
-    backdrop-filter: blur(14px); 
-    -webkit-backdrop-filter: blur(14px); 
+    background: rgba(15, 23, 42, 0.94); 
     padding: 5px 8px; 
     border-radius: 12px; 
     border: 1px solid rgba(255,255,255,0.4); 
     opacity: 0; 
     transform: translateX(15px); 
     pointer-events: none; 
-    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1); 
-    box-shadow: 0 8px 24px rgba(0,0,0,0.4); 
+    transition: opacity 0.2s ease, transform 0.2s ease; 
+    box-shadow: 0 8px 20px rgba(0,0,0,0.35); 
 }
 .auth-container.show { 
     opacity: 1; 
@@ -39,7 +38,7 @@
 }
 .auth-input-wrapper { position: relative; display: flex; align-items: center; }
 .auth-input { 
-    background: rgba(255,255,255,0.95); 
+    background: rgba(255,255,255,0.96); 
     border: none; 
     outline: none; 
     padding: 7px 30px 7px 14px; 
@@ -60,12 +59,12 @@
     padding: 0; 
     line-height: 1; 
     opacity: 0.65; 
-    transition: 0.2s; 
+    transition: opacity 0.15s; 
     user-select: none; 
 }
 
 .admin-duration-select {
-    background: rgba(255,255,255,0.95); 
+    background: rgba(255,255,255,0.96); 
     border: none; 
     outline: none;
     padding: 7px 10px; 
@@ -101,7 +100,7 @@
     font-size: 11px; 
     font-weight: 800; 
     cursor: pointer; 
-    transition: all 0.15s ease;
+    transition: filter 0.15s ease;
     display: inline-flex; 
     align-items: center; 
     gap: 3px; 
@@ -109,15 +108,11 @@
 }
 .admin-logout-btn:hover { 
     filter: brightness(1.1);
-    transform: translateY(-1px);
-    box-shadow: 0 4px 10px rgba(239, 68, 68, 0.4);
 }
-.admin-logout-btn:active { transform: translateY(2px) scale(0.96); }
+.admin-logout-btn:active { transform: scale(0.96); }
 
 .admin-gear-btn { 
-    background: rgba(255, 255, 255, 0.3); 
-    backdrop-filter: blur(8px); 
-    -webkit-backdrop-filter: blur(8px); 
+    background: rgba(15, 23, 42, 0.45); 
     border: 1px solid rgba(255,255,255,0.6); 
     border-radius: 12px; 
     width: 38px; 
@@ -126,21 +121,21 @@
     align-items: center; 
     justify-content: center; 
     cursor: pointer; 
-    transition: 0.25s cubic-bezier(0.16, 1, 0.3, 1); 
+    transition: transform 0.2s ease, background-color 0.2s ease; 
     color: white; 
     font-size: 18px; 
-    box-shadow: 0 4px 12px rgba(0,0,0,0.4); 
+    box-shadow: 0 4px 10px rgba(0,0,0,0.35); 
     z-index: 11; 
 }
 .admin-gear-btn:hover { 
-    background: rgba(255, 255, 255, 0.5); 
-    transform: rotate(90deg) scale(1.06); 
+    background: rgba(15, 23, 42, 0.65); 
+    transform: rotate(90deg) scale(1.04); 
 }
 .admin-gear-btn:active { transform: scale(0.92); }
 .admin-gear-btn.active-gear { 
     background: linear-gradient(135deg, #0284c7 0%, #3b82f6 100%); 
     border-color: #fff; 
-    box-shadow: 0 0 16px rgba(2, 132, 199, 0.85); 
+    box-shadow: 0 0 12px rgba(2, 132, 199, 0.75); 
 }
 
 /* BẢNG ĐIỀU KHIỂN ADMIN */
@@ -154,19 +149,17 @@
     max-height: calc(100vh - 55px);
     overflow-y: auto; 
     overflow-x: hidden;
-    background: rgba(255, 255, 255, 0.95); 
-    backdrop-filter: blur(22px); 
-    -webkit-backdrop-filter: blur(22px); 
+    background: rgba(255, 255, 255, 0.98); 
     border-radius: 14px; 
     padding: 6px 10px; 
-    box-shadow: 0 20px 50px -10px rgba(15, 23, 42, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.95); 
+    box-shadow: 0 18px 42px -10px rgba(15, 23, 42, 0.35), 0 0 0 1px rgba(226, 232, 240, 0.95); 
     z-index: 99999; 
-    border: 1px solid rgba(226, 232, 240, 0.85);
+    border: 1px solid rgba(226, 232, 240, 0.9);
     visibility: hidden; 
     opacity: 0; 
     pointer-events: none;
-    transform: translateY(-8px) scale(0.97); 
-    transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1); 
+    transform: translateY(-6px); 
+    transition: opacity 0.16s ease, transform 0.16s ease; 
     transform-origin: top right;
 }
 .admin-popover-panel::-webkit-scrollbar { width: 4px; }
@@ -175,7 +168,7 @@
     visibility: visible; 
     opacity: 1; 
     pointer-events: all; 
-    transform: translateY(0) scale(1); 
+    transform: translateY(0); 
 }
 
 .admin-popover-title { 
@@ -192,7 +185,7 @@
 }
 
 .admin-section-card {
-    background: rgba(255, 255, 255, 0.94);
+    background: #ffffff;
     border: 1.2px solid #e2e8f0;
     border-radius: 8px;
     padding: 3px 6px;
@@ -202,12 +195,12 @@
 }
 
 .admin-redirect-control-box {
-    background: linear-gradient(135deg, rgba(254, 242, 242, 0.95) 0%, rgba(255, 241, 242, 0.95) 100%);
+    background: linear-gradient(135deg, #fef2f2 0%, #fff1f2 100%);
     border: 1.2px solid #fecdd3;
     border-radius: 8px;
     padding: 3px 6px;
     margin-bottom: 3px;
-    box-shadow: 0 1px 4px rgba(225, 29, 72, 0.05);
+    box-shadow: 0 1px 3px rgba(225, 29, 72, 0.05);
 }
 .admin-redirect-toggle-row {
     display: flex;
@@ -252,7 +245,7 @@
     cursor: pointer; 
     color: #475569; 
     background: transparent; 
-    transition: all 0.15s ease; 
+    transition: background-color 0.14s ease, color 0.14s ease; 
     font-family: inherit; 
     white-space: nowrap; 
     text-align: center; 
@@ -294,7 +287,7 @@
     font-weight: 600; 
     color: #0f172a; 
     box-sizing: border-box;
-    transition: border-color 0.15s, box-shadow 0.15s;
+    transition: border-color 0.15s;
     height: 27px;
 }
 .admin-input-group select:focus, 
@@ -330,7 +323,7 @@
     font-weight: 700; 
     color: #1e293b; 
     user-select: none; 
-    transition: all 0.15s ease; 
+    transition: border-color 0.12s ease, background-color 0.12s ease; 
     min-width: 0;
 }
 .cat-checkbox-item:hover { 
@@ -365,7 +358,7 @@
     min-height: 120px;
     overflow-y: auto; 
     padding: 4px; 
-    background: rgba(241, 245, 249, 0.85); 
+    background: #f1f5f9; 
     border-radius: 8px; 
     border: 1.2px solid #cbd5e1; 
     width: 100%; 
@@ -378,19 +371,17 @@
     object-fit: cover; 
     cursor: pointer; 
     border: 1.5px solid transparent; 
-    transition: all 0.15s ease; 
+    transition: border-color 0.12s ease; 
     background: #fff; 
     padding: 1px;
 }
 .avatar-option:hover { 
-    transform: scale(1.18); 
     border-color: #38bdf8;
     z-index: 2;
 }
 .avatar-option.selected { 
     border-color: #0284c7; 
     box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.35); 
-    transform: scale(1.06); 
     background: #e0f2fe;
 }
 
@@ -409,14 +400,14 @@
     cursor: pointer; 
     color: #fff; 
     font-family: inherit; 
-    transition: 0.15s; 
+    transition: filter 0.14s; 
     font-size: 0.78rem; 
     text-align: center; 
 }
 .btn-cancel { background: linear-gradient(135deg, #64748b 0%, #475569 100%); }
 .btn-submit { background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%); }
-.btn-admin:hover { filter: brightness(1.08); transform: translateY(-1px); }
-.btn-admin:active { transform: translateY(2px) scale(0.96); }
+.btn-admin:hover { filter: brightness(1.08); }
+.btn-admin:active { transform: scale(0.97); }
 
 /* 2. KHUNG ẢNH AVATAR THẺ & POPOVER CHỌN AVATAR */
 .exam-thumb-box { 
@@ -429,7 +420,7 @@
     display: flex; 
     align-items: center; 
     justify-content: center;
-    transition: width 0.2s ease, height 0.2s ease;
+    transition: width 0.18s ease, height 0.18s ease;
 }
 .exam-thumb { 
     width: 100%; 
@@ -446,13 +437,12 @@
     left: 0;
     background: #ffffff; 
     border-radius: 16px; 
-    box-shadow: 0 18px 45px rgba(15, 23, 42, 0.32), 0 0 0 1px #cbd5e1;
+    box-shadow: 0 16px 36px rgba(15, 23, 42, 0.28), 0 0 0 1px #cbd5e1;
     border: 1.5px solid #94a3b8; 
     padding: 14px; 
     z-index: 100002 !important;
     width: 320px; 
     max-width: calc(100vw - 36px);
-    animation: popInBadge 0.2s cubic-bezier(0.16, 1, 0.3, 1);
     cursor: default; 
     text-align: left;
 }
@@ -483,7 +473,7 @@
 .size-pill-btn {
     background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 8px;
     padding: 5px 6px; font-size: 11px; font-weight: 800; color: #475569;
-    cursor: pointer; transition: all 0.15s ease; text-align: center;
+    cursor: pointer; transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease; text-align: center;
 }
 .size-pill-btn:hover { border-color: #0284c7; color: #0284c7; background: #f0f9ff; }
 .size-pill-btn.active {
@@ -501,10 +491,10 @@
 }
 .avatar-thumb-wrapper {
     aspect-ratio: 1; border-radius: 10px; border: 2px solid transparent;
-    padding: 2px; cursor: pointer; transition: transform 0.15s ease; background: #fff;
+    padding: 2px; cursor: pointer; transition: border-color 0.12s ease; background: #fff;
     display: flex; align-items: center; justify-content: center;
 }
-.avatar-thumb-wrapper:hover { transform: scale(1.15); border-color: #38bdf8; z-index: 2; }
+.avatar-thumb-wrapper:hover { border-color: #38bdf8; z-index: 2; }
 .avatar-thumb-wrapper.current-selected {
     border-color: #0284c7; background: #e0f2fe; box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.35);
 }
@@ -514,16 +504,14 @@
 
 /* 3. MODAL THỐNG KÊ LƯỢT TRUY CẬP */
 .visit-stats-modal-overlay {
-    position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65);
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    position: fixed; inset: 0; background: rgba(15, 23, 42, 0.78);
     z-index: 999999; display: none; align-items: center; justify-content: center;
-    padding: 14px; animation: fadeInModal 0.2s ease-out;
+    padding: 14px;
 }
 .visit-stats-modal-box {
     background: #ffffff; border-radius: 20px; max-width: 580px; width: 100%;
     max-height: 90vh; overflow-y: auto; box-shadow: 0 25px 60px rgba(15, 23, 42, 0.35);
     border: 1px solid #cbd5e1; padding: 20px 22px; display: flex; flex-direction: column; gap: 14px;
-    animation: popInModal 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .visit-modal-header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1.5px solid #f1f5f9; padding-bottom: 10px; }
 .visit-modal-title { display: flex; align-items: center; gap: 10px; }
@@ -567,7 +555,7 @@
 .hourly-bars-scroll-container { display: flex; align-items: flex-end; gap: 6px; height: 180px; overflow-x: auto; padding: 10px 4px 6px 4px; background: #f8fafc; border-radius: 14px; border: 1px solid #e2e8f0; }
 .hourly-bar-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; min-width: 22px; flex: 1; height: 100%; position: relative; }
 .hourly-bar-track { width: 14px; height: 130px; display: flex; align-items: flex-end; background: #e2e8f0; border-radius: 6px; overflow: hidden; position: relative; }
-.hourly-bar-fill { width: 100%; border-radius: 6px; background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%); transition: height 0.4s ease; min-height: 2px; }
+.hourly-bar-fill { width: 100%; border-radius: 6px; background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%); transition: height 0.3s ease; min-height: 2px; }
 .hourly-bar-col.is-current .hourly-bar-fill { background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%); }
 .hourly-bar-val { font-size: 9.5px; font-weight: 800; color: #0f172a; margin-bottom: 3px; line-height: 1; }
 .hourly-bar-hour { font-size: 10px; font-weight: 700; color: #64748b; margin-top: 5px; }
@@ -578,7 +566,7 @@
 .weekly-row-day { width: 80px; color: #334155; white-space: nowrap; flex-shrink: 0; }
 .weekly-row-day.is-today { color: #0284c7; font-weight: 900; }
 .weekly-row-bar-wrap { flex: 1; height: 16px; background: #e2e8f0; border-radius: 8px; overflow: hidden; position: relative; }
-.weekly-row-bar-fill { height: 100%; background: linear-gradient(90deg, #38bdf8, #0284c7); border-radius: 8px; transition: width 0.4s ease; min-width: 4px; }
+.weekly-row-bar-fill { height: 100%; background: linear-gradient(90deg, #38bdf8, #0284c7); border-radius: 8px; transition: width 0.3s ease; min-width: 4px; }
 .weekly-row-item.is-today .weekly-row-bar-fill { background: linear-gradient(90deg, #34d399, #059669); }
 .weekly-row-count { width: 55px; text-align: right; color: #0f172a; font-weight: 800; font-family: 'Be Vietnam Pro', monospace; }
 .visit-modal-footer { display: flex; align-items: center; justify-content: space-between; border-top: 1.5px solid #f1f5f9; padding-top: 10px; margin-top: 4px; }
@@ -587,10 +575,9 @@
 
 /* 4. MODAL BÀI BÁO PHONG CÁCH DÂN TRÍ */
 .dantri-article-modal {
-    position: fixed; inset: 0; background: rgba(15, 23, 42, 0.72);
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    position: fixed; inset: 0; background: rgba(15, 23, 42, 0.82);
     z-index: 9999999; display: none; align-items: center; justify-content: center;
-    padding: 14px; animation: fadeInModal 0.25s ease-out;
+    padding: 14px;
 }
 .dantri-article-card {
     background: #ffffff; 
@@ -605,7 +592,6 @@
     padding: 22px 24px; 
     display: flex; 
     flex-direction: column;
-    animation: popInModal 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .dantri-modal-top-bar {
     display: flex; align-items: center; justify-content: space-between;
@@ -690,11 +676,11 @@
     padding: 9px 18px;
     border-radius: 10px; 
     text-decoration: none; 
-    transition: 0.2s;
+    transition: filter 0.15s;
     box-shadow: 0 3px 10px rgba(2, 132, 199, 0.3);
 }
 .btn-open-attach:hover { 
-    transform: scale(1.03); 
+    filter: brightness(1.08);
     box-shadow: 0 5px 14px rgba(2, 132, 199, 0.45);
 }
 
@@ -718,8 +704,7 @@
 
 /* 5. MODAL CHUYỂN / COPY LỚP & ĐỔI THỜI GIAN THI */
 .move-modal-overlay { 
-    position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65); 
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); 
+    position: fixed; inset: 0; background: rgba(15, 23, 42, 0.78); 
     z-index: 99999; display: none; align-items: center; justify-content: center; padding: 14px;
 }
 .move-modal-box { 
@@ -737,13 +722,11 @@
 /* 6. MODAL TOÀN MÀN HÌNH BẢNG KẾT QUẢ THI */
 .result-fullscreen-modal {
     position: fixed; inset: 0; width: 100%; height: 100%;
-    background: rgba(15, 23, 42, 0.88);
-    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    background: rgba(15, 23, 42, 0.92);
     z-index: 999999; display: none; flex-direction: column;
-    overflow: hidden; animation: fadeInModal 0.25s ease-out;
+    overflow: hidden;
     font-family: 'Be Vietnam Pro', sans-serif;
 }
-@keyframes fadeInModal { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: scale(1); } }
 .result-modal-header {
     background: #ffffff; padding: 12px 20px;
     display: flex; align-items: center; justify-content: space-between;
@@ -767,72 +750,71 @@
 .result-search-input {
     padding: 8px 14px; border-radius: 20px; border: 1.5px solid #cbd5e1;
     font-family: inherit; font-size: 13px; font-weight: 600; outline: none; width: 130px;
-    transition: 0.2s;
+    transition: border-color 0.15s, width 0.15s;
 }
 .result-search-input:focus { border-color: #8b5cf6; width: 170px; }
 
 #btn-toggle-autorefresh {
-    transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.16s ease, filter 0.16s ease !important;
+    transition: filter 0.15s ease !important;
     user-select: none;
 }
-#btn-toggle-autorefresh:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(56, 189, 248, 0.25); filter: brightness(1.08); }
-#btn-toggle-autorefresh:active { transform: translateY(2px) scale(0.95) !important; box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.4) !important; filter: brightness(0.9); }
+#btn-toggle-autorefresh:hover { filter: brightness(1.08); }
+#btn-toggle-autorefresh:active { transform: scale(0.96) !important; filter: brightness(0.9); }
 
 .btn-refresh-result {
     background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
     color: white; border: none; border-radius: 20px; padding: 8px 14px;
     font-size: 12.5px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px;
-    box-shadow: 0 4px 10px rgba(2, 132, 199, 0.3); 
-    transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.16s ease, filter 0.16s ease;
+    box-shadow: 0 3px 8px rgba(2, 132, 199, 0.25); 
+    transition: filter 0.15s ease;
     user-select: none;
 }
-.btn-refresh-result:hover { transform: translateY(-1px); filter: brightness(1.08); box-shadow: 0 6px 14px rgba(2, 132, 199, 0.4); }
-.btn-refresh-result:active { transform: translateY(2px) scale(0.95) !important; box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.3) !important; filter: brightness(0.92); }
+.btn-refresh-result:hover { filter: brightness(1.08); }
+.btn-refresh-result:active { transform: scale(0.96) !important; filter: brightness(0.92); }
 
 .btn-regrade-exam {
     background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
     color: white; border: none; border-radius: 20px; padding: 8px 14px;
     font-size: 12.5px; font-weight: 800; cursor: pointer; display: flex; align-items: center; gap: 4px;
-    box-shadow: 0 4px 10px rgba(245, 158, 11, 0.3); 
-    transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.16s ease, filter 0.16s ease;
+    box-shadow: 0 3px 8px rgba(245, 158, 11, 0.25); 
+    transition: filter 0.15s ease;
     user-select: none; white-space: nowrap;
 }
-.btn-regrade-exam:hover { transform: translateY(-1px); filter: brightness(1.08); box-shadow: 0 6px 14px rgba(245, 158, 11, 0.45); }
-.btn-regrade-exam:active { transform: translateY(2px) scale(0.95) !important; box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.3) !important; filter: brightness(0.92); }
+.btn-regrade-exam:hover { filter: brightness(1.08); }
+.btn-regrade-exam:active { transform: scale(0.96) !important; filter: brightness(0.92); }
 
 .btn-export-excel {
     background: linear-gradient(135deg, #10b981 0%, #059669 100%);
     color: white; border: none; border-radius: 20px; padding: 8px 13px;
     font-size: 12.5px; font-weight: 800; cursor: pointer; display: flex; align-items: center; gap: 4px;
-    box-shadow: 0 4px 10px rgba(16, 185, 129, 0.3); 
-    transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.16s ease, filter 0.16s ease;
+    box-shadow: 0 3px 8px rgba(16, 185, 129, 0.25); 
+    transition: filter 0.15s ease;
     user-select: none;
 }
-.btn-export-excel:hover { transform: translateY(-1px); filter: brightness(1.08); box-shadow: 0 6px 14px rgba(16, 185, 129, 0.4); }
-.btn-export-excel:active { transform: translateY(2px) scale(0.95) !important; box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.3) !important; filter: brightness(0.92); }
+.btn-export-excel:hover { filter: brightness(1.08); }
+.btn-export-excel:active { transform: scale(0.96) !important; filter: brightness(0.92); }
 
-#btn-result-back-action { transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), background 0.15s ease !important; user-select: none; }
-#btn-result-back-action:hover { background: #bae6fd !important; transform: translateY(-1px); }
-#btn-result-back-action:active { transform: translateY(2px) scale(0.95) !important; background: #7dd3fc !important; }
+#btn-result-back-action { transition: background-color 0.15s ease !important; user-select: none; }
+#btn-result-back-action:hover { background: #bae6fd !important; }
+#btn-result-back-action:active { transform: scale(0.96) !important; background: #7dd3fc !important; }
 
 .table-settings-wrapper { position: relative; display: flex; align-items: center; }
 .btn-table-settings {
     background: #f1f5f9; color: #334155; border: 1.5px solid #cbd5e1;
     width: 36px; height: 36px; border-radius: 50%; font-size: 17px;
     display: flex; align-items: center; justify-content: center; cursor: pointer;
-    transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1); flex-shrink: 0; user-select: none;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease; flex-shrink: 0; user-select: none;
 }
 .btn-table-settings:hover, .btn-table-settings.active {
-    background: #e0f2fe; color: #0284c7; border-color: #0284c7; transform: rotate(60deg) scale(1.08);
-    box-shadow: 0 2px 8px rgba(2, 132, 199, 0.25);
+    background: #e0f2fe; color: #0284c7; border-color: #0284c7;
 }
-.btn-table-settings:active { transform: translateY(2px) scale(0.92) !important; }
+.btn-table-settings:active { transform: scale(0.94) !important; }
 
 .table-settings-popover {
     display: none; position: absolute; top: calc(100% + 10px); right: 0;
     width: 320px; max-width: calc(100vw - 20px); background: #ffffff; border-radius: 18px;
-    box-shadow: 0 20px 48px rgba(15, 23, 42, 0.25), 0 0 0 1px #cbd5e1;
-    padding: 16px; z-index: 9999999; animation: popInBadge 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 18px 40px rgba(15, 23, 42, 0.25), 0 0 0 1px #cbd5e1;
+    padding: 16px; z-index: 9999999;
     font-family: 'Be Vietnam Pro', sans-serif;
 }
 .table-settings-popover.show { display: block; }
@@ -865,11 +847,11 @@
 .btn-close-result-modal {
     background: #f1f5f9; color: #475569; border: 1.5px solid #cbd5e1;
     width: 36px; height: 36px; border-radius: 50%; font-size: 18px; font-weight: 900;
-    display: flex; align-items: center; justify-content: center; cursor: pointer; transition: 0.2s; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center; cursor: pointer; transition: background-color 0.15s; flex-shrink: 0;
     user-select: none;
 }
-.btn-close-result-modal:hover { background: #e2e8f0; color: #0f172a; transform: rotate(90deg); }
-.btn-close-result-modal:active { transform: translateY(2px) scale(0.92); }
+.btn-close-result-modal:hover { background: #e2e8f0; color: #0f172a; }
+.btn-close-result-modal:active { transform: scale(0.92); }
 
 .result-modal-stats-bar {
     background: #f8fafc; padding: 8px 18px; display: flex; align-items: center; gap: 10px;
@@ -881,7 +863,7 @@
 
 /* BẢNG DỮ LIỆU KẾT QUẢ THI */
 .result-modal-body { flex: 1; padding: 14px; overflow: hidden; background: #f1f5f9; display: flex; flex-direction: column; }
-.result-table-card { background: #ffffff; border-radius: 14px; box-shadow: 0 4px 20px rgba(0,0,0,0.06); border: 1.5px solid #cbd5e1; width: 100%; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+.result-table-card { background: #ffffff; border-radius: 14px; box-shadow: 0 4px 16px rgba(0,0,0,0.06); border: 1.5px solid #cbd5e1; width: 100%; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
 .result-table-scroll-wrap { overflow: auto; width: 100%; height: 100%; flex: 1; }
 
 .result-table {
@@ -906,9 +888,9 @@
     color: #ffffff; border: 1px solid #93c5fd; border-radius: 8px;
     padding: 5px 8px; font-size: 11.5px; font-weight: 800; cursor: pointer;
     width: 100%; display: flex; align-items: center; justify-content: space-between;
-    gap: 4px; box-shadow: 0 2px 6px rgba(2, 132, 199, 0.25); transition: all 0.2s; text-align: left;
+    gap: 4px; box-shadow: 0 2px 6px rgba(2, 132, 199, 0.25); transition: filter 0.15s; text-align: left;
 }
-.btn-exam-picker:hover { filter: brightness(1.08); transform: translateY(-1px); }
+.btn-exam-picker:hover { filter: brightness(1.08); }
 .btn-exam-picker-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .exam-picker-menu {
     display: none; position: absolute; top: calc(100% + 4px); left: 0;
@@ -919,7 +901,7 @@
 .exam-picker-menu.show { display: flex; flex-direction: column; gap: 3px; }
 .exam-picker-item {
     padding: 7px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; color: #1e293b;
-    cursor: pointer; display: flex; align-items: center; gap: 8px; transition: background 0.15s;
+    cursor: pointer; display: flex; align-items: center; gap: 8px; transition: background-color 0.12s;
     white-space: normal; line-height: 1.3;
 }
 .exam-picker-item:hover { background: #f0fdf4; color: #047857; }
@@ -928,7 +910,7 @@
 .resizer { position: absolute; top: 0; right: 0; width: 7px; cursor: col-resize; user-select: none; height: 100%; z-index: 40; touch-action: none; }
 .resizer:hover, .resizer.resizing { background: #38bdf8; opacity: 0.9; }
 
-.result-table tbody tr { border-bottom: 1px solid #cbd5e1; transition: background 0.15s ease; }
+.result-table tbody tr { border-bottom: 1px solid #cbd5e1; }
 .result-table tbody tr:nth-child(odd) td { background-color: #ffffff; }
 .result-table tbody tr:nth-child(even) td { background-color: #eaf1f8; }
 .result-table tbody tr:hover td { background-color: #bae6fd !important; }
@@ -969,9 +951,9 @@
     display: inline-flex; align-items: center; justify-content: center; gap: 4px;
     background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%); color: #ffffff;
     border: none; padding: 3px 9px; border-radius: 14px; font-size: 0.9em; font-weight: 800;
-    cursor: pointer; box-shadow: 0 2px 6px rgba(109, 40, 217, 0.3); transition: all 0.2s ease;
+    cursor: pointer; box-shadow: 0 2px 5px rgba(109, 40, 217, 0.25); transition: filter 0.15s ease;
 }
-.btn-attempt-trigger:hover { transform: scale(1.06); box-shadow: 0 4px 12px rgba(109, 40, 217, 0.45); }
+.btn-attempt-trigger:hover { filter: brightness(1.08); }
 .btn-attempt-trigger.active { background: linear-gradient(135deg, #ec4899 0%, #be185d 100%); }
 .attempt-dropdown-menu {
     display: none; position: absolute; top: 100%; left: 50%; transform: translateX(-50%);
@@ -979,20 +961,19 @@
     box-shadow: 0 12px 30px rgba(15, 23, 42, 0.25), 0 0 0 1px #e2e8f0;
     z-index: 999999; padding: 6px; margin-top: 4px;
 }
-.attempt-dropdown-menu.show { display: flex; flex-direction: column; gap: 3px; animation: popInBadge 0.18s ease-out; }
+.attempt-dropdown-menu.show { display: flex; flex-direction: column; gap: 3px; }
 .attempt-menu-item {
     padding: 6px 10px; border-radius: 8px; font-size: 11.5px; font-weight: 700; color: #1e293b;
     cursor: pointer; display: flex; align-items: center; justify-content: space-between;
-    gap: 6px; transition: 0.15s; text-align: left;
+    gap: 6px; transition: background-color 0.12s; text-align: left;
 }
 .attempt-menu-item:hover { background: #f3e8ff; color: #6d28d9; }
 .attempt-menu-item.selected { background: #ede9fe; color: #7c3aed; font-weight: 900; }
 
 .status-pill { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 20px; font-size: 0.9em; font-weight: 800; white-space: nowrap; }
 .status-done { background: #dcfce7; color: #15803d; border: 1.5px solid #86efac; }
-.status-doing { background: #fef9c3; color: #a16207; border: 1.5px solid #fde047; animation: pulseDoing 1.4s infinite; }
+.status-doing { background: #fef9c3; color: #a16207; border: 1.5px solid #fde047; }
 .status-pending { background: #fee2e2; color: #b91c1c; border: 1.5px solid #fca5a5; }
-@keyframes pulseDoing { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(234, 179, 8, 0.4); } 50% { transform: scale(1.03); box-shadow: 0 0 0 4px rgba(234, 179, 8, 0.2); } }
 
 .td-score { text-align: center; font-weight: 900; font-size: 1.05em;}
 .score-pill-high { color: #15803d; background: #dcfce7; padding: 3px 8px; border-radius: 6px; border: 1px solid #86efac; font-weight: 900; }
@@ -1015,36 +996,30 @@
     height: 100% !important;
 }
 
-/* 7. MODAL ĐĂNG NHẬP PHÒNG THI DÀNH CHO HỌC SINH (TRONG SUỐT HIỆN ĐẠI GLASSMORPHISM) */
+/* 7. MODAL ĐĂNG NHẬP PHÒNG THI DÀNH CHO HỌC SINH (BỎ BLUR NẶNG ĐỂ NHẸ GPU) */
 #student-login-modal.student-glass-overlay {
-    background: rgba(15, 23, 42, 0.42);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    background: rgba(15, 23, 42, 0.68);
 }
 .student-login-box {
-    background: linear-gradient(145deg, rgba(255, 255, 255, 0.58) 0%, rgba(235, 248, 255, 0.42) 100%);
-    backdrop-filter: blur(22px) saturate(165%);
-    -webkit-backdrop-filter: blur(22px) saturate(165%);
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.94) 0%, rgba(235, 248, 255, 0.92) 100%);
     border-radius: 26px;
     padding: 26px 24px;
     max-width: 445px;
     width: 100%;
-    border: 1.5px solid rgba(255, 255, 255, 0.72);
-    box-shadow: 0 25px 60px rgba(15, 23, 42, 0.34), inset 0 1px 1px rgba(255, 255, 255, 0.85);
-    animation: popInModal 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+    border: 1.5px solid rgba(255, 255, 255, 0.85);
+    box-shadow: 0 24px 55px rgba(15, 23, 42, 0.34);
     position: relative;
     font-family: 'Be Vietnam Pro', 'Segoe UI', Arial, sans-serif;
 }
-@keyframes popInModal { from { opacity: 0; transform: scale(0.92) translateY(12px); } to { opacity: 1; transform: scale(1) translateY(0); } }
 .student-login-header { text-align: center; margin-bottom: 14px; }
 .student-login-icon { 
     width: 52px; height: 52px; margin: 0 auto 10px auto; border-radius: 14px; 
-    background: linear-gradient(135deg, rgba(2, 132, 199, 0.92) 0%, rgba(56, 189, 248, 0.92) 100%); 
+    background: linear-gradient(135deg, rgba(2, 132, 199, 0.95) 0%, rgba(56, 189, 248, 0.95) 100%); 
     display: flex; align-items: center; justify-content: center; font-size: 24px; color: #fff; 
-    box-shadow: 0 8px 20px rgba(2, 132, 199, 0.35);
+    box-shadow: 0 8px 18px rgba(2, 132, 199, 0.3);
     border: 1px solid rgba(255, 255, 255, 0.55);
 }
-.student-login-title { font-size: 18px; font-weight: 900; color: #0f172a; margin-bottom: 4px; letter-spacing: -0.2px; text-shadow: 0 1px 2px rgba(255, 255, 255, 0.65); }
+.student-login-title { font-size: 18px; font-weight: 900; color: #0f172a; margin-bottom: 4px; letter-spacing: -0.2px; }
 .student-login-sub { 
     font-size: 13px; font-weight: 800; color: #1e293b; line-height: 1.4; 
     max-height: 40px; overflow: hidden; text-overflow: ellipsis; 
@@ -1053,9 +1028,7 @@
 
 .st-modal-time-box {
     margin: 12px auto 14px auto;
-    background: rgba(255, 251, 235, 0.72);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    background: #fffbeb;
     border: 1.5px solid rgba(253, 186, 116, 0.85);
     border-radius: 14px;
     padding: 10px 14px;
@@ -1064,7 +1037,7 @@
     font-weight: 700;
     line-height: 1.45;
     text-align: center;
-    box-shadow: 0 4px 12px rgba(249, 115, 22, 0.1);
+    box-shadow: 0 3px 10px rgba(249, 115, 22, 0.08);
 }
 .st-modal-time-box .time-row-limit { font-weight: 800; color: #c2410c; font-size: 13px; margin-bottom: 3px; }
 .st-modal-time-box .time-row-limit b { font-weight: 900; color: #b91c1c; }
@@ -1081,26 +1054,23 @@
 .st-input-field {
     width: 100%;
     padding: 10.5px 36px 10.5px 38px;
-    background: rgba(255, 255, 255, 0.65);
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
-    border: 1.5px solid rgba(255, 255, 255, 0.82);
+    background: #ffffff;
+    border: 1.5px solid #cbd5e1;
     border-radius: 11px;
     outline: none;
     font-family: inherit;
     font-size: 13.5px;
     font-weight: 700;
     color: #0f172a;
-    transition: all 0.2s ease;
-    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .st-input-field::placeholder { color: #64748b; font-weight: 600; }
 .st-input-field:focus {
     border-color: #0284c7;
-    background: rgba(255, 255, 255, 0.94);
+    background: #ffffff;
     box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.18);
 }
-.st-eye-btn { position: absolute; right: 10px; background: transparent; border: none; cursor: pointer; font-size: 16px; opacity: 0.7; transition: 0.2s; padding: 0; z-index: 2; }
+.st-eye-btn { position: absolute; right: 10px; background: transparent; border: none; cursor: pointer; font-size: 16px; opacity: 0.7; transition: opacity 0.15s; padding: 0; z-index: 2; }
 .st-eye-btn:hover { opacity: 1; }
 
 /* HÀNG MẬT KHẨU + NÚT ĐỔI MẬT KHẨU BÊN CẠNH */
@@ -1110,7 +1080,7 @@
     gap: 7px;
 }
 .st-btn-change-pass-inline {
-    background: rgba(255, 255, 255, 0.72);
+    background: #ffffff;
     border: 1.5px solid rgba(2, 132, 199, 0.45);
     color: #0369a1;
     border-radius: 11px;
@@ -1120,26 +1090,24 @@
     cursor: pointer;
     white-space: nowrap;
     flex-shrink: 0;
-    transition: all 0.16s ease;
+    transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
     font-family: inherit;
-    box-shadow: 0 2px 6px rgba(2, 132, 199, 0.1);
+    box-shadow: 0 2px 5px rgba(2, 132, 199, 0.08);
 }
 .st-btn-change-pass-inline:hover {
     background: #0284c7;
     color: #ffffff;
     border-color: #0284c7;
-    transform: translateY(-1px);
 }
 .st-btn-change-pass-inline:active { transform: scale(0.96); }
 
 /* KHUNG ĐỔI MẬT KHẨU HỌC SINH */
 .st-change-pass-panel {
-    background: rgba(255, 255, 255, 0.62);
-    border: 1.5px solid rgba(255, 255, 255, 0.85);
+    background: #f8fafc;
+    border: 1.5px solid #cbd5e1;
     border-radius: 16px;
     padding: 12px 14px;
     margin-top: 6px;
-    animation: popInModal 0.2s ease;
 }
 .st-cp-header {
     display: flex;
@@ -1153,7 +1121,7 @@
     border-bottom: 1px solid rgba(148, 163, 184, 0.35);
 }
 .st-cp-close {
-    background: rgba(255, 255, 255, 0.8);
+    background: #ffffff;
     border: 1px solid #cbd5e1;
     border-radius: 8px;
     padding: 3px 9px;
@@ -1172,17 +1140,17 @@
     margin-bottom: 9px;
     text-align: center;
 }
-.st-cp-msg.is-err { background: rgba(254, 242, 242, 0.95); color: #dc2626; border: 1px solid #fecaca; }
-.st-cp-msg.is-ok { background: rgba(240, 253, 244, 0.95); color: #15803d; border: 1px solid #86efac; }
+.st-cp-msg.is-err { background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; }
+.st-cp-msg.is-ok { background: #f0fdf4; color: #15803d; border: 1px solid #86efac; }
 
-.st-error-box { display: none; padding: 8px 12px; border-radius: 10px; background: rgba(254, 242, 242, 0.92); border: 1px solid #fecaca; color: #dc2626; font-size: 12px; font-weight: 700; margin-bottom: 12px; text-align: center; }
+.st-error-box { display: none; padding: 8px 12px; border-radius: 10px; background: #fef2f2; border: 1px solid #fecaca; color: #dc2626; font-size: 12px; font-weight: 700; margin-bottom: 12px; text-align: center; }
 .st-btn-row { display: flex; gap: 10px; margin-top: 16px; }
-.st-btn { flex: 1; padding: 12px; border-radius: 12px; border: none; font-size: 14px; font-weight: 800; cursor: pointer; font-family: inherit; transition: all 0.15s ease; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-.st-btn-cancel { background: rgba(255, 255, 255, 0.72); color: #334155; border: 1px solid rgba(203, 213, 225, 0.9); }
-.st-btn-cancel:hover { background: rgba(241, 245, 249, 0.95); color: #0f172a; }
-.st-btn-submit { background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%); color: #ffffff; box-shadow: 0 6px 18px rgba(2, 132, 199, 0.35); }
-.st-btn-submit:hover { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(2, 132, 199, 0.45); }
-.st-btn:active { transform: translateY(2px) scale(0.96); }
+.st-btn { flex: 1; padding: 12px; border-radius: 12px; border: none; font-size: 14px; font-weight: 800; cursor: pointer; font-family: inherit; transition: background-color 0.14s ease, filter 0.14s ease; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.st-btn-cancel { background: #ffffff; color: #334155; border: 1px solid #cbd5e1; }
+.st-btn-cancel:hover { background: #f1f5f9; color: #0f172a; }
+.st-btn-submit { background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%); color: #ffffff; box-shadow: 0 5px 14px rgba(2, 132, 199, 0.3); }
+.st-btn-submit:hover { filter: brightness(1.08); }
+.st-btn:active { transform: scale(0.97); }
 .switch-mode-hint { text-align: center; margin-top: 12px; font-size: 12.5px; color: #64748b; font-weight: 600; }
 .switch-mode-link { color: var(--primary-blue); font-weight: 800; text-decoration: none; cursor: pointer; }
 .switch-mode-link:hover { text-decoration: underline; }
@@ -1202,17 +1170,15 @@
     gap: 4px;
     box-shadow: 0 1px 4px rgba(79, 70, 229, 0.25);
     text-decoration: none;
-    transition: all 0.15s ease;
+    transition: filter 0.14s ease;
     user-select: none;
     white-space: nowrap;
 }
 .btn-tuluan-modal-trigger:hover {
-    filter: brightness(1.12);
-    transform: translateY(-1px);
-    box-shadow: 0 3px 8px rgba(79, 70, 229, 0.35);
+    filter: brightness(1.1);
 }
 .btn-tuluan-modal-trigger:active {
-    transform: translateY(2px) scale(0.96);
+    transform: scale(0.96);
 }
 
 .tuluan-modal-card {
@@ -1227,7 +1193,6 @@
     border: 1.5px solid #cbd5e1;
     display: flex;
     flex-direction: column;
-    animation: popInModal 0.25s cubic-bezier(0.16, 1, 0.3, 1);
     box-sizing: border-box;
 }
 
@@ -1347,7 +1312,7 @@
     outline: none;
     width: 180px !important;
     height: 30px !important;
-    transition: all 0.2s;
+    transition: border-color 0.15s, width 0.15s;
     background: #fff;
     box-sizing: border-box;
 }
@@ -1370,7 +1335,7 @@
     font-weight: 800;
     color: #475569;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: border-color 0.14s ease, color 0.14s ease;
     font-family: inherit;
     line-height: 1.2;
 }
@@ -1417,7 +1382,6 @@
 }
 .tuluan-table tbody tr {
     border-bottom: 1px solid #e2e8f0;
-    transition: background 0.15s ease;
 }
 .tuluan-table tbody tr:nth-child(even) td {
     background: #f8fafc;
@@ -1502,15 +1466,13 @@
     border: 1.5px solid #cbd5e1;
     cursor: pointer;
     box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-    transition: transform 0.15s ease, border-color 0.15s ease;
+    transition: border-color 0.14s ease;
     flex-shrink: 0;
     background: #f1f5f9;
 }
 .tuluan-img-thumbnail-item:hover {
-    transform: scale(1.15);
     border-color: #0284c7;
     z-index: 5;
-    box-shadow: 0 4px 10px rgba(2, 132, 199, 0.3);
 }
 .tuluan-img-thumbnail-item img {
     width: 100%;
@@ -1563,15 +1525,14 @@
     align-items: center;
     gap: 4px;
     box-shadow: 0 2px 6px rgba(2, 132, 199, 0.25);
-    transition: all 0.15s ease;
+    transition: filter 0.14s ease;
     white-space: nowrap;
 }
 .btn-tuluan-upload-row:hover {
     filter: brightness(1.1);
-    transform: translateY(-1px);
 }
 .btn-tuluan-upload-row:active {
-    transform: translateY(2px) scale(0.96);
+    transform: scale(0.96);
 }
 
 .tuluan-modal-footer {
@@ -1587,15 +1548,12 @@
 .tuluan-lightbox-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(15, 23, 42, 0.92);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    background: rgba(15, 23, 42, 0.94);
     z-index: 10000000;
     display: none;
     align-items: center;
     justify-content: center;
     padding: 16px;
-    animation: fadeInModal 0.2s ease-out;
 }
 .tuluan-lightbox-content {
     background: #0f172a;
@@ -1712,9 +1670,7 @@
 .qlhs-modal-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(15, 23, 42, 0.78);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    background: rgba(15, 23, 42, 0.82);
     z-index: 10000010;
     display: none;
     align-items: center;
@@ -1736,7 +1692,6 @@
     flex-direction: column;
     overflow: hidden;
     font-family: 'Be Vietnam Pro', 'Segoe UI', Arial, sans-serif;
-    animation: popInModal 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .qlhs-modal-header {
     background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
@@ -1846,11 +1801,11 @@
     align-items: center;
     gap: 4px;
     font-family: inherit;
-    transition: all 0.15s ease;
+    transition: filter 0.14s ease;
     white-space: nowrap;
     flex-shrink: 0;
 }
-.qlhs-btn:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
+.qlhs-btn:hover:not(:disabled) { filter: brightness(1.08); }
 .qlhs-btn:active:not(:disabled) { transform: scale(0.96); }
 .qlhs-btn-undo {
     background: linear-gradient(135deg, #475569, #334155);
@@ -1915,7 +1870,7 @@
     gap: 5px;
     white-space: nowrap;
     font-family: inherit;
-    transition: all 0.14s ease;
+    transition: background-color 0.12s ease, color 0.12s ease;
     flex-shrink: 0;
 }
 .qlhs-sheet-tab:hover { background: #ffffff; color: #0284c7; }
@@ -1997,7 +1952,7 @@
     width: 2px;
     background: rgba(148, 163, 184, 0.45);
     border-radius: 2px;
-    transition: background 0.15s, width 0.15s;
+    transition: background-color 0.15s, width 0.15s;
 }
 .qlhs-col-resizer:hover::after,
 .qlhs-col-resizer.is-resizing::after {
@@ -2047,7 +2002,7 @@
     color: #0f172a;
     font-family: inherit;
     outline: none;
-    transition: all 0.12s;
+    transition: border-color 0.12s, background-color 0.12s;
     text-overflow: ellipsis;
 }
 .qlhs-cell-input:hover { border-color: #cbd5e1; background: rgba(255, 255, 255, 0.8); }
@@ -2091,7 +2046,7 @@
     font-weight: 800;
     cursor: pointer;
     font-family: inherit;
-    transition: all 0.14s;
+    transition: background-color 0.14s, color 0.14s;
     white-space: nowrap;
 }
 .qlhs-row-reset { background: #fffbeb; color: #b45309; border-color: #fde68a; }
