@@ -28,7 +28,6 @@ html, body {
     overflow-x: hidden !important; 
     font-family: 'Be Vietnam Pro', 'Segoe UI', Arial, sans-serif; 
     background: linear-gradient(135deg, #f0f4f8 0%, #e2e8f0 100%);
-    background-attachment: fixed;
     color: var(--text-main); 
     margin: 0; padding: 0; 
     line-height: 1.45; font-size: 15px; 
@@ -51,14 +50,12 @@ html, body {
     border: 2px solid rgba(255, 215, 0, 0.35); position: relative; z-index: 100;
 }
 .top-banner-img-wrap { width:100%; height:100%; position:absolute; inset:0; border-radius:16px; overflow:hidden;}
-.top-banner-img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1); filter: brightness(1.15) contrast(1.05); }
-.top-banner-box:hover .top-banner-img { transform: scale(1.03); }
+.top-banner-img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.35s ease; filter: brightness(1.15) contrast(1.05); }
+.top-banner-box:hover .top-banner-img { transform: scale(1.02); }
 .banner-overlay { position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(15,23,42,0.15) 0%, rgba(15,23,42,0.55) 100%); pointer-events: none; border-radius:16px;}
-.banner-avatar { position: absolute; top: 12px; left: 14px; width: 54px; height: 54px; border-radius: 14px; object-fit: cover; border: 2.5px solid #ffffff; box-shadow: 0 0 16px rgba(255, 255, 255, 0.9), 0 4px 10px rgba(0,0,0,0.3); z-index: 2; filter: brightness(1.2) contrast(1.05); animation: pulseAvatar 3s ease-in-out infinite; }
-@keyframes pulseAvatar { 0%, 100% { transform: scale(1); box-shadow: 0 0 12px rgba(255,255,255,0.7); } 50% { transform: scale(1.06); box-shadow: 0 0 20px rgba(255,255,255,1); } }
-.banner-title { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 2; font-size: 13.5px; font-weight: 800; color: #ffffff; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8), 0 0 12px rgba(2, 132, 199, 0.8); letter-spacing: 0.3px; white-space: nowrap; pointer-events: none; text-align: center; background: rgba(15, 23, 42, 0.6); padding: 6px 16px; border-radius: 12px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,0.35); }
-.banner-rocket { position: absolute; top: 12px; right: 14px; font-size: 26px; animation: flyRocket 4s ease-in-out infinite; z-index: 2; filter: drop-shadow(0 4px 8px rgba(0,0,0,0.5)); }
-@keyframes flyRocket { 0%, 100% { transform: translateY(0px) rotate(0deg) scale(1); } 50% { transform: translateY(-8px) rotate(-10deg) scale(1.1); } }
+.banner-avatar { position: absolute; top: 12px; left: 14px; width: 54px; height: 54px; border-radius: 14px; object-fit: cover; border: 2.5px solid #ffffff; box-shadow: 0 0 14px rgba(255, 255, 255, 0.75), 0 4px 10px rgba(0,0,0,0.3); z-index: 2; filter: brightness(1.15) contrast(1.05); }
+.banner-title { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 2; font-size: 13.5px; font-weight: 800; color: #ffffff; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8), 0 0 12px rgba(2, 132, 199, 0.8); letter-spacing: 0.3px; white-space: nowrap; pointer-events: none; text-align: center; background: rgba(15, 23, 42, 0.78); padding: 6px 16px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.35); }
+.banner-rocket { position: absolute; top: 12px; right: 14px; font-size: 26px; z-index: 2; }
 .banner-watermark { position: absolute; bottom: 10px; left: 16px; z-index: 2; font-size: 20px; font-weight: 900; letter-spacing: 2px; color: rgba(255, 255, 255, 0.95); text-shadow: 2px 2px 6px rgba(0, 0, 0, 0.9); pointer-events: none; user-select: none; }
 
 .section-header-title { font-size: 16px; font-weight: 800; margin: 14px 0 8px 0; display: flex; align-items: center; gap: 8px; padding-left: 4px; }
@@ -76,7 +73,7 @@ html, body {
     gap: 10px; 
     width: 100%; 
     margin-bottom: 10px; 
-    transition: margin-bottom 0.2s ease;
+    transition: margin-bottom 0.16s ease;
 }
 
 /* KHI CÓ TAB ĐƯỢC CHỌN: TRIỆT TIÊU KẼ HỞ ĐỂ NỐI LIỀN VÀO PANEL */
@@ -87,14 +84,12 @@ html, body {
 .dantri-nav-btn { 
     display: inline-flex; align-items: center; justify-content: center; gap: 6px; 
     padding: 10px 10px; min-height: 44px; font-size: 13.5px; font-weight: 800; 
-    color: #1e293b; background: rgba(255, 255, 255, 0.95); 
+    color: #1e293b; background: rgba(255, 255, 255, 0.96); 
     border-radius: 13px;
     cursor: pointer; text-transform: none; 
     user-select: none; flex-shrink: 0; font-family: inherit; 
-    box-shadow: 0 4px 10px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 -2px 0 rgba(0, 0, 0, 0.05);
-    transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1), 
-                box-shadow 0.15s cubic-bezier(0.16, 1, 0.3, 1), 
-                background 0.2s ease, border-color 0.2s ease, opacity 0.2s ease;
+    box-shadow: 0 3px 8px rgba(15, 23, 42, 0.06);
+    transition: transform 0.14s ease, background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
     position: relative;
 }
 
@@ -104,14 +99,13 @@ html, body {
     border-radius: 14px;
 }
 .dantri-nav-btn:hover { 
-    transform: translateY(-2px); 
-    box-shadow: 0 7px 18px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.95); 
+    transform: translateY(-1px); 
+    box-shadow: 0 6px 14px rgba(15, 23, 42, 0.1); 
 }
 .dantri-nav-btn:active { 
-    transform: translateY(2px) scale(0.975) !important; 
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.15), inset 0 2px 4px rgba(0, 0, 0, 0.15) !important; 
+    transform: translateY(1.5px) scale(0.98) !important; 
 }
-.dantri-nav-btn .caret-icon { font-size: 11px; transition: transform 0.22s ease; color: inherit; opacity: 0.8; flex-shrink: 0; }
+.dantri-nav-btn .caret-icon { font-size: 11px; transition: transform 0.18s ease; color: inherit; opacity: 0.8; flex-shrink: 0; }
 .dantri-nav-btn.active .caret-icon { transform: rotate(180deg); opacity: 1; }
 
 /* KHI CÓ TAB ACTIVE: CÁC TAB CÒN LẠI HƠI MỜ ĐỂ LÀM NỔI BẬT TAB ĐANG MỞ */
@@ -145,7 +139,6 @@ html, body {
     border-top: 8px solid currentColor;
     z-index: 35;
     pointer-events: none;
-    filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.15));
 }
 
 /* ========================================================= */
@@ -156,120 +149,120 @@ html, body {
 #daythem-nav-bar .cat-btn-them-10,
 #daythem-nav-bar .dantri-nav-btn:nth-child(1) {
     background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
-    border: 1.5px solid #38bdf8; color: #0284c7; box-shadow: 0 4px 12px rgba(14, 165, 233, 0.18);
+    border: 1.5px solid #38bdf8; color: #0284c7; box-shadow: 0 3px 10px rgba(14, 165, 233, 0.14);
 }
 #daythem-nav-bar .cat-btn-them-10.active,
 #daythem-nav-bar .dantri-nav-btn:nth-child(1).active {
     background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%) !important; 
     color: #ffffff !important; 
     border-color: #0284c7 !important;
-    box-shadow: 0 -4px 16px rgba(2, 132, 199, 0.35) !important;
+    box-shadow: 0 -3px 12px rgba(2, 132, 199, 0.25) !important;
 }
 
 /* 2. THÊM 11 (WARM ORANGE / AMBER) */
 #daythem-nav-bar .cat-btn-them-11,
 #daythem-nav-bar .dantri-nav-btn:nth-child(2) {
     background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%);
-    border: 1.5px solid #fb923c; color: #c2410c; box-shadow: 0 4px 12px rgba(249, 115, 22, 0.18);
+    border: 1.5px solid #fb923c; color: #c2410c; box-shadow: 0 3px 10px rgba(249, 115, 22, 0.14);
 }
 #daythem-nav-bar .cat-btn-them-11.active,
 #daythem-nav-bar .dantri-nav-btn:nth-child(2).active {
     background: linear-gradient(135deg, #ea580c 0%, #c2410c 100%) !important; 
     color: #ffffff !important; 
     border-color: #ea580c !important;
-    box-shadow: 0 -4px 16px rgba(234, 88, 12, 0.35) !important;
+    box-shadow: 0 -3px 12px rgba(234, 88, 12, 0.25) !important;
 }
 
 /* 3. THÊM 12 (PURPLE AMETHYST) */
 #daythem-nav-bar .cat-btn-them-12,
 #daythem-nav-bar .dantri-nav-btn:nth-child(3) {
     background: linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%);
-    border: 1.5px solid #c084fc; color: #7e22ce; box-shadow: 0 4px 12px rgba(168, 85, 247, 0.18);
+    border: 1.5px solid #c084fc; color: #7e22ce; box-shadow: 0 3px 10px rgba(168, 85, 247, 0.14);
 }
 #daythem-nav-bar .cat-btn-them-12.active,
 #daythem-nav-bar .dantri-nav-btn:nth-child(3).active {
     background: linear-gradient(135deg, #9333ea 0%, #6b21a8 100%) !important; 
     color: #ffffff !important; 
     border-color: #9333ea !important;
-    box-shadow: 0 -4px 16px rgba(147, 51, 234, 0.35) !important;
+    box-shadow: 0 -3px 12px rgba(147, 51, 234, 0.25) !important;
 }
 
 /* 4. LỚP 11A (EMERALD GREEN) */
 #chinhkhoa-row1-bar .cat-btn-lop-11a,
 #chinhkhoa-row1-bar .dantri-nav-btn:nth-child(1) {
     background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
-    border: 1.5px solid #4ade80; color: #15803d; box-shadow: 0 4px 12px rgba(34, 197, 94, 0.18);
+    border: 1.5px solid #4ade80; color: #15803d; box-shadow: 0 3px 10px rgba(34, 197, 94, 0.14);
 }
 #chinhkhoa-row1-bar .cat-btn-lop-11a.active,
 #chinhkhoa-row1-bar .dantri-nav-btn:nth-child(1).active {
     background: linear-gradient(135deg, #16a34a 0%, #15803d 100%) !important; 
     color: #ffffff !important; 
     border-color: #16a34a !important;
-    box-shadow: 0 -4px 16px rgba(22, 163, 74, 0.35) !important;
+    box-shadow: 0 -3px 12px rgba(22, 163, 74, 0.25) !important;
 }
 
 /* 5. LỚP 11C (ROSE RED) */
 #chinhkhoa-row1-bar .cat-btn-lop-11c,
 #chinhkhoa-row1-bar .dantri-nav-btn:nth-child(2) {
     background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%);
-    border: 1.5px solid #fb7185; color: #be123c; box-shadow: 0 4px 12px rgba(244, 63, 94, 0.18);
+    border: 1.5px solid #fb7185; color: #be123c; box-shadow: 0 3px 10px rgba(244, 63, 94, 0.14);
 }
 #chinhkhoa-row1-bar .cat-btn-lop-11c.active,
 #chinhkhoa-row1-bar .dantri-nav-btn:nth-child(2).active {
     background: linear-gradient(135deg, #e11d48 0%, #be123c 100%) !important; 
     color: #ffffff !important; 
     border-color: #e11d48 !important;
-    box-shadow: 0 -4px 16px rgba(225, 29, 72, 0.35) !important;
+    box-shadow: 0 -3px 12px rgba(225, 29, 72, 0.25) !important;
 }
 
 /* 6. LỚP 10P (GOLDEN SUN) */
 #chinhkhoa-row1-bar .cat-btn-lop-10p,
 #chinhkhoa-row1-bar .dantri-nav-btn:nth-child(3) {
     background: linear-gradient(135deg, #fefce8 0%, #fef9c3 100%);
-    border: 1.5px solid #facc15; color: #854d0e; box-shadow: 0 4px 12px rgba(234, 179, 8, 0.18);
+    border: 1.5px solid #facc15; color: #854d0e; box-shadow: 0 3px 10px rgba(234, 179, 8, 0.14);
 }
 #chinhkhoa-row1-bar .cat-btn-lop-10p.active,
 #chinhkhoa-row1-bar .dantri-nav-btn:nth-child(3).active {
     background: linear-gradient(135deg, #ca8a04 0%, #854d0e 100%) !important; 
     color: #ffffff !important; 
     border-color: #ca8a04 !important;
-    box-shadow: 0 -4px 16px rgba(202, 138, 4, 0.35) !important;
+    box-shadow: 0 -3px 12px rgba(202, 138, 4, 0.25) !important;
 }
 
 /* 7. LỚP 11E (TEAL) */
 .dantri-nav-btn.lop11e-btn {
     background: linear-gradient(135deg, #f0fdfa 0%, #ccfbf1 100%);
-    border: 1.5px solid #2dd4bf; color: #0f766e; box-shadow: 0 4px 12px rgba(20, 184, 166, 0.18);
+    border: 1.5px solid #2dd4bf; color: #0f766e; box-shadow: 0 3px 10px rgba(20, 184, 166, 0.14);
 }
 .dantri-nav-btn.lop11e-btn.active {
     background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%) !important; 
     color: #ffffff !important; 
     border-color: #0d9488 !important;
-    box-shadow: 0 -4px 16px rgba(13, 148, 136, 0.35) !important;
+    box-shadow: 0 -3px 12px rgba(13, 148, 136, 0.25) !important;
 }
 
 /* 8. HSG TOÁN 11 (AMBER GOLD) */
 .dantri-nav-btn.hsg-gold-btn { 
     background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
-    border: 1.5px solid #fde047; color: #b45309; box-shadow: 0 4px 12px rgba(245, 158, 11, 0.25); 
+    border: 1.5px solid #fde047; color: #b45309; box-shadow: 0 3px 10px rgba(245, 158, 11, 0.2); 
 }
 .dantri-nav-btn.hsg-gold-btn.active {
     background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%) !important; 
     color: #ffffff !important; 
     border-color: #f59e0b !important;
-    box-shadow: 0 -4px 16px rgba(245, 158, 11, 0.35) !important;
+    box-shadow: 0 -3px 12px rgba(245, 158, 11, 0.25) !important;
 }
 
 /* 9. NỘP TỰ LUẬN DRIVE (VIOLET) */
 .dantri-nav-btn.padlet-purple-btn { 
     background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%);
-    border: 1.5px solid #c084fc; color: #7c3aed; box-shadow: 0 4px 12px rgba(139, 92, 246, 0.25); 
+    border: 1.5px solid #c084fc; color: #7c3aed; box-shadow: 0 3px 10px rgba(139, 92, 246, 0.2); 
 }
 .dantri-nav-btn.padlet-purple-btn.active {
     background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%) !important; 
     color: #ffffff !important; 
     border-color: #8b5cf6 !important;
-    box-shadow: 0 -4px 16px rgba(139, 92, 246, 0.35) !important;
+    box-shadow: 0 -3px 12px rgba(139, 92, 246, 0.25) !important;
 }
 
 #dantri-nav-bar .dantri-nav-btn { min-height: 42px; padding: 6px 12px; font-size: 13px; border-radius: 11px; margin-right: 8px;}
@@ -278,27 +271,23 @@ html, body {
 }
 
 /* ========================================================= */
-/* BẢNG DANH SÁCH ĐỀ THI XÒE RA: DÍNH LIỀN KHỐI, KÍNH MỜ SIÊU ĐẸP */
+/* BẢNG DANH SÁCH ĐỀ THI XÒE RA: DÍNH LIỀN KHỐI (BỎ BLUR NẶNG) */
 /* ========================================================= */
 .dantri-dropdown-panel { 
     display: none; 
     padding: 14px 14px 12px 14px; 
-    background: rgba(255, 255, 255, 0.94); 
-    backdrop-filter: blur(18px); 
-    -webkit-backdrop-filter: blur(18px);
+    background: #ffffff; 
     border-radius: 18px; 
     width: 100%; 
     box-sizing: border-box; 
-    box-shadow: 0 14px 35px -5px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(255, 255, 255, 0.8) inset; 
+    box-shadow: 0 10px 26px -5px rgba(15, 23, 42, 0.1); 
     border: 2px solid #cbd5e1; 
     margin-top: 0px !important; 
     margin-bottom: 14px;
     position: relative; 
     z-index: 25;
-    animation: expandDown 0.22s cubic-bezier(0.16, 1, 0.3, 1); 
 }
 .dantri-dropdown-panel.show { display: block; }
-@keyframes expandDown { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
 
 /* THANH ĐỊNH DANH LỚP TỰ ĐỘNG BẰNG ::before TRÊN DROPDOWN PANEL */
 .dantri-dropdown-panel.show::before {
@@ -319,8 +308,8 @@ html, body {
 /* 1. KHỐI THÊM 10 LIỀN MẠCH */
 .dantri-dropdown-panel.cat-theme-them-10 {
     border-color: #0284c7; 
-    box-shadow: 0 16px 36px rgba(2, 132, 199, 0.18), 0 0 0 1px rgba(2, 132, 199, 0.2) inset;
-    background: linear-gradient(180deg, rgba(240, 249, 255, 0.96) 0%, rgba(255, 255, 255, 0.98) 100%);
+    box-shadow: 0 12px 26px rgba(2, 132, 199, 0.14);
+    background: linear-gradient(180deg, #f0f9ff 0%, #ffffff 100%);
 }
 .dantri-dropdown-panel.cat-theme-them-10::before {
     content: "📐 BÀI TẬP & ĐỀ THI TRỰC TUYẾN: LỚP THÊM 10";
@@ -332,7 +321,7 @@ html, body {
     border-color: #bae6fd; border-left: 5.5px solid #0284c7 !important;
 }
 .dantri-dropdown-panel.cat-theme-them-10 .exam-card:hover {
-    border-color: #0284c7; box-shadow: 0 6px 18px rgba(2, 132, 199, 0.18);
+    border-color: #0284c7; box-shadow: 0 4px 12px rgba(2, 132, 199, 0.14);
 }
 .dantri-dropdown-panel.cat-theme-them-10 .load-more-btn {
     border-color: #38bdf8; color: #0284c7; background: #f0f9ff;
@@ -341,8 +330,8 @@ html, body {
 /* 2. KHỐI THÊM 11 LIỀN MẠCH */
 .dantri-dropdown-panel.cat-theme-them-11 {
     border-color: #ea580c; 
-    box-shadow: 0 16px 36px rgba(234, 88, 12, 0.18), 0 0 0 1px rgba(234, 88, 12, 0.2) inset;
-    background: linear-gradient(180deg, rgba(255, 247, 237, 0.96) 0%, rgba(255, 255, 255, 0.98) 100%);
+    box-shadow: 0 12px 26px rgba(234, 88, 12, 0.14);
+    background: linear-gradient(180deg, #fff7ed 0%, #ffffff 100%);
 }
 .dantri-dropdown-panel.cat-theme-them-11::before {
     content: "✍️ BÀI TẬP & ĐỀ THI TRỰC TUYẾN: LỚP THÊM 11";
@@ -354,7 +343,7 @@ html, body {
     border-color: #fed7aa; border-left: 5.5px solid #ea580c !important;
 }
 .dantri-dropdown-panel.cat-theme-them-11 .exam-card:hover {
-    border-color: #ea580c; box-shadow: 0 6px 18px rgba(234, 88, 12, 0.18);
+    border-color: #ea580c; box-shadow: 0 4px 12px rgba(234, 88, 12, 0.14);
 }
 .dantri-dropdown-panel.cat-theme-them-11 .load-more-btn {
     border-color: #fb923c; color: #c2410c; background: #fff7ed;
@@ -363,8 +352,8 @@ html, body {
 /* 3. KHỐI THÊM 12 LIỀN MẠCH */
 .dantri-dropdown-panel.cat-theme-them-12 {
     border-color: #9333ea; 
-    box-shadow: 0 16px 36px rgba(147, 51, 234, 0.18), 0 0 0 1px rgba(147, 51, 234, 0.2) inset;
-    background: linear-gradient(180deg, rgba(250, 245, 255, 0.96) 0%, rgba(255, 255, 255, 0.98) 100%);
+    box-shadow: 0 12px 26px rgba(147, 51, 234, 0.14);
+    background: linear-gradient(180deg, #faf5ff 0%, #ffffff 100%);
 }
 .dantri-dropdown-panel.cat-theme-them-12::before {
     content: "🎓 BÀI TẬP & ĐỀ THI TRỰC TUYẾN: LỚP THÊM 12";
@@ -376,7 +365,7 @@ html, body {
     border-color: #e9d5ff; border-left: 5.5px solid #9333ea !important;
 }
 .dantri-dropdown-panel.cat-theme-them-12 .exam-card:hover {
-    border-color: #9333ea; box-shadow: 0 6px 18px rgba(147, 51, 234, 0.18);
+    border-color: #9333ea; box-shadow: 0 4px 12px rgba(147, 51, 234, 0.14);
 }
 .dantri-dropdown-panel.cat-theme-them-12 .load-more-btn {
     border-color: #c084fc; color: #7e22ce; background: #faf5ff;
@@ -385,8 +374,8 @@ html, body {
 /* 4. KHỐI LỚP 11A LIỀN MẠCH */
 .dantri-dropdown-panel.cat-theme-lop-11a {
     border-color: #16a34a; 
-    box-shadow: 0 16px 36px rgba(22, 163, 74, 0.18), 0 0 0 1px rgba(22, 163, 74, 0.2) inset;
-    background: linear-gradient(180deg, rgba(240, 253, 244, 0.96) 0%, rgba(255, 255, 255, 0.98) 100%);
+    box-shadow: 0 12px 26px rgba(22, 163, 74, 0.14);
+    background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 100%);
 }
 .dantri-dropdown-panel.cat-theme-lop-11a::before {
     content: "🏫 BÀI TẬP & ĐỀ THI TRỰC TUYẾN: LỚP 11A CHÍNH KHÓA";
@@ -398,7 +387,7 @@ html, body {
     border-color: #bbf7d0; border-left: 5.5px solid #16a34a !important;
 }
 .dantri-dropdown-panel.cat-theme-lop-11a .exam-card:hover {
-    border-color: #16a34a; box-shadow: 0 6px 18px rgba(22, 163, 74, 0.18);
+    border-color: #16a34a; box-shadow: 0 4px 12px rgba(22, 163, 74, 0.14);
 }
 .dantri-dropdown-panel.cat-theme-lop-11a .load-more-btn {
     border-color: #4ade80; color: #15803d; background: #f0fdf4;
@@ -407,8 +396,8 @@ html, body {
 /* 5. KHỐI LỚP 11C LIỀN MẠCH */
 .dantri-dropdown-panel.cat-theme-lop-11c {
     border-color: #e11d48; 
-    box-shadow: 0 16px 36px rgba(225, 29, 72, 0.18), 0 0 0 1px rgba(225, 29, 72, 0.2) inset;
-    background: linear-gradient(180deg, rgba(255, 241, 242, 0.96) 0%, rgba(255, 255, 255, 0.98) 100%);
+    box-shadow: 0 12px 26px rgba(225, 29, 72, 0.14);
+    background: linear-gradient(180deg, #fff1f2 0%, #ffffff 100%);
 }
 .dantri-dropdown-panel.cat-theme-lop-11c::before {
     content: "🏫 BÀI TẬP & ĐỀ THI TRỰC TUYẾN: LỚP 11C CHÍNH KHÓA";
@@ -420,7 +409,7 @@ html, body {
     border-color: #fecdd3; border-left: 5.5px solid #e11d48 !important;
 }
 .dantri-dropdown-panel.cat-theme-lop-11c .exam-card:hover {
-    border-color: #e11d48; box-shadow: 0 6px 18px rgba(225, 29, 72, 0.18);
+    border-color: #e11d48; box-shadow: 0 4px 12px rgba(225, 29, 72, 0.14);
 }
 .dantri-dropdown-panel.cat-theme-lop-11c .load-more-btn {
     border-color: #fb7185; color: #be123c; background: #fff1f2;
@@ -429,8 +418,8 @@ html, body {
 /* 6. KHỐI LỚP 10P LIỀN MẠCH */
 .dantri-dropdown-panel.cat-theme-lop-10p {
     border-color: #ca8a04; 
-    box-shadow: 0 16px 36px rgba(202, 138, 4, 0.18), 0 0 0 1px rgba(202, 138, 4, 0.2) inset;
-    background: linear-gradient(180deg, rgba(254, 252, 232, 0.96) 0%, rgba(255, 255, 255, 0.98) 100%);
+    box-shadow: 0 12px 26px rgba(202, 138, 4, 0.14);
+    background: linear-gradient(180deg, #fefce8 0%, #ffffff 100%);
 }
 .dantri-dropdown-panel.cat-theme-lop-10p::before {
     content: "🏫 BÀI TẬP & ĐỀ THI TRỰC TUYẾN: LỚP 10P CHÍNH KHÓA";
@@ -442,7 +431,7 @@ html, body {
     border-color: #fef08a; border-left: 5.5px solid #ca8a04 !important;
 }
 .dantri-dropdown-panel.cat-theme-lop-10p .exam-card:hover {
-    border-color: #ca8a04; box-shadow: 0 6px 18px rgba(202, 138, 4, 0.18);
+    border-color: #ca8a04; box-shadow: 0 4px 12px rgba(202, 138, 4, 0.14);
 }
 .dantri-dropdown-panel.cat-theme-lop-10p .load-more-btn {
     border-color: #facc15; color: #854d0e; background: #fefce8;
@@ -451,8 +440,8 @@ html, body {
 /* 7. KHỐI LỚP 11E LIỀN MẠCH */
 .dantri-dropdown-panel.cat-theme-lop-11e {
     border-color: #0d9488; 
-    box-shadow: 0 16px 36px rgba(13, 148, 136, 0.18), 0 0 0 1px rgba(13, 148, 136, 0.2) inset;
-    background: linear-gradient(180deg, rgba(240, 253, 250, 0.96) 0%, rgba(255, 255, 255, 0.98) 100%);
+    box-shadow: 0 12px 26px rgba(13, 148, 136, 0.14);
+    background: linear-gradient(180deg, #f0fdfa 0%, #ffffff 100%);
 }
 .dantri-dropdown-panel.cat-theme-lop-11e::before {
     content: "🏫 BÀI TẬP & ĐỀ THI TRỰC TUYẾN: LỚP 11E CHÍNH KHÓA";
@@ -464,7 +453,7 @@ html, body {
     border-color: #99f6e4; border-left: 5.5px solid #0d9488 !important;
 }
 .dantri-dropdown-panel.cat-theme-lop-11e .exam-card:hover {
-    border-color: #0d9488; box-shadow: 0 6px 18px rgba(13, 148, 136, 0.18);
+    border-color: #0d9488; box-shadow: 0 4px 12px rgba(13, 148, 136, 0.14);
 }
 .dantri-dropdown-panel.cat-theme-lop-11e .load-more-btn {
     border-color: #2dd4bf; color: #0f766e; background: #f0fdfa;
@@ -473,8 +462,8 @@ html, body {
 /* 8. KHỐI HSG TOÁN 11 LIỀN MẠCH */
 .dantri-dropdown-panel.cat-theme-hsg-toan-11 {
     border-color: #f59e0b; 
-    box-shadow: 0 16px 36px rgba(245, 158, 11, 0.22), 0 0 0 1px rgba(245, 158, 11, 0.2) inset;
-    background: linear-gradient(180deg, rgba(255, 251, 235, 0.96) 0%, rgba(255, 255, 255, 0.98) 100%);
+    box-shadow: 0 12px 26px rgba(245, 158, 11, 0.16);
+    background: linear-gradient(180deg, #fffbeb 0%, #ffffff 100%);
 }
 .dantri-dropdown-panel.cat-theme-hsg-toan-11::before {
     content: "🏆 BÀI TẬP & ĐỀ THI: ĐỘI TUYỂN HSG TOÁN 11";
@@ -486,7 +475,7 @@ html, body {
     border-color: #fde68a; border-left: 5.5px solid #d97706 !important;
 }
 .dantri-dropdown-panel.cat-theme-hsg-toan-11 .exam-card:hover {
-    border-color: #d97706; box-shadow: 0 6px 18px rgba(245, 158, 11, 0.22);
+    border-color: #d97706; box-shadow: 0 4px 12px rgba(245, 158, 11, 0.16);
 }
 .dantri-dropdown-panel.cat-theme-hsg-toan-11 .load-more-btn {
     border-color: #fde047; color: #b45309; background: #fffbeb;
@@ -495,8 +484,8 @@ html, body {
 /* 9. KHỐI NỘP TỰ LUẬN DRIVE LIỀN MẠCH */
 .dantri-dropdown-panel.cat-theme-tu-luan-padlet {
     border-color: #8b5cf6; 
-    box-shadow: 0 16px 36px rgba(139, 92, 246, 0.22), 0 0 0 1px rgba(139, 92, 246, 0.2) inset;
-    background: linear-gradient(180deg, rgba(245, 243, 255, 0.96) 0%, rgba(255, 255, 255, 0.98) 100%);
+    box-shadow: 0 12px 26px rgba(139, 92, 246, 0.16);
+    background: linear-gradient(180deg, #f5f3ff 0%, #ffffff 100%);
 }
 .dantri-dropdown-panel.cat-theme-tu-luan-padlet::before {
     content: "📁 NỘP BÀI TẬP TỰ LUẬN TRỰC TIẾP VÀO GOOGLE DRIVE 5TB";
@@ -508,7 +497,7 @@ html, body {
     border-color: #ddd6fe; border-left: 5.5px solid #8b5cf6 !important;
 }
 .dantri-dropdown-panel.cat-theme-tu-luan-padlet .exam-card:hover {
-    border-color: #8b5cf6; box-shadow: 0 6px 18px rgba(139, 92, 246, 0.2);
+    border-color: #8b5cf6; box-shadow: 0 4px 12px rgba(139, 92, 246, 0.16);
 }
 .dantri-dropdown-panel.cat-theme-tu-luan-padlet .load-more-btn {
     border-color: #c084fc; color: #7c3aed; background: #f5f3ff;
@@ -518,8 +507,7 @@ html, body {
 .reminder-section { 
     position: relative;
     z-index: 35;
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 241, 242, 0.88) 100%); 
-    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    background: linear-gradient(135deg, #ffffff 0%, #fff1f2 100%); 
     border-radius: 16px; box-shadow: var(--shadow-sm); 
     border: 1.5px solid #fecdd3; border-left: 6px solid var(--primary-red); 
     margin-bottom: 12px; padding: 12px 14px; 
@@ -530,7 +518,7 @@ html, body {
 }
 .reminder-section .exam-card:hover {
     border-color: var(--primary-red);
-    box-shadow: 0 6px 18px rgba(225, 29, 72, 0.16);
+    box-shadow: 0 4px 12px rgba(225, 29, 72, 0.14);
 }
 
 .reminder-header-row-box {
@@ -555,23 +543,23 @@ html, body {
 }
 .btn-edit-inline-title:hover { background: #0284c7; color: #ffffff; }
 
-/* THẺ BÀI VIẾT & ĐỀ THI */
+/* THẺ BÀI VIẾT & ĐỀ THI (BỎ BLUR ĐỂ CUỘN MƯỢT MÀ) */
 .exam-card { 
     position: relative; 
-    background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    background: #ffffff;
     padding: 10px 12px; border-radius: 14px; 
-    border: 1px solid rgba(226, 232, 240, 0.9); text-decoration: none; 
+    border: 1px solid rgba(226, 232, 240, 0.95); text-decoration: none; 
     color: var(--text-main); display: flex; align-items: center; gap: 10px; 
-    transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.16s, border-color 0.16s; 
+    transition: border-color 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease; 
     width: 100%; max-width: 100%; box-sizing: border-box; 
-    box-shadow: 0 2px 6px rgba(0,0,0,0.03); 
+    box-shadow: 0 2px 5px rgba(0,0,0,0.03); 
     overflow: visible; cursor: pointer;
 }
 .exam-card:hover { 
-    border-color: #7dd3fc; background: #ffffff; transform: translateY(-2px); box-shadow: var(--shadow-sm); 
+    border-color: #7dd3fc; background: #ffffff; box-shadow: var(--shadow-sm); 
 }
 .exam-card:active {
-    transform: translateY(1.5px) scale(0.99);
+    transform: translateY(1px);
 }
 
 .exam-card.active-dropdown,
@@ -608,7 +596,7 @@ html, body {
     display: inline-flex; align-items: center; justify-content: space-between;
     background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 8px;
     padding: 3px 6px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); user-select: none;
-    cursor: pointer; transition: all 0.15s ease; flex-shrink: 0;
+    cursor: pointer; transition: border-color 0.14s ease, background-color 0.14s ease; flex-shrink: 0;
 }
 .free-student-toggle-wrap:hover { border-color: #94a3b8; background: #f8fafc; }
 .free-student-toggle-wrap:active { transform: scale(0.97); }
@@ -621,12 +609,12 @@ html, body {
 .mini-switch input { opacity: 0; width: 0; height: 0; position: absolute; pointer-events: none; }
 .mini-switch .slider-toggle { 
     position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; 
-    background-color: #ef4444; transition: .18s ease-in-out; border-radius: 20px; 
+    background-color: #ef4444; transition: background-color .16s ease; border-radius: 20px; 
 }
 .mini-switch .slider-toggle:before { 
     position: absolute; content: ""; height: 12px !important; width: 12px !important; 
     left: 2px !important; bottom: 2px !important; background-color: white; 
-    transition: .18s ease-in-out; border-radius: 50%; box-shadow: 0 1px 3px rgba(0,0,0,0.3); 
+    transition: transform .16s ease; border-radius: 50%; box-shadow: 0 1px 2px rgba(0,0,0,0.25); 
 }
 .mini-switch input:checked + .slider-toggle { background-color: #10b981; }
 .mini-switch input:checked + .slider-toggle:before { transform: translateX(12px) !important; }
@@ -639,12 +627,12 @@ html, body {
     background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%);
     color: #ffffff !important; font-size: 11px; font-weight: 800;
     padding: 4px 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.4);
-    box-shadow: 0 2px 7px rgba(109, 40, 217, 0.3); cursor: pointer;
+    box-shadow: 0 2px 5px rgba(109, 40, 217, 0.25); cursor: pointer;
     white-space: nowrap; user-select: none; flex-shrink: 0;
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1); text-decoration: none;
+    transition: filter 0.15s ease; text-decoration: none;
 }
-.btn-view-results-left:hover { transform: scale(1.04); background: linear-gradient(135deg, #7c3aed 0%, #581c87 100%); }
-.btn-view-results-left:active { transform: translateY(2px) scale(0.96); }
+.btn-view-results-left:hover { filter: brightness(1.08); }
+.btn-view-results-left:active { transform: translateY(1px); }
 
 .left-sub-btns-row { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
 .btn-time-sub-action {
@@ -663,14 +651,14 @@ html, body {
     display: inline-flex; align-items: center; gap: 4px; box-shadow: 0 1px 4px rgba(2, 132, 199, 0.25); 
     text-decoration: none; transition: 0.15s; white-space: nowrap;
 }
-.btn-test-exam-admin:hover { filter: brightness(1.12); transform: translateY(-1px); }
-.btn-test-exam-admin:active { transform: translateY(2px) scale(0.96); }
+.btn-test-exam-admin:hover { filter: brightness(1.1); }
+.btn-test-exam-admin:active { transform: translateY(1px); }
 
 .btn-review-origin-tag {
     display: inline-flex; align-items: center; gap: 4px; font-size: 11px; 
     font-weight: 800; color: #059669; background: #ecfdf5; border: 1px solid #a7f3d0; 
     padding: 4px 8px; border-radius: 6px; text-decoration: none; 
-    box-shadow: 0 1px 3px rgba(5,150,105,0.15); transition: 0.15s; white-space: nowrap;
+    transition: 0.15s; white-space: nowrap;
 }
 .btn-review-origin-tag:hover { background: #d1fae5; }
 
@@ -692,18 +680,16 @@ html, body {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    box-shadow: 0 1px 4px rgba(5, 150, 105, 0.3);
-    transition: all 0.15s ease;
+    box-shadow: 0 1px 4px rgba(5, 150, 105, 0.25);
+    transition: filter 0.15s ease;
     user-select: none;
     white-space: nowrap;
 }
 .btn-export-exam-trigger:hover {
-    filter: brightness(1.12);
-    transform: translateY(-1px);
-    box-shadow: 0 3px 8px rgba(5, 150, 105, 0.4);
+    filter: brightness(1.1);
 }
 .btn-export-exam-trigger:active {
-    transform: translateY(2px) scale(0.96);
+    transform: translateY(1px);
 }
 .exam-export-menu {
     display: none;
@@ -713,10 +699,9 @@ html, body {
     width: 275px;
     background: #ffffff;
     border-radius: 12px;
-    box-shadow: 0 16px 40px rgba(15, 23, 42, 0.32), 0 0 0 1.5px #94a3b8;
+    box-shadow: 0 14px 32px rgba(15, 23, 42, 0.28), 0 0 0 1.5px #94a3b8;
     z-index: 100002;
     padding: 6px;
-    animation: popInBadge 0.2s cubic-bezier(0.16, 1, 0.3, 1);
     text-align: left;
     cursor: default;
 }
@@ -739,7 +724,7 @@ html, body {
     padding: 6px 8px;
     border-radius: 8px;
     cursor: pointer;
-    transition: background 0.15s;
+    transition: background-color 0.12s;
     user-select: none;
 }
 .export-menu-item:hover {
@@ -786,33 +771,32 @@ html, body {
 .badge-item { 
     font-size: 11px; padding: 3px 8px; border-radius: 6px; font-weight: 800; 
     display: inline-flex; align-items: center; gap: 3px; color: white; white-space: nowrap; 
-    letter-spacing: 0.2px; transition: transform 0.15s ease, box-shadow 0.15s ease;
+    letter-spacing: 0.2px; transition: filter 0.14s ease;
 }
-.badge-item:hover { transform: scale(1.05); }
-.b-hot { background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%); box-shadow: 0 2px 6px rgba(239, 68, 68, 0.35); }
-.b-new { background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%); box-shadow: 0 2px 6px rgba(59, 130, 246, 0.35); }
-.b-moi { background: linear-gradient(135deg, #06b6d4 0%, #0369a1 100%); box-shadow: 0 2px 6px rgba(6, 182, 212, 0.35); }
-.b-lamngay { background: linear-gradient(135deg, #f97316 0%, #c2410c 100%); box-shadow: 0 2px 6px rgba(249, 115, 22, 0.35); }
-.b-warning { background: linear-gradient(135deg, #f59e0b 0%, #b45309 100%); box-shadow: 0 2px 6px rgba(245, 158, 11, 0.35); }
-.b-start { background: linear-gradient(135deg, #10b981 0%, #047857 100%); box-shadow: 0 2px 6px rgba(16, 185, 129, 0.35); }
+.badge-item:hover { filter: brightness(1.08); }
+.b-hot { background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%); box-shadow: 0 2px 5px rgba(239, 68, 68, 0.28); }
+.b-new { background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%); box-shadow: 0 2px 5px rgba(59, 130, 246, 0.28); }
+.b-moi { background: linear-gradient(135deg, #06b6d4 0%, #0369a1 100%); box-shadow: 0 2px 5px rgba(6, 182, 212, 0.28); }
+.b-lamngay { background: linear-gradient(135deg, #f97316 0%, #c2410c 100%); box-shadow: 0 2px 5px rgba(249, 115, 22, 0.28); }
+.b-warning { background: linear-gradient(135deg, #f59e0b 0%, #b45309 100%); box-shadow: 0 2px 5px rgba(245, 158, 11, 0.28); }
+.b-start { background: linear-gradient(135deg, #10b981 0%, #047857 100%); box-shadow: 0 2px 5px rgba(16, 185, 129, 0.28); }
 .badge-empty { background: #f1f5f9; color: #475569; border: 1.5px dashed #94a3b8; box-shadow: none; font-weight: 700;}
 .badge-empty:hover { background: #e2e8f0; color: #0f172a; }
 
 .badge-dropdown-menu { 
     display: none; position: absolute; top: calc(100% + 6px); left: 0; background: #ffffff; 
-    border-radius: 12px; box-shadow: 0 16px 36px rgba(15,23,42,0.22), 0 4px 10px rgba(15,23,42,0.08); 
+    border-radius: 12px; box-shadow: 0 14px 30px rgba(15,23,42,0.2); 
     z-index: 99999; min-width: 120px; padding: 6px; border: 1px solid #cbd5e1;
 }
-.badge-dropdown-menu.show { display: flex; flex-direction: column; gap: 4px; animation: popInBadge 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
+.badge-dropdown-menu.show { display: flex; flex-direction: column; gap: 4px; }
 .badge-dropdown-menu .b-item-btn { 
     padding: 6px 12px; border-radius: 6px; font-size: 11.5px; 
     font-weight: 800; color: white; cursor: pointer; text-align: center; 
-    transition: transform 0.12s, filter 0.12s; user-select: none;
+    transition: filter 0.12s; user-select: none;
 }
-.badge-dropdown-menu .b-item-btn:hover { transform: scale(1.04); filter: brightness(1.1); }
+.badge-dropdown-menu .b-item-btn:hover { filter: brightness(1.1); }
 .badge-dropdown-menu .b-none-btn { background: #f8fafc; color: #475569; border: 1px dashed #94a3b8; }
 .badge-dropdown-menu .b-none-btn:hover { background: #e2e8f0; color: #0f172a; }
-@keyframes popInBadge { from { opacity: 0; transform: translateY(-5px) scale(0.95); } to { opacity: 1; transform: translateY(0) scale(1); } }
 
 .exam-title-text { 
     font-weight: 700; font-size: 14.5px; color: #0f172a; line-height: 1.4; 
@@ -828,11 +812,11 @@ html, body {
 .tool-btn { 
     width: 28px; height: 28px; border-radius: 8px; border: none; 
     display: flex; align-items: center; justify-content: center; cursor: pointer; 
-    color: #fff; font-size: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.2); 
-    transition: 0.15s cubic-bezier(0.16, 1, 0.3, 1); flex-shrink: 0; padding: 0; line-height: 1;
+    color: #fff; font-size: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.16); 
+    transition: filter 0.12s ease; flex-shrink: 0; padding: 0; line-height: 1;
 }
-.tool-btn:hover { transform: scale(1.12); }
-.tool-btn:active { transform: translateY(2px) scale(0.92); }
+.tool-btn:hover { filter: brightness(1.12); }
+.tool-btn:active { transform: scale(0.94); }
 .tool-btn-edit { background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%); }
 .tool-btn-copy { background: linear-gradient(135deg, #06b6d4 0%, #0891b2 100%); }
 .tool-btn-move { background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%); }
@@ -842,31 +826,31 @@ html, body {
 
 .switch-toggle { position: relative; display: inline-block; width: 34px; height: 18px; margin: 0 4px; vertical-align: middle; flex-shrink: 0; }
 .switch-toggle input { opacity: 0; width: 0; height: 0; }
-.slider-toggle { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #cbd5e1; transition: .3s; border-radius: 34px; box-shadow: inset 0 1px 3px rgba(0,0,0,0.2); }
-.slider-toggle:before { position: absolute; content: ""; height: 14px; width: 14px; left: 2px; bottom: 2px; background-color: white; transition: .3s; border-radius: 50%; box-shadow: 0 2px 4px rgba(0,0,0,0.3); }
+.slider-toggle { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #cbd5e1; transition: background-color .2s; border-radius: 34px; }
+.slider-toggle:before { position: absolute; content: ""; height: 14px; width: 14px; left: 2px; bottom: 2px; background-color: white; transition: transform .2s; border-radius: 50%; box-shadow: 0 1px 3px rgba(0,0,0,0.25); }
 .switch-toggle input:checked + .slider-toggle { background-color: #10b981; }
 .switch-toggle input:checked + .slider-toggle:before { transform: translateX(16px); }
 .shuffle-label { font-size: 11px; font-weight: 800; color: #475569; margin-right: 2px; user-select: none; white-space: nowrap; }
 
-.load-more-btn { background: rgba(255, 255, 255, 0.85); border: 1.5px dashed #cbd5e1; color: var(--primary-blue-dark); font-size: 13.5px; font-weight: 800; padding: 9px 12px; border-radius: 12px; cursor: pointer; text-align: center; margin-top: 6px; width: 100%; font-family: inherit; transition: 0.15s;}
+.load-more-btn { background: #ffffff; border: 1.5px dashed #cbd5e1; color: var(--primary-blue-dark); font-size: 13.5px; font-weight: 800; padding: 9px 12px; border-radius: 12px; cursor: pointer; text-align: center; margin-top: 6px; width: 100%; font-family: inherit; transition: 0.15s;}
 .load-more-btn:hover { background: #fff; border-color: var(--primary-blue); }
-.load-more-btn:active { transform: translateY(2px) scale(0.98); }
+.load-more-btn:active { transform: translateY(1px); }
 
 .arrow { font-size: 18px; color: #94a3b8; font-weight: bold; margin-left: auto; flex-shrink: 0;}
 .empty-folder { padding: 12px; color: #64748b; font-style: italic; font-size: 14px; text-align: center; }
 
 /* KHO TÀI LIỆU */
 .folder-section { 
-    background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    background: #ffffff;
     border-radius: 16px; box-shadow: var(--shadow-sm); overflow: visible; 
     border: 1.5px solid #cbd5e1; margin-bottom: 12px; 
     position: relative; z-index: 15;
 }
-.folder-header { padding: 10px 14px; display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; user-select: none; background: rgba(248, 250, 252, 0.7); border-radius: 16px; }
+.folder-header { padding: 10px 14px; display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; user-select: none; background: #f8fafc; border-radius: 16px; }
 .folder-header::-webkit-details-marker { display: none; }
 .folder-avatar { width: 32px; height: 32px; border-radius: 10px; object-fit: cover; border: 1.5px solid #ffffff; }
 .folder-title { font-size: 15.5px; font-weight: 800; color: var(--primary-blue-dark); flex: 1; margin: 0; }
-.folder-arrow { font-size: 14px; color: #64748b; transition: transform 0.25s; font-weight: bold; }
+.folder-arrow { font-size: 14px; color: #64748b; transition: transform 0.2s; font-weight: bold; }
 details[open] .folder-arrow { transform: rotate(90deg); color: var(--primary-blue); }
 .link-list { padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; background: transparent; width: 100%; }
 
@@ -879,15 +863,15 @@ details[open] .folder-arrow { transform: rotate(90deg); color: var(--primary-blu
 
 /* BẢNG TIN VÀ DẶN DÒ */
 .news-section { 
-    background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    background: #ffffff;
     border-radius: 16px; box-shadow: var(--shadow-sm); border: var(--glass-border); 
     margin-top: 14px; padding: 14px 16px; 
     position: relative; z-index: 10;
 }
 .news-header-title { font-size: 16px; font-weight: 800; color: var(--primary-blue-dark); margin: 0 0 10px 0; border-bottom: 1.5px solid #e2e8f0; padding-bottom: 8px; display: flex; align-items: center; gap: 8px;}
-.news-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 8px; border-bottom: 1px solid #f1f5f9; text-decoration: none; color: var(--text-main); border-radius: 10px; transition: background 0.15s; }
+.news-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 8px; border-bottom: 1px solid #f1f5f9; text-decoration: none; color: var(--text-main); border-radius: 10px; transition: background-color 0.15s; }
 .news-item:last-child { border-bottom: none; }
-.news-item:hover { background-color: rgba(248, 250, 252, 0.8); }
+.news-item:hover { background-color: #f8fafc; }
 .news-content { flex: 1; min-width: 0; }
 .news-title { font-weight: 700; font-size: 14px; color: #1e293b; margin-bottom: 3px; line-height: 1.35; letter-spacing: -0.2px; }
 .news-date { font-size: 12px; color: var(--text-sub); font-weight: 600;}
@@ -898,50 +882,31 @@ details[open] .folder-arrow { transform: rotate(90deg); color: var(--primary-blu
 .bottom-banner-img { width: 100%; height: 100%; object-fit: cover; }
 footer { text-align: center; margin-top: 12px; padding: 14px; background: linear-gradient(135deg, #10b981 0%, #047857 100%); color: #ffffff; font-size: 13.5px; font-weight: 700; border-radius: 14px; }
 
-/* BIỂU TƯỢNG ĐÈN TRUNG THU & WIDGET TRUY CẬP */
+/* ĐÃ BỎ ĐÈN LỒNG PHÁT SÁNG ĐỂ GIẢM TẢI GPU */
 .mid-autumn-badge {
-    position: fixed; right: 4px; top: 48%; transform: translateY(-50%);
-    z-index: 9999; display: flex; flex-direction: column; align-items: center;
-    background: transparent !important; border: none !important; padding: 0 !important;
-    box-shadow: none !important; cursor: pointer; user-select: none; pointer-events: auto;
-    text-decoration: none; opacity: 0.96; animation: floatMidAutumn 3.2s ease-in-out infinite;
-    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease;
-}
-.mid-autumn-badge:hover { opacity: 1; transform: translateY(-50%) scale(1.15); }
-.lantern-stick { width: 44px; height: 5px; background: linear-gradient(90deg, #92400e 0%, #f59e0b 50%, #d97706 100%); border-radius: 4px; transform: rotate(-24deg) translateX(8px); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
-.lantern-string { width: 2.5px; height: 16px; background: linear-gradient(to bottom, #f59e0b, #e11d48); margin: -1px auto 0 auto; box-shadow: 0 0 8px rgba(245, 158, 11, 0.8); }
-.mid-autumn-icon { font-size: 44px; line-height: 1; display: block; transform-origin: top center; animation: swingLantern 2.8s ease-in-out infinite, lanternGlowPulse 2.4s ease-in-out infinite alternate; }
-
-@keyframes floatMidAutumn { 0%, 100% { transform: translateY(-50%); } 50% { transform: translateY(calc(-50% - 9px)); } }
-@keyframes swingLantern { 0%, 100% { transform: rotate(0deg); } 25% { transform: rotate(-9deg); } 75% { transform: rotate(9deg); } }
-@keyframes lanternGlowPulse {
-    0% { filter: drop-shadow(0 0 10px rgba(251, 191, 36, 0.85)) drop-shadow(0 0 20px rgba(249, 115, 22, 0.6)) drop-shadow(0 4px 12px rgba(225, 29, 72, 0.5)); }
-    100% { filter: drop-shadow(0 0 22px rgba(253, 224, 71, 1)) drop-shadow(0 0 38px rgba(249, 115, 22, 0.95)) drop-shadow(0 0 50px rgba(239, 68, 68, 0.8)); }
+    display: none !important;
+    animation: none !important;
 }
 
+/* WIDGET TRUY CẬP (BỎ BLUR NẶNG) */
 .site-visit-badge {
     position: fixed; top: 8px; left: 8px; z-index: 9998;
-    background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    background: rgba(15, 23, 42, 0.86);
     border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 12px;
     padding: 6px 14px; color: #ffffff;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22), inset 0 0 10px rgba(255, 255, 255, 0.08);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
     display: inline-flex; align-items: center; gap: 7px;
-    cursor: pointer; user-select: none; transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    cursor: pointer; user-select: none; transition: background-color 0.15s ease, border-color 0.15s ease;
     font-size: 13px; font-weight: 800; transform: scale(0.75); transform-origin: top left;
 }
 .site-visit-badge:hover {
-    transform: scale(0.8); background: rgba(15, 23, 42, 0.6);
+    background: rgba(15, 23, 42, 0.94);
     border-color: rgba(56, 189, 248, 0.7);
 }
 .site-visit-badge:active { transform: scale(0.72); }
 .visit-pulse-dot {
     width: 9px; height: 9px; border-radius: 50%;
-    background-color: #22c55e; box-shadow: 0 0 10px #22c55e;
-    animation: visitDotPulse 1.5s infinite alternate;
-}
-@keyframes visitDotPulse {
-    0% { transform: scale(0.85); opacity: 0.75; }
-    100% { transform: scale(1.3); opacity: 1; box-shadow: 0 0 14px #22c55e; }
+    background-color: #22c55e;
 }
 .visit-icon { font-size: 15px; line-height: 1; }
 .visit-label { color: #f1f5f9; font-weight: 800; font-size: 13px; letter-spacing: -0.1px; }
@@ -953,6 +918,6 @@ footer { text-align: center; margin-top: 12px; padding: 14px; background: linear
     text-shadow: 
         -1.2px -1.2px 0 #b91c1c, 1.2px -1.2px 0 #b91c1c,
         -1.2px 1.2px 0 #b91c1c, 1.2px 1.2px 0 #b91c1c,
-         0 0 10px rgba(250, 204, 21, 0.95), 0 2px 5px rgba(0, 0, 0, 0.7);
+         0 2px 4px rgba(0, 0, 0, 0.65);
 }
 .visit-arrow { font-size: 13.5px; opacity: 0.95; }
