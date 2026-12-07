@@ -3,9 +3,13 @@
 // MODULE 4/4 CỦA HỆ THỐNG NGÂN HÀNG ĐỀ:
 // - POPOVER XUẤT FILE (PDF / WORD) THEO CÂY THƯ MỤC KIẾN THỨC
 // - CỘT 3: TRÍCH XUẤT & LƯU ĐỀ THI MỚI / CẬP NHẬT ĐỀ ĐANG SỬA VÀO NGÂN HÀNG
+//   + MỞ NHANH NGÂN HÀNG ĐỀ (ĐÃ LƯU) TỪ CỘT 3
 // - MODAL NGÂN HÀNG ĐỀ ĐÃ LƯU (XÓA VĨNH VIỄN TRÊN SUPABASE + CHỐNG HỒI SINH,
 //   TÌM KIẾM, ĐỔI TÊN, COPY ĐỀ, XUẤT PDF/WORD, XEM TRƯỚC, QUAY LẠI XEM THỬ ĐỀ, SOI ĐỀ, JSON, CHUYỂN SANG 8 LỚP)
-// ĐÃ NÂNG CẤP: CHUYỂN NHIỀU LỚP TẠO quizId ĐỘC LẬP CHO TỪNG LỚP & BẢO LƯU TOÀN BỘ CẤU HÌNH
+// ĐÃ NÂNG CẤP:
+// - KHÓA CỨNG ẢNH THEO TỪNG CÂU (img_lock_... + imageSources + preferredImageSource + imageZoom)
+// - DỰNG MỚI TỪ ĐIỂN IMAGES SẠCH 100% KHI CHUYỂN SANG CÁC LỚP (HẾT LỖI NHẢY / LẶP ẢNH)
+// - CHUYỂN NHIỀU LỚP TẠO quizId ĐỘC LẬP CHO TỪNG LỚP & BẢO LƯU TOÀN BỘ CẤU HÌNH
 // =========================================================
 
 const QBANK_SAVED_EXAMS_LS_KEY = "qbank_saved_exams";
@@ -759,7 +763,7 @@ function toggleQbankExportFormatMenu(event) {
     menu.classList.add("show");
 }
 
-function normalizeQuestionForExamOutput(rawQ, idx, imagesMap) {
+function normalizeQuestionForExamOutput(rawQ, idx, imagesMap, sourceImagesMap = null) {
     const letters = ["A", "B", "C", "D"];
     const q = JSON.parse(JSON.stringify(rawQ));
     const p = getQbankQuestionPart(q);
@@ -777,11 +781,44 @@ function normalizeQuestionForExamOutput(rawQ, idx, imagesMap) {
     q.part = p;
     q.isPart4 = (p === 4);
 
-    const resolvedImg = resolveQbankImageUrl(rawQ, imagesMap);
-    if (resolvedImg) {
-        q.imageUrl = resolvedImg;
-        q.imageKey = `img_q_${q.id}`;
-        if (imagesMap && typeof imagesMap === "object") imagesMap[q.imageKey] = resolvedImg;
+    const effectiveSourceMap = (sourceImagesMap && typeof sourceImagesMap === "object")
+        ? sourceImagesMap
+        : ((typeof qbankState !== "undefined" && qbankState && qbankState.imagesMap) ? qbankState.imagesMap : imagesMap);
+
+    // KHÓA CỨNG ẢNH VÀO ĐÚNG CÂU HỎI NÀY (KHÔNG DÙNG KEY TRÙNG THỨ TỰ CÂU)
+    if (window.QImgHelper && typeof window.QImgHelper.ensureQuestionImageLock === "function") {
+        window.QImgHelper.ensureQuestionImageLock(rawQ, q, idx, effectiveSourceMap, imagesMap);
+    } else {
+        const ownKey = (rawQ.imageKey && String(rawQ.imageKey).trim()) ? String(rawQ.imageKey).trim() : "";
+        const ownMapped = (ownKey && effectiveSourceMap && effectiveSourceMap[ownKey]) ? String(effectiveSourceMap[ownKey]).trim() : "";
+        const resolvedImg = (rawQ.imageUrl && String(rawQ.imageUrl).trim()) ||
+            rawQ.imageCloudinaryUrl ||
+            rawQ.imageImgbbUrl ||
+            ownMapped ||
+            rawQ.imageBackupUrl ||
+            (rawQ.imageDriveFileId ? `https://lh3.googleusercontent.com/d/${rawQ.imageDriveFileId}` : "");
+
+        if (resolvedImg && !/^data:/i.test(resolvedImg)) {
+            const lockId = rawQ.imageLockId || `qlock_${String(q.sourceBankQId || q.id).replace(/[^a-zA-Z0-9_-]/g, "")}_${Date.now().toString(36)}`;
+            const lockedKey = `img_lock_${lockId}`;
+            q.imageLockId = lockId;
+            q._imgLocked = true;
+            q.imageUrl = resolvedImg;
+            q.imageKey = lockedKey;
+            if (imagesMap && typeof imagesMap === "object") imagesMap[lockedKey] = resolvedImg;
+        } else {
+            q.imageUrl = "";
+            q.imageKey = "";
+            q.imageLockId = "";
+            q._imgLocked = true;
+            delete q.imageBackupUrl;
+            delete q.imageDriveFileId;
+            delete q.imageImgbbUrl;
+            delete q.imageCloudinaryUrl;
+            delete q.imageSources;
+            delete q.preferredImageSource;
+            delete q.imageZoom;
+        }
     }
 
     if (p === 1) {
@@ -832,8 +869,9 @@ function executeQbankExport(format, event) {
     const titleInput = document.getElementById("qbank-export-title-input");
     const exportTitle = (titleInput && titleInput.value.trim()) ? titleInput.value.trim() : buildDefaultQbankExportTitle(exportQuestions.length);
     const includeKey = document.getElementById("qbank-export-include-key") ? !!document.getElementById("qbank-export-include-key").checked : true;
-    const exportImagesMap = { ...(qbankState.imagesMap || {}) };
-    const normalizedQuestions = exportQuestions.map((rawQ, idx) => normalizeQuestionForExamOutput(rawQ, idx, exportImagesMap));
+    const sourceMap = { ...(qbankState.imagesMap || {}) };
+    const exportImagesMap = {};
+    const normalizedQuestions = exportQuestions.map((rawQ, idx) => normalizeQuestionForExamOutput(rawQ, idx, exportImagesMap, sourceMap));
     const exportData = { title: exportTitle, maDe: "QBANK", timeLimitMinutes: 90, questions: normalizedQuestions, images: exportImagesMap };
 
     if (format === "pdf") {
@@ -850,7 +888,7 @@ function executeQbankExport(format, event) {
 }
 
 // ============================================================================
-// 2. CỘT 3: TRÍCH XUẤT ĐỀ THI & NGÂN HÀNG ĐÃ LƯU
+// 2. CỘT 3: TRÍCH XUẤT ĐỀ THI & MỞ NHANH NGÂN HÀNG ĐỀ ĐÃ LƯU
 // ============================================================================
 function updateQbankBuilderStats() {
     ensureClearSelectedQuestionsHooked();
@@ -906,8 +944,29 @@ function updateQbankBuilderStats() {
         </div>
         <div style="font-size:11px; color:#334155; margin-bottom:4px;"><b>Phần:</b> P1(${pCounts[1]}) • P2(${pCounts[2]}) • P3(${pCounts[3]}) • P4(${pCounts[4]})</div>
         <div style="font-size:11px; color:#334155; margin-bottom:4px;"><b>Mức độ:</b> NB(${lvlCounts.nb}) • TH(${lvlCounts.th}) • VD(${lvlCounts.vdt}) • VDC(${lvlCounts.vdc})</div>
-        <div style="font-size:10.5px; color:#64748b;">Hệ thống sẽ tự động xếp lại câu từ 1 ➔ ${total} và bảo toàn đầy đủ phương án A,B,C,D, hình vẽ &amp; lời giải.</div>
+        <div style="font-size:10.5px; color:#64748b;">Hệ thống sẽ tự động xếp lại câu từ 1 ➔ ${total} và bảo toàn đầy đủ phương án A,B,C,D, hình vẽ khóa cứng &amp; lời giải.</div>
     `;
+}
+
+function openSavedExamsFromCreatorCol3(event) {
+    if (event) { event.preventDefault(); event.stopPropagation(); }
+    if (!requireQbankAdminOrPrompt()) return;
+
+    if (typeof closeQbankExportPopover === "function") closeQbankExportPopover();
+    if (typeof closeQbankDeleteMultiMenu === "function") closeQbankDeleteMultiMenu();
+    if (typeof closeQbankUploadMenu === "function") closeQbankUploadMenu();
+
+    if (typeof saveQbankDraftState === "function") {
+        try { saveQbankDraftState(false); } catch (e) {}
+    }
+
+    if (typeof openSavedExamsModal === "function") {
+        openSavedExamsModal();
+    } else {
+        const modal = document.getElementById("modal-qbank-saved");
+        if (modal) modal.style.display = "flex";
+        loadSavedExamsList(true);
+    }
 }
 
 async function saveExtractedExamToBank() {
@@ -936,17 +995,9 @@ async function saveExtractedExamToBank() {
     }
 
     pickedRaw.sort((a, b) => getQbankQuestionPart(a) - getQbankQuestionPart(b));
+    const sourceMap = { ...(qbankState.imagesMap || {}) };
     const examImagesMap = {};
-    const selectedQ = pickedRaw.map((q, idx) => {
-        const resolved = resolveQbankImageUrl(q, qbankState.imagesMap);
-        const normalized = normalizeQuestionForExamOutput(q, idx, examImagesMap);
-        if (resolved) {
-            normalized.imageUrl = resolved;
-            normalized.imageKey = `img_q_${normalized.id}`;
-            examImagesMap[normalized.imageKey] = resolved;
-        }
-        return normalized;
-    });
+    const selectedQ = pickedRaw.map((q, idx) => normalizeQuestionForExamOutput(q, idx, examImagesMap, sourceMap));
 
     const btn = document.getElementById("btn-save-extracted-exam");
     if (btn) { btn.disabled = true; btn.innerText = "⏳ Đang lưu đề..."; }
@@ -1172,8 +1223,14 @@ function previewSavedExam(examId) {
     const examImages = exam.images || {};
     let html = "";
     (exam.questions || []).forEach((q, idx) => {
-        const imgUrl = resolveQbankImageUrl(q, examImages);
-        const imgHtml = imgUrl ? `<div style="text-align:center; margin:6px 0;"><img src="${escapeQbankAttr(imgUrl)}" onerror="handleQbankImgError(this)" style="max-height:180px; max-width:100%; border-radius:8px; border:1px solid #cbd5e1;" alt="Hình câu ${idx + 1}"></div>` : "";
+        const imgUrl = window.QImgHelper
+            ? window.QImgHelper.resolveDisplayPlan(q, examImages).primaryUrl
+            : resolveQbankImageUrl(q, examImages);
+        const zoomPct = (q && q.imageZoom) ? Math.max(30, Math.min(200, parseInt(q.imageZoom, 10) || 100)) : 100;
+        const imgStyle = (zoomPct !== 100)
+            ? `width:${Math.round(360 * zoomPct / 100)}px; max-width:100%; height:auto; border-radius:8px; border:1px solid #cbd5e1;`
+            : `max-height:180px; max-width:100%; border-radius:8px; border:1px solid #cbd5e1;`;
+        const imgHtml = imgUrl ? `<div style="text-align:center; margin:6px 0;"><img src="${escapeQbankAttr(imgUrl)}" onerror="handleQbankImgError(this)" style="${imgStyle}" alt="Hình câu ${idx + 1}"></div>` : "";
         let optionsHtml = "";
         const p = getQbankQuestionPart(q);
         if (p === 1 && Array.isArray(q.options)) {
@@ -1273,9 +1330,12 @@ async function confirmTransferExamToClasses() {
         const dateStr = `${pad(nowObj.getDate())}/${pad(nowObj.getMonth() + 1)}/${nowObj.getFullYear()} - ${pad(nowObj.getHours())}:${pad(nowObj.getMinutes())}`;
         const defaultAvatar = (typeof PRESET_AVATARS !== "undefined" && PRESET_AVATARS[0]) ? PRESET_AVATARS[0] : "";
         const resolvedScoring = (exam.scoringConfig && typeof exam.scoringConfig === "object") ? exam.scoringConfig : { mode: "option1" };
-        const cleanImages = (exam.images && typeof exam.images === "object") ? exam.images : {};
+        const sourceImages = (exam.images && typeof exam.images === "object") ? exam.images : {};
+
+        // DỰNG LẠI TỪ ĐIỂN IMAGES SẠCH 100% TỪ DANH SÁCH CÂU HIỆN TẠI, KHÓA CỨNG TỪNG HÌNH THEO CÂU
+        const rebuiltImagesMap = {};
         const cleanQuestions = Array.isArray(exam.questions)
-            ? exam.questions.map((q, qIdx) => normalizeQuestionForExamOutput(q, qIdx, { ...cleanImages }))
+            ? exam.questions.map((q, qIdx) => normalizeQuestionForExamOutput(q, qIdx, rebuiltImagesMap, sourceImages))
             : [];
 
         // Mỗi lớp được chuyển sẽ có 1 quizId hoàn toàn độc lập để sửa lớp này không làm hỏng lớp kia
@@ -1298,8 +1358,8 @@ async function confirmTransferExamToClasses() {
                 allow_export_exam: false,
                 is_shuffled: true,
                 scoring_config: resolvedScoring,
-                questions: cleanQuestions,
-                images: cleanImages
+                questions: JSON.parse(JSON.stringify(cleanQuestions)),
+                images: { ...rebuiltImagesMap }
             });
 
             linkRows.push({
@@ -1337,7 +1397,7 @@ async function confirmTransferExamToClasses() {
         _savedExamsLoadEpoch++;
         await saveSavedExamsToCloud(qbankState.savedExams);
 
-        alert(`🎉 ĐÃ CHUYỂN ĐỀ "${exam.title}" THÀNH CÔNG VÀO ${checked.length} LỚP!\n(Mỗi lớp đều có mã đề độc lập 100%, bảo lưu toàn bộ đáp án và biểu điểm)`);
+        alert(`🎉 ĐÃ CHUYỂN ĐỀ "${exam.title}" THÀNH CÔNG VÀO ${checked.length} LỚP!\n(Mỗi lớp đều có mã đề độc lập 100%, khóa cứng hình ảnh theo từng câu & bảo lưu toàn bộ đáp án)`);
         document.getElementById("modal-transfer-exam").style.display = "none";
         filterSavedExamsList(qbankState.savedExamFilter);
         if (typeof loadDataFromSupabase === "function") loadDataFromSupabase();
@@ -1507,6 +1567,7 @@ window.getEditingSavedExamOrphanQuestions = getEditingSavedExamOrphanQuestions;
 window.getTotalSelectedQuestionsCountForBuilder = getTotalSelectedQuestionsCountForBuilder;
 window.exitEditingSavedExamMode = exitEditingSavedExamMode;
 window.editSavedExamViaPreview = editSavedExamViaPreview;
+window.openSavedExamsFromCreatorCol3 = openSavedExamsFromCreatorCol3;
 window.toggleQbankExportPopover = toggleQbankExportPopover;
 window.closeQbankExportPopover = closeQbankExportPopover;
 window.handleQbankExportPopoverInnerClick = handleQbankExportPopoverInnerClick;
