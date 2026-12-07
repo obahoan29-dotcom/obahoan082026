@@ -1,7 +1,7 @@
-
 // =========================================================
 // FILE: exam-engine-core.js 
 // (BẢN FIX TRIỆT ĐỂ: ĐỒNG BỘ 100% ĐÁP ÁN TRỘN ↔ ĐỀ GỐC,
+//  KHÓA CỨNG ẢNH + ZOOM + ĐA NGUỒN ẢNH KHI TRỘN & KHÔI PHỤC CACHE,
 //  CHỐNG LỆCH CACHE KHI KHÔI PHỤC, CHỮ KÝ ĐỀ + BẢO TOÀN ĐÁP ÁN 4 PHẦN)
 // =========================================================
 
@@ -231,7 +231,7 @@ function flushPendingExamDebounceTimers() {
 
 function checkAndInjectIOSMessengerBanner() {
     try {
-        const ua = navigator.userAgent || navigator.vendor || window.opera || '';
+        const ua = navigator.userAgent || navigator.userAgent || window.opera || '';
         const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
         const isInApp = /FBAN|FBAV|Messenger|Instagram|Zalo/i.test(ua);
 
@@ -639,14 +639,20 @@ function synchronizeExamQuestionsAndImages(questionsList, imageMap) {
 
     questionsList.forEach(q => {
         if (!q) return;
+        if (window.QImgHelper) {
+            window.QImgHelper.syncQuestionSourcesFields(q, imageMap);
+        }
         const directUrl = (typeof getEffectiveImageUrl === 'function') ? getEffectiveImageUrl(q, imageMap) : (q.imageUrl || "");
         if (directUrl && String(directUrl).trim() !== "") {
             q.imageUrl = directUrl.trim();
-            const effKey = q.imageKey || `img_q_${q.id}`;
+            const effKey = q.imageKey || (q.imageLockId ? `img_lock_${q.imageLockId}` : `img_q_${q.id}`);
             q.imageKey = effKey;
             if (!imageMap[effKey]) {
                 imageMap[effKey] = q.imageUrl;
             }
+        } else if (q._imgLocked || q.imageLockId) {
+            q.imageUrl = "";
+            q.imageKey = "";
         }
     });
 
@@ -947,7 +953,10 @@ function reconstructQuestionsFromShuffleOrderMap(orderMap) {
     safeLocal.setItem(shuffleKey, JSON.stringify({ sig: origSig, questions: examData.questions }));
     renderQuizLayout(examData.questions, examData.images || {});
     if (window.MathJax && MathJax.typesetPromise) {
-        try { MathJax.typesetPromise().catch(() => {}); } catch (e) {}
+        try {
+            const mathRoot = document.getElementById("dynamic-questions-container") || document.body;
+            MathJax.typesetPromise([mathRoot]).catch(() => {});
+        } catch (e) {}
     }
     return true;
 }
@@ -1008,6 +1017,7 @@ function resetToFreshLoginScreen() {
 
     redirectToPortalNewLogin(quizId, cat);
 }
+
 async function checkSessionStatus(isAutostart = false) { 
     syncStudentFromParamsAndStorage();
     const hideLoading = () => {
@@ -1275,6 +1285,16 @@ function fetchExamQuestions(isAutostart = false) {
                             if (originalQ) {
                                 qCached.imageUrl = originalQ.imageUrl || (typeof getEffectiveImageUrl === 'function' ? getEffectiveImageUrl(originalQ, examData.images) : "");
                                 qCached.imageKey = originalQ.imageKey;
+                                qCached.imageLockId = originalQ.imageLockId;
+                                qCached._imgLocked = originalQ._imgLocked;
+                                qCached.imageImgbbUrl = originalQ.imageImgbbUrl;
+                                qCached.imageCloudinaryUrl = originalQ.imageCloudinaryUrl;
+                                qCached.imageBackupUrl = originalQ.imageBackupUrl;
+                                qCached.imageDriveFileId = originalQ.imageDriveFileId;
+                                qCached.imageDriveUrl = originalQ.imageDriveUrl;
+                                qCached.imageSources = originalQ.imageSources ? { ...originalQ.imageSources } : undefined;
+                                qCached.preferredImageSource = originalQ.preferredImageSource || "auto";
+                                qCached.imageZoom = originalQ.imageZoom || 100;
                                 qCached.question = originalQ.question;
                                 qCached.explanation = originalQ.explanation;
                                 if (originalQ.correctAnswer !== undefined) qCached.correctAnswer = originalQ.correctAnswer;
@@ -1298,7 +1318,8 @@ function fetchExamQuestions(isAutostart = false) {
         renderQuizLayout(examData.questions || [], examData.images || {}); 
         if (window.MathJax && MathJax.typesetPromise) {
             try {
-                MathJax.typesetPromise().catch(() => {});
+                const mathRoot = document.getElementById("dynamic-questions-container") || document.body;
+                MathJax.typesetPromise([mathRoot]).catch(() => {});
             } catch(mjxErr) {}
         }
     } catch (err) { 
@@ -1791,7 +1812,7 @@ function renderResultSummaryScreen(correct, wrong, spentMins, spentTimeStr, fina
         reviewBodyEl.innerHTML = revHTML; 
         if (window.MathJax && MathJax.typesetPromise) {
             try {
-                MathJax.typesetPromise().catch(() => {});
+                MathJax.typesetPromise([reviewBodyEl]).catch(() => {});
             } catch(e) {}
         }
     }
@@ -1841,7 +1862,7 @@ function renderOriginalReviewScreen() {
     reviewBodyEl.innerHTML = revHTML; 
     if (window.MathJax && MathJax.typesetPromise) {
         try {
-            MathJax.typesetPromise().catch(() => {});
+            MathJax.typesetPromise([reviewBodyEl]).catch(() => {});
         } catch(e) {}
     }
 }
