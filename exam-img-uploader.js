@@ -1,8 +1,10 @@
 // =========================================================
 // FILE: exam-img-uploader.js
-// BẢN FIX TRIỆT ĐỂ MẤT ẢNH: UPLOAD 2 TẦNG (CLOUDINARY + NGẦM DRIVE),
-// FALLBACK ĐA TẦNG, NÚT TẢI LẠI ẢNH TRỰC TIẾP TỪ DRIVE
-// & NHÃN NỀN TẢNG MINI (B / C / D) NGOÀI MÉP PHẢI TRÊN CỦA HÌNH
+// BẢN FIX TRIỆT ĐỂ MẤT ẢNH & NHẢY ẢNH:
+// - KHÓA CỨNG ẢNH THEO TỪNG CÂU (KHÔNG MÒ KEY CHÉO SANG CÂU KHÁC)
+// - TỰ ĐỘNG CHUYỂN NGUỒN (IMGBB / CLOUDINARY -> GOOGLE DRIVE KHI LỖI/CHẬM)
+// - TÍCH HỢP NÚT 🌐 NGUỒN ẢNH & 🔍 ZOOM HÌNH TỰ ĐỘNG LƯU
+// - NHÃN NỀN TẢNG MINI (B / C / D) NGOÀI MÉP PHẢI TRÊN CỦA HÌNH
 // =========================================================
 
 let imageSyncChannel = null;
@@ -151,9 +153,31 @@ function syncQuizImgSourceBadge(imgEl, qId) {
     }
 }
 
+function isExamUsingLockedImages(imageMap) {
+    if (imageMap && typeof imageMap === "object") {
+        const keys = Object.keys(imageMap);
+        if (keys.some(k => /^img_lock_/i.test(k))) return true;
+    }
+    if (typeof examData !== "undefined" && examData && Array.isArray(examData.questions)) {
+        if (examData.questions.some(item => item && (item._imgLocked === true || Boolean(item.imageLockId)))) {
+            return true;
+        }
+    }
+    return false;
+}
+
 function getEffectiveImageUrl(q, imageMap) {
     if (!q) return "";
     if (!imageMap || typeof imageMap !== 'object') imageMap = {};
+
+    if (window.QImgHelper) {
+        const plan = window.QImgHelper.resolveDisplayPlan(q, imageMap);
+        if (plan.primaryUrl) return plan.primaryUrl;
+        // Nếu câu đã khóa cứng (hoặc đề đang dùng hệ thống khóa ảnh mới) -> TUYỆT ĐỐI KHÔNG mò key chéo
+        if (q._imgLocked === true || q.imageLockId || isExamUsingLockedImages(imageMap)) {
+            return "";
+        }
+    }
 
     if (q.imageUrl && String(q.imageUrl).trim() !== "") {
         let clean = String(q.imageUrl).trim();
@@ -171,6 +195,10 @@ function getEffectiveImageUrl(q, imageMap) {
     }
     if (q.imageDriveFileId && String(q.imageDriveFileId).trim() !== "") {
         return `https://lh3.googleusercontent.com/d/${String(q.imageDriveFileId).trim()}`;
+    }
+
+    if (q._imgLocked === true || q.imageLockId || isExamUsingLockedImages(imageMap)) {
+        return "";
     }
 
     const qIdStr = String(q.id || "").trim();
@@ -209,11 +237,29 @@ function findQuizQuestionByDisplayKey(rawKey) {
     return examData.questions.find(q => q && String(q.id) === cleanId) || null;
 }
 
+function handleQuizImgLoaded(imgEl, qIdParam = "") {
+    if (!imgEl) return;
+    const rawKey = qIdParam || imgEl.dataset.qid || "";
+    syncQuizImgSourceBadge(imgEl, rawKey);
+    if (window.QImgHelper) {
+        window.QImgHelper.onImgLoaded(imgEl, rawKey, "exam");
+    }
+}
+
 function handleQuizImgError(imgEl, qIdParam = "") {
     if (!imgEl || !imgEl.src) return;
     const rawKey = qIdParam || imgEl.dataset.qid || imgEl.id || "";
     const qObj = findQuizQuestionByDisplayKey(rawKey);
     const badgeEl = document.getElementById(`img-source-${rawKey}`);
+
+    if (window.QImgHelper && qObj) {
+        window.QImgHelper.handleImgError(imgEl, qObj, {
+            ctx: "exam",
+            qId: rawKey,
+            imageMap: (typeof examData !== "undefined" && examData && examData.images) ? examData.images : {}
+        });
+        return;
+    }
 
     if (typeof window.handleSmartQuestionImgError === "function") {
         window.handleSmartQuestionImgError(imgEl, qObj, {
@@ -290,18 +336,40 @@ async function reloadQuizQuestionImg(rawKey) {
 }
 
 function buildImgHtml(imgUrl, qId) {
-    const cleanUrl = imgUrl ? String(imgUrl).trim() : "";
+    const qObj = findQuizQuestionByDisplayKey(qId);
+    const mapObj = (typeof examData !== "undefined" && examData && examData.images) ? examData.images : {};
+    let cleanUrl = imgUrl ? String(imgUrl).trim() : "";
+
+    if (window.QImgHelper && qObj) {
+        const plan = window.QImgHelper.resolveDisplayPlan(qObj, mapObj);
+        if (plan.primaryUrl) cleanUrl = plan.primaryUrl;
+    }
+
     const hasUrl = Boolean(cleanUrl !== "");
     const srcInfo = detectImageSource(cleanUrl);
     const showBadge = Boolean(hasUrl && srcInfo.text);
     const safeQId = String(qId ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 
+    const zoomPct = (qObj && qObj.imageZoom) ? Math.max(30, Math.min(200, parseInt(qObj.imageZoom, 10) || 100)) : 100;
+    const zoomInlineStyle = (zoomPct !== 100) ? ` style="width:${Math.round(420 * zoomPct / 100)}px; max-width:100%; height:auto; max-height:none;"` : "";
+    const toolsBarHtml = (window.QImgHelper && qObj) ? window.QImgHelper.buildToolButtonsHtml(qObj, qId, "exam", mapObj) : "";
+
+    if (hasUrl && window.QImgHelper && qObj) {
+        setTimeout(() => {
+            const el = document.getElementById(`img-display-${qId}`);
+            if (el) {
+                window.QImgHelper.armFailoverWatchdog(el, qObj, { ctx: "exam", qId, imageMap: mapObj });
+            }
+        }, 0);
+    }
+
     return `
     <div class="quiz-img-container" id="img-container-${qId}" style="${hasUrl ? '' : 'display:none;'}">
         <div class="quiz-img-wrapper">
-            <img src="${cleanUrl}" class="quiz-img" id="img-display-${qId}" data-qid="${qId}" onload="syncQuizImgSourceBadge(this, '${safeQId}')" onerror="handleQuizImgError(this, '${safeQId}')" alt="Hình minh họa">
+            <img src="${cleanUrl}" class="quiz-img" id="img-display-${qId}" data-qid="${qId}" data-img-zoom="${zoomPct}"${zoomInlineStyle} onload="handleQuizImgLoaded(this, '${safeQId}')" onerror="handleQuizImgError(this, '${safeQId}')" alt="Hình minh họa">
             <span class="img-source-badge ${srcInfo.cls}" id="img-source-${qId}" title="${srcInfo.title}" style="${showBadge ? '' : 'display:none;'}">${srcInfo.text}</span>
         </div>
+        ${toolsBarHtml ? `<div style="text-align:center; width:100%;">${toolsBarHtml}</div>` : ""}
     </div>`;
 }
 
@@ -337,8 +405,11 @@ function startImageSyncWatcher(quizId) {
                         const directUrl = getEffectiveImageUrl(q, fresh.images);
                         applyRealtimeImageUpdate({
                             qId: q.id,
-                            imageKey: q.imageKey || `img_q_${q.id}`,
+                            imageKey: q.imageKey || (q.imageLockId ? `img_lock_${q.imageLockId}` : `img_q_${q.id}`),
                             imageUrl: directUrl,
+                            imageZoom: q.imageZoom,
+                            preferredImageSource: q.preferredImageSource,
+                            imageSources: q.imageSources,
                             action: directUrl ? "set" : "delete"
                         });
                     });
@@ -370,16 +441,28 @@ function applyRealtimeImageUpdate(syncData) {
         if (Array.isArray(examData.questions)) {
             const targetQ = examData.questions.find(item => item && String(item.id) === String(qId));
             if (targetQ) {
-                targetQ.imageUrl = isDeleteAction ? "" : newUrl;
-                targetQ.imageKey = imgKey;
                 if (isDeleteAction) {
-                    targetQ.imageBackupUrl = "";
-                    targetQ.imageDriveFileId = "";
-                    targetQ.imageDriveUrl = "";
-                    targetQ.imageDriveFolderUrl = "";
-                    targetQ.imageDrivePath = "";
-                    targetQ.imageDriveFilename = "";
-                    if (targetQ.imageKey) delete examData.images[targetQ.imageKey];
+                    if (window.QImgHelper) window.QImgHelper.clearQuestionImageLock(targetQ, examData.images);
+                    else {
+                        targetQ.imageUrl = "";
+                        targetQ.imageKey = "";
+                        targetQ.imageImgbbUrl = "";
+                        targetQ.imageCloudinaryUrl = "";
+                        targetQ.imageBackupUrl = "";
+                        targetQ.imageDriveFileId = "";
+                        targetQ.imageDriveUrl = "";
+                        targetQ.imageDriveFolderUrl = "";
+                        targetQ.imageDrivePath = "";
+                        targetQ.imageDriveFilename = "";
+                    }
+                } else {
+                    targetQ.imageUrl = newUrl;
+                    targetQ.imageKey = imgKey;
+                    targetQ._imgLocked = true;
+                    if (syncData.imageZoom !== undefined) targetQ.imageZoom = syncData.imageZoom;
+                    if (syncData.preferredImageSource !== undefined) targetQ.preferredImageSource = syncData.preferredImageSource;
+                    if (syncData.imageSources && typeof syncData.imageSources === "object") targetQ.imageSources = { ...syncData.imageSources };
+                    if (window.QImgHelper) window.QImgHelper.syncQuestionSourcesFields(targetQ, examData.images);
                 }
             }
         }
@@ -389,7 +472,8 @@ function applyRealtimeImageUpdate(syncData) {
         const urlParams = new URLSearchParams(window.location.search);
         const quizId = urlParams.get('id') || (typeof examData !== 'undefined' && examData ? examData.id : "");
         const examCode = typeof getExamCode === 'function' ? getExamCode() : "";
-        
+        if (quizId) safeLocal.removeItem(`exam_quiz_cache_${quizId}`);
+
         const candidateKeys = [
             `shuffled_exam_${quizId}_${examCode}`,
             `shuffled_exam_${examCode}`
@@ -398,13 +482,24 @@ function applyRealtimeImageUpdate(syncData) {
         candidateKeys.forEach(k => {
             const rawCached = safeLocal.getItem(k);
             if (rawCached) {
-                const parsedList = JSON.parse(rawCached);
-                if (Array.isArray(parsedList)) {
-                    const qInCache = parsedList.find(item => item && String(item.id) === String(qId));
+                const parsed = JSON.parse(rawCached);
+                const list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.questions) ? parsed.questions : null);
+                if (list) {
+                    const qInCache = list.find(item => item && String(item.id) === String(qId));
                     if (qInCache) {
                         qInCache.imageUrl = isDeleteAction ? "" : newUrl;
-                        qInCache.imageKey = imgKey;
-                        safeLocal.setItem(k, JSON.stringify(parsedList));
+                        qInCache.imageKey = isDeleteAction ? "" : imgKey;
+                        qInCache._imgLocked = true;
+                        if (!isDeleteAction) {
+                            if (syncData.imageZoom !== undefined) qInCache.imageZoom = syncData.imageZoom;
+                            if (syncData.preferredImageSource !== undefined) qInCache.preferredImageSource = syncData.preferredImageSource;
+                            if (syncData.imageSources) qInCache.imageSources = { ...syncData.imageSources };
+                        } else {
+                            delete qInCache.imageSources;
+                            delete qInCache.imageZoom;
+                            delete qInCache.preferredImageSource;
+                        }
+                        safeLocal.setItem(k, JSON.stringify(parsed));
                     }
                 }
             }
@@ -417,6 +512,7 @@ function applyRealtimeImageUpdate(syncData) {
     const delBtn = document.getElementById(`btn-del-img-${qId}`);
     const badgeEl = document.getElementById(`badge-has-img-${qId}`);
     const safeQId = String(qId ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+    const qObj = findQuizQuestionByDisplayKey(qId);
 
     if (isDeleteAction) {
         if (imgEl) {
@@ -430,6 +526,8 @@ function applyRealtimeImageUpdate(syncData) {
             badgeSrcEl.removeAttribute("title");
             badgeSrcEl.style.display = "none";
         }
+        const toolsBar = document.getElementById(`qimg-tools-exam-${qId}`);
+        if (toolsBar) toolsBar.remove();
         if (containerEl) containerEl.style.display = "none";
         if (delBtn) delBtn.style.display = "none";
         if (badgeEl) badgeEl.style.display = "none";
@@ -437,22 +535,34 @@ function applyRealtimeImageUpdate(syncData) {
         const srcInfo = detectImageSource(newUrl);
         const showBadge = Boolean(srcInfo.text);
         if (containerEl) {
+            const toolsHtml = (window.QImgHelper && qObj) ? window.QImgHelper.buildToolButtonsHtml(qObj, qId, "exam", examData ? examData.images : {}) : "";
             containerEl.style.display = "block";
             if (!imgEl) {
                 containerEl.innerHTML = `
                     <div class="quiz-img-wrapper">
-                        <img src="${newUrl}" class="quiz-img" id="img-display-${qId}" data-qid="${qId}" onload="syncQuizImgSourceBadge(this, '${safeQId}')" onerror="handleQuizImgError(this, '${safeQId}')" alt="Hình minh họa">
+                        <img src="${newUrl}" class="quiz-img" id="img-display-${qId}" data-qid="${qId}" onload="handleQuizImgLoaded(this, '${safeQId}')" onerror="handleQuizImgError(this, '${safeQId}')" alt="Hình minh họa">
                         <span class="img-source-badge ${srcInfo.cls}" id="img-source-${qId}" title="${srcInfo.title}" style="${showBadge ? '' : 'display:none;'}">${srcInfo.text}</span>
-                    </div>`;
+                    </div>
+                    ${toolsHtml ? `<div style="text-align:center; width:100%;">${toolsHtml}</div>` : ""}`;
             } else {
                 const box = imgEl.parentElement && imgEl.parentElement.querySelector(".img-recovery-box");
                 if (box) box.remove();
                 delete imgEl.dataset.fallbackLevel;
                 delete imgEl.dataset.smartTryIdx;
+                delete imgEl.dataset.qimgTriedUrls;
                 delete imgEl.dataset.gasTried;
                 delete imgEl.dataset.imgSourceOverride;
                 imgEl.src = newUrl;
                 imgEl.style.display = "block";
+                if (qObj && window.QImgHelper) {
+                    window.QImgHelper.applyZoomToImg(imgEl, qObj.imageZoom || 100);
+                    if (!document.getElementById(`qimg-tools-exam-${qId}`) && toolsHtml) {
+                        const wrapDiv = document.createElement("div");
+                        wrapDiv.style.cssText = "text-align:center; width:100%;";
+                        wrapDiv.innerHTML = toolsHtml;
+                        containerEl.appendChild(wrapDiv);
+                    }
+                }
             }
         }
         if (badgeSrcEl) {
@@ -468,6 +578,7 @@ function applyRealtimeImageUpdate(syncData) {
 
 async function saveQuestionImageMetadataToQuizSupabase(quizId, qId, effectiveKey, directImgUrl, targetQ) {
     if (!quizId) return;
+    if (typeof safeLocal !== "undefined") safeLocal.removeItem(`exam_quiz_cache_${quizId}`);
     const client = (typeof getSupabaseClient === 'function') ? getSupabaseClient() : supabaseClient;
     if (!client) return;
     try {
@@ -479,15 +590,23 @@ async function saveQuestionImageMetadataToQuizSupabase(quizId, qId, effectiveKey
             if (Array.isArray(updatedQuestions)) {
                 const targetIdx = updatedQuestions.findIndex(item => item && String(item.id) === String(qId));
                 if (targetIdx !== -1) {
-                    updatedQuestions[targetIdx].imageUrl = directImgUrl;
-                    updatedQuestions[targetIdx].imageKey = effectiveKey;
+                    const rowQ = updatedQuestions[targetIdx];
+                    rowQ.imageUrl = directImgUrl;
+                    rowQ.imageKey = effectiveKey;
+                    rowQ._imgLocked = true;
                     if (targetQ) {
-                        if (targetQ.imageBackupUrl) updatedQuestions[targetIdx].imageBackupUrl = targetQ.imageBackupUrl;
-                        if (targetQ.imageDriveFileId) updatedQuestions[targetIdx].imageDriveFileId = targetQ.imageDriveFileId;
-                        if (targetQ.imageDriveUrl) updatedQuestions[targetIdx].imageDriveUrl = targetQ.imageDriveUrl;
-                        if (targetQ.imageDriveFolderUrl) updatedQuestions[targetIdx].imageDriveFolderUrl = targetQ.imageDriveFolderUrl;
-                        if (targetQ.imageDrivePath) updatedQuestions[targetIdx].imageDrivePath = targetQ.imageDrivePath;
-                        if (targetQ.imageDriveFilename) updatedQuestions[targetIdx].imageDriveFilename = targetQ.imageDriveFilename;
+                        if (targetQ.imageLockId) rowQ.imageLockId = targetQ.imageLockId;
+                        if (targetQ.imageImgbbUrl) rowQ.imageImgbbUrl = targetQ.imageImgbbUrl;
+                        if (targetQ.imageCloudinaryUrl) rowQ.imageCloudinaryUrl = targetQ.imageCloudinaryUrl;
+                        if (targetQ.imageBackupUrl) rowQ.imageBackupUrl = targetQ.imageBackupUrl;
+                        if (targetQ.imageDriveFileId) rowQ.imageDriveFileId = targetQ.imageDriveFileId;
+                        if (targetQ.imageDriveUrl) rowQ.imageDriveUrl = targetQ.imageDriveUrl;
+                        if (targetQ.imageDriveFolderUrl) rowQ.imageDriveFolderUrl = targetQ.imageDriveFolderUrl;
+                        if (targetQ.imageDrivePath) rowQ.imageDrivePath = targetQ.imageDrivePath;
+                        if (targetQ.imageDriveFilename) rowQ.imageDriveFilename = targetQ.imageDriveFilename;
+                        if (targetQ.imageSources) rowQ.imageSources = { ...targetQ.imageSources };
+                        rowQ.preferredImageSource = targetQ.preferredImageSource || "auto";
+                        if (targetQ.imageZoom) rowQ.imageZoom = targetQ.imageZoom;
                     }
                 }
             }
@@ -516,10 +635,17 @@ async function uploadQuestionImageToImgBB(file, qId, imageKey, qIndex) {
     try {
         const urlParams = new URLSearchParams(window.location.search);
         const quizId = urlParams.get('id');
-        const effectiveKey = imageKey || `img_q_${qId}`;
         const targetQ = (typeof examData !== "undefined" && examData && Array.isArray(examData.questions))
             ? examData.questions.find(item => item && String(item.id) === String(qId))
-            : { id: qId, origIndex: (qIndex || 0) + 1, imageKey: effectiveKey };
+            : { id: qId, origIndex: (qIndex || 0) + 1 };
+
+        const lockToken = (targetQ && targetQ.imageLockId) ? targetQ.imageLockId : `qlock_${String(qId).replace(/[^a-zA-Z0-9_-]/g, "")}_${Date.now().toString(36)}`;
+        if (targetQ) {
+            targetQ.imageLockId = lockToken;
+            targetQ._imgLocked = true;
+            targetQ.preferredImageSource = "auto";
+        }
+        const effectiveKey = (imageKey && /^img_lock_/i.test(imageKey)) ? imageKey : `img_lock_${lockToken}`;
 
         if (typeof window.uploadDualQuestionImage === "function") {
             const dualRes = await window.uploadDualQuestionImage(file, targetQ, {
@@ -529,6 +655,7 @@ async function uploadQuestionImageToImgBB(file, qId, imageKey, qIndex) {
                     if (statusEl) { statusEl.className = "admin-uploader-status loading"; statusEl.innerText = msg; }
                 },
                 onBackupComplete: async (updatedQ) => {
+                    if (window.QImgHelper) window.QImgHelper.syncQuestionSourcesFields(updatedQ, examData ? examData.images : {});
                     await saveQuestionImageMetadataToQuizSupabase(quizId, qId, effectiveKey, updatedQ.imageUrl, updatedQ);
                     if (statusEl) {
                         statusEl.className = "admin-uploader-status success";
@@ -538,10 +665,15 @@ async function uploadQuestionImageToImgBB(file, qId, imageKey, qIndex) {
                 }
             });
 
+            if (window.QImgHelper && targetQ) window.QImgHelper.syncQuestionSourcesFields(targetQ, examData ? examData.images : {});
+
             applyRealtimeImageUpdate({
                 qId: qId,
                 imageKey: effectiveKey,
                 imageUrl: dualRes.primaryUrl,
+                imageZoom: targetQ ? targetQ.imageZoom : 100,
+                preferredImageSource: targetQ ? targetQ.preferredImageSource : "auto",
+                imageSources: targetQ ? targetQ.imageSources : null,
                 action: "set"
             });
 
@@ -555,7 +687,6 @@ async function uploadQuestionImageToImgBB(file, qId, imageKey, qIndex) {
             return;
         }
 
-        // Fallback dùng Cloudinary -> Google Drive nếu trang thi không nạp qbank-image-backup.js
         let directImgUrl = "";
         let uploadSource = "Cloudinary";
         const cloudName = (typeof CLOUDINARY_CLOUD_NAME !== "undefined" && CLOUDINARY_CLOUD_NAME) ? CLOUDINARY_CLOUD_NAME : "e8subgsp";
@@ -582,6 +713,7 @@ async function uploadQuestionImageToImgBB(file, qId, imageKey, qIndex) {
                     if (json && (json.secure_url || json.url)) {
                         directImgUrl = json.secure_url || json.url;
                         cloudinarySuccess = true;
+                        if (targetQ) targetQ.imageCloudinaryUrl = directImgUrl;
                     }
                 }
             } catch (cloudErr) { clearTimeout(timeoutId); }
@@ -606,12 +738,23 @@ async function uploadQuestionImageToImgBB(file, qId, imageKey, qIndex) {
             const driveJson = await driveRes.json();
             if (driveJson && driveJson.status === "success" && (driveJson.directUrl || driveJson.fileUrl)) {
                 directImgUrl = (typeof toDirectGoogleDriveImageUrl === "function") ? toDirectGoogleDriveImageUrl(driveJson.directUrl || driveJson.fileUrl) : (driveJson.directUrl || driveJson.fileUrl);
+                if (targetQ) {
+                    targetQ.imageBackupUrl = directImgUrl;
+                    targetQ.imageDriveFileId = driveJson.fileId || "";
+                }
             } else {
                 throw new Error((driveJson && driveJson.message) || "Máy chủ Google Drive không phản hồi đường dẫn.");
             }
         }
 
-        applyRealtimeImageUpdate({ qId, imageKey: effectiveKey, imageUrl: directImgUrl, action: "set" });
+        if (window.QImgHelper && targetQ) window.QImgHelper.syncQuestionSourcesFields(targetQ, examData ? examData.images : {});
+        applyRealtimeImageUpdate({
+            qId,
+            imageKey: effectiveKey,
+            imageUrl: directImgUrl,
+            imageSources: targetQ ? targetQ.imageSources : null,
+            action: "set"
+        });
         await saveQuestionImageMetadataToQuizSupabase(quizId, qId, effectiveKey, directImgUrl, targetQ);
 
         if (statusEl) {
@@ -671,6 +814,7 @@ async function deleteQuestionImage(qId, imageKey, qIdx) {
         });
 
         if (quizId) {
+            if (typeof safeLocal !== "undefined") safeLocal.removeItem(`exam_quiz_cache_${quizId}`);
             const client = (typeof getSupabaseClient === 'function') ? getSupabaseClient() : supabaseClient;
             if (client) {
                 try {
@@ -684,13 +828,18 @@ async function deleteQuestionImage(qId, imageKey, qIdx) {
                         if (Array.isArray(updatedQuestions)) {
                             const targetIdx = updatedQuestions.findIndex(item => item && String(item.id) === String(qId));
                             if (targetIdx !== -1) {
-                                updatedQuestions[targetIdx].imageUrl = "";
-                                updatedQuestions[targetIdx].imageBackupUrl = "";
-                                updatedQuestions[targetIdx].imageDriveFileId = "";
-                                updatedQuestions[targetIdx].imageDriveUrl = "";
-                                updatedQuestions[targetIdx].imageDriveFolderUrl = "";
-                                updatedQuestions[targetIdx].imageDrivePath = "";
-                                updatedQuestions[targetIdx].imageDriveFilename = "";
+                                const rowQ = updatedQuestions[targetIdx];
+                                if (window.QImgHelper) window.QImgHelper.clearQuestionImageLock(rowQ, updatedImages);
+                                else {
+                                    rowQ.imageUrl = "";
+                                    rowQ.imageKey = "";
+                                    rowQ.imageBackupUrl = "";
+                                    rowQ.imageDriveFileId = "";
+                                    rowQ.imageDriveUrl = "";
+                                    rowQ.imageDriveFolderUrl = "";
+                                    rowQ.imageDrivePath = "";
+                                    rowQ.imageDriveFilename = "";
+                                }
                             }
                         }
                         await client.from('quizzes').update({
@@ -771,6 +920,7 @@ window.uploadQuestionImageToCloudinary = uploadQuestionImageToImgBB;
 window.detectImageSource = detectImageSource;
 window.syncQuizImgSourceBadge = syncQuizImgSourceBadge;
 window.getEffectiveImageUrl = getEffectiveImageUrl;
+window.handleQuizImgLoaded = handleQuizImgLoaded;
 window.handleQuizImgError = handleQuizImgError;
 window.reloadQuizQuestionImg = reloadQuizQuestionImg;
 window.buildImgHtml = buildImgHtml;
