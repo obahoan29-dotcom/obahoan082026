@@ -7,6 +7,19 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="app-config.js" onerror="console.log('Dùng cấu hình nhúng sẵn')"></script>
+    <script src="auto-pdf-smart-engine.js"></script>
+    <script>
+        window.MathJax = {
+            tex: {
+                inlineMath: [['$', '$'], ['\\(', '\\)']],
+                displayMath: [['$$', '$$'], ['\\[', '\\]']],
+                processEscapes: true
+            },
+            svg: { fontCache: 'global' },
+            startup: { typeset: false }
+        };
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js" async></script>
     <style>
         * { box-sizing: border-box; font-family: 'Segoe UI', Arial, sans-serif; }
         body { margin: 0; background: #f1f5f9; color: #0f172a; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
@@ -15,120 +28,302 @@
         .btn:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-1px); }
         .btn:active:not(:disabled) { transform: translateY(1px) scale(0.98); }
         .btn-blue { background: #0284c7; }
+        .btn-sky { background: #0ea5e9; }
         .btn-purple { background: #7c3aed; }
         .btn-amber { background: #d97706; }
         .btn-teal { background: #0d9488; }
         .btn-green { background: #10b981; }
         .btn-slate { background: #334155; border: 1px solid #64748b; }
+        .btn-red { background: #dc2626; }
         .btn-orange { background: linear-gradient(135deg, #f97316, #ea580c); box-shadow: 0 2px 8px rgba(234,88,12,0.35); }
         .btn:disabled { opacity: 0.45; cursor: not-allowed; }
         .sel-class { padding: 7px 9px; border-radius: 8px; border: 1.5px solid #38bdf8; font-weight: 800; font-size: 12px; background: #1e293b; color: #fff; max-width: 225px; cursor: pointer; outline: none; }
         .sel-class optgroup { background: #0f172a; color: #94a3b8; font-style: normal; font-weight: 900; }
         .sel-class option { background: #1e293b; color: #ffffff; font-weight: 700; }
-        .status-strip { background: #1e293b; color: #fde047; padding: 5px 14px; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1.5px solid #334155; flex-shrink: 0; }
-        .main { flex: 1; display: grid; grid-template-columns: 450px 1fr; overflow: hidden; }
-        .sidebar { background: #fff; border-right: 1.5px solid #cbd5e1; padding: 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
-        .slot-card { border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 9px 10px; cursor: pointer; background: #f8fafc; transition: 0.15s; }
-        .slot-card.active { border-color: #0284c7; background: #e0f2fe; box-shadow: 0 0 0 2px rgba(2,132,199,0.2); }
-        .slot-card.cropped { border-color: #f59e0b; background: #fffbeb; }
-        .slot-card.done { border-color: #22c55e; background: #f0fdf4; }
-        .slot-card.warn-drive { border-color: #f59e0b; background: #fffbeb; }
-        .slot-card.error { border-color: #ef4444; background: #fef2f2; }
-        .slot-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-        .slot-key { font-family: monospace; font-weight: 900; color: #0369a1; font-size: 13px; }
-        .slot-address-badge { display: inline-flex; align-items: center; gap: 4px; margin-top: 5px; padding: 3px 8px; border-radius: 6px; background: #e0f2fe; border: 1px solid #7dd3fc; color: #0369a1; font-size: 11px; font-weight: 800; line-height: 1.3; flex-wrap: wrap; }
-        .slot-qfull { font-size: 12px; color: #1e293b; margin-top: 6px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; background: rgba(255,255,255,0.75); border: 1px solid #e2e8f0; border-radius: 7px; padding: 6px 8px; }
-        .slot-qopts { margin-top: 4px; font-size: 11.5px; color: #334155; display: flex; flex-direction: column; gap: 2px; border-top: 1px dashed #cbd5e1; padding-top: 4px; }
-        .slot-status { font-size: 11px; font-weight: 700; margin-top: 6px; word-break: break-all; line-height: 1.45; }
-        .slot-link-row { display: flex; align-items: flex-start; gap: 5px; margin-top: 2px; }
-        .slot-url-link {
-            color: #0369a1;
-            text-decoration: underline;
-            font-weight: 800;
-            word-break: break-all;
-            cursor: pointer;
-        }
-        .slot-url-link:hover { color: #1d4ed8; background: rgba(56, 189, 248, 0.14); border-radius: 4px; }
-        .slot-url-link.is-cloud { color: #15803d; }
-        .slot-url-link.is-cloud:hover { color: #14532d; background: rgba(34, 197, 94, 0.14); }
-        .slot-thumb { max-width: 100%; max-height: 160px; margin-top: 6px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; display: none; cursor: zoom-in; transition: transform 0.12s; }
-        .slot-thumb:hover { transform: scale(1.02); border-color: #0284c7; }
-        .mini-btn { padding: 3px 7px; font-size: 10.5px; font-weight: 800; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; color: #1e293b; cursor: pointer; flex-shrink: 0; }
-        .mini-btn:hover { background: #e2e8f0; }
+        .status-strip { background: #1e293b; color: #fde047; padding: 5px 14px; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1.5px solid #334155; flex-shrink: 0; flex-wrap: wrap; }
+        .main { flex: 1; display: grid; grid-template-columns: 515px 1fr; overflow: hidden; min-height: 0; }
 
-        /* CSS BẢNG DỮ LIỆU ĐẸP TRONG SIDEBAR */
-        .qb-table-scroll {
-            width: 100%;
-            overflow-x: auto;
-            margin: 6px 0;
-            text-align: center;
-            white-space: normal;
-        }
-        table.qb-data-table {
-            border-collapse: collapse;
-            margin: 0 auto;
+        /* CỘT TRÁI: RENDER CHUẨN NGÂN HÀNG CÂU HỎI + BỘ LỌC NHANH */
+        .sidebar-col { background: #f1f5f9; border-right: 1.5px solid #cbd5e1; display: flex; flex-direction: column; overflow: hidden; min-height: 0; }
+        .sidebar-filter-bar {
             background: #ffffff;
-            font-size: 11px;
-            line-height: 1.3;
-            max-width: 100%;
-            white-space: normal;
+            border-bottom: 1.5px solid #cbd5e1;
+            padding: 7px 9px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            flex-shrink: 0;
         }
-        table.qb-data-table th,
-        table.qb-data-table td {
-            border: 1px solid #64748b;
-            padding: 4px 7px;
-            text-align: center;
-            vertical-align: middle;
-            white-space: nowrap;
-        }
-        table.qb-data-table th {
-            background: #e0f2fe;
-            color: #0f172a;
-            font-weight: 800;
-        }
-        table.qb-data-table th.qb-row-label,
-        table.qb-data-table td.qb-row-label {
-            background: #f1f5f9;
-            color: #0f172a;
-            font-weight: 800;
-            text-align: left;
-            white-space: normal;
-            min-width: 72px;
-        }
-        table.qb-data-table tr:nth-child(even) td:not(.qb-row-label) {
-            background: #f8fafc;
-        }
-        .qb-table-caption {
-            font-size: 11px;
-            font-weight: 800;
-            color: #0369a1;
-            margin: 4px 0 2px 0;
-            text-align: center;
-            white-space: normal;
-        }
-
-        /* CỘT PHẢI: THANH CHUYỂN TRANG PDF + KHUNG XEM PDF */
-        .viewer-col { display: flex; flex-direction: column; overflow: hidden; background: #334155; }
-        .viewer-nav-bar {
-            background: #1e293b;
-            color: #f8fafc;
-            padding: 6px 14px;
+        .sidebar-summary-row {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 10px;
+            gap: 6px;
+            font-size: 11px;
+            font-weight: 800;
+            color: #334155;
+            flex-wrap: wrap;
+        }
+        .sidebar-filter-pills {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            flex-wrap: wrap;
+        }
+        .filter-pill-btn {
+            padding: 3px 8px;
+            border-radius: 999px;
+            border: 1.2px solid #cbd5e1;
+            background: #f8fafc;
+            color: #334155;
+            font-size: 11px;
+            font-weight: 800;
+            cursor: pointer;
+            transition: 0.12s;
+        }
+        .filter-pill-btn:hover { background: #e0f2fe; border-color: #7dd3fc; color: #0369a1; }
+        .filter-pill-btn.active { background: #0284c7; border-color: #0284c7; color: #ffffff; }
+        .filter-pill-btn.is-warn.active { background: #dc2626; border-color: #dc2626; color: #ffffff; }
+        .filter-pill-btn.is-warn:not(.active).has-warn { background: #fef2f2; border-color: #fca5a5; color: #dc2626; }
+        .sidebar-search-inp {
+            flex: 1;
+            min-width: 110px;
+            padding: 3px 8px;
+            border-radius: 999px;
+            border: 1.2px solid #cbd5e1;
+            font-size: 11px;
+            font-weight: 700;
+            outline: none;
+            background: #f8fafc;
+        }
+        .sidebar-search-inp:focus { border-color: #0284c7; background: #ffffff; }
+
+        .sidebar { flex: 1; padding: 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+
+        /* THẺ CÂU HỎI CHUẨN NGÂN HÀNG ĐỀ */
+        .slot-card {
+            border: 1.5px solid #cbd5e1;
+            border-radius: 10px;
+            padding: 9px 10px;
+            cursor: pointer;
+            background: #ffffff;
+            transition: border-color 0.12s ease, background-color 0.12s ease;
+            content-visibility: auto;
+            contain-intrinsic-size: auto 210px;
+        }
+        .slot-card:hover { border-color: #94a3b8; }
+        .slot-card.active { border-color: #0284c7; background: #f0f9ff; box-shadow: 0 0 0 2px rgba(2,132,199,0.22); }
+        .slot-card.cropped { border-color: #f59e0b; border-left: 4px solid #f59e0b; background: #fffbeb; }
+        .slot-card.done { border-color: #22c55e; border-left: 4px solid #16a34a; background: #f0fdf4; }
+        .slot-card.warn-drive { border-color: #f59e0b; border-left: 4px solid #d97706; background: #fffbeb; }
+        .slot-card.warn-missing { border-color: #ef4444; border-left: 4px solid #dc2626; background: #fef2f2; }
+        .slot-card.error { border-color: #ef4444; border-left: 4px solid #b91c1c; background: #fef2f2; }
+
+        .slot-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; border-bottom: 1px dashed #e2e8f0; padding-bottom: 5px; }
+        .slot-badges-left { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+        .slot-q-badge {
+            background: #0f172a;
+            color: #fde047;
+            padding: 2px 7px;
+            border-radius: 6px;
+            font-weight: 900;
+            font-size: 11px;
+        }
+        .slot-part-badge {
+            font-size: 10.5px;
+            font-weight: 800;
+            color: #059669;
+            border: 1px solid #10b981;
+            padding: 1px 6px;
+            border-radius: 5px;
+            background: #ecfdf5;
+        }
+        .slot-key { font-family: monospace; font-weight: 800; color: #0369a1; font-size: 10.5px; background: #e0f2fe; padding: 1px 5px; border-radius: 4px; }
+        .slot-address-badge { display: inline-flex; align-items: center; gap: 4px; margin-top: 5px; padding: 2px 8px; border-radius: 6px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; font-size: 10.5px; font-weight: 800; line-height: 1.3; flex-wrap: wrap; }
+
+        .slot-qbody-qbank {
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #1e293b;
+            margin-top: 6px;
+            line-height: 1.45;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+        .qbank-options-preview {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 5px;
+            margin: 6px 0 4px 0;
+        }
+        .qbank-opt-item {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 4px 6px;
+            font-size: 11.5px;
+            font-weight: 600;
+            display: flex;
+            align-items: flex-start;
+            gap: 5px;
+            line-height: 1.3;
+        }
+        .qbank-opt-item.is-correct {
+            background: #dcfce7;
+            border-color: #86efac;
+            color: #15803d;
+            font-weight: 800;
+        }
+        .qbank-opt-circle {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #e2e8f0;
+            color: #334155;
+            font-size: 10px;
+            font-weight: 900;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            margin-top: 1px;
+        }
+        .qbank-opt-item.is-correct .qbank-opt-circle { background: #16a34a; color: #fff; }
+        .qbank-tf-box {
+            margin: 5px 0;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 5px 7px;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+        .qbank-tf-row {
+            font-size: 11.5px;
+            display: flex;
+            justify-content: space-between;
+            gap: 8px;
+            align-items: flex-start;
+        }
+        .qbank-short-box {
+            margin: 5px 0;
+            font-size: 11.5px;
+            font-weight: 800;
+            color: #0d9488;
+            background: #f0fdfa;
+            padding: 4px 7px;
+            border-radius: 6px;
+            border: 1px solid #99f6e4;
+        }
+        .qbank-explain-box {
+            font-size: 11px;
+            color: #78350f;
+            background: #fffbeb;
+            padding: 4px 7px;
+            border-radius: 6px;
+            border-left: 3px solid #f59e0b;
+            margin-top: 5px;
+            line-height: 1.4;
+            word-break: break-word;
+        }
+
+        /* KHUNG CẢNH BÁO THIẾU ẢNH & KHUNG ẢNH ĐÃ CẮT */
+        .slot-missing-alert {
+            margin-top: 6px;
+            padding: 7px 9px;
+            border-radius: 8px;
+            background: #fee2e2;
+            border: 1.5px solid #ef4444;
+            color: #991b1b;
+            font-size: 11.5px;
+            font-weight: 800;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        .slot-missing-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .slot-source-jump-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            margin-top: 4px;
+            padding: 3px 8px;
+            border-radius: 6px;
+            background: #e0f2fe;
+            border: 1px solid #7dd3fc;
+            color: #0369a1;
+            font-size: 11px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+        .slot-source-jump-btn:hover { background: #0284c7; color: #fff; border-color: #0284c7; }
+
+        .slot-status { font-size: 11px; font-weight: 700; margin-top: 6px; word-break: break-all; line-height: 1.45; }
+        .slot-link-row { display: flex; align-items: flex-start; gap: 5px; margin-top: 2px; }
+        .slot-url-link { color: #0369a1; text-decoration: underline; font-weight: 800; word-break: break-all; cursor: pointer; }
+        .slot-url-link:hover { color: #1d4ed8; background: rgba(56, 189, 248, 0.14); border-radius: 4px; }
+        .slot-url-link.is-cloud { color: #15803d; }
+        .slot-url-link.is-cloud:hover { color: #14532d; background: rgba(34, 197, 94, 0.14); }
+        .slot-thumb-wrap { margin-top: 6px; text-align: center; }
+        .slot-thumb { max-width: 100%; max-height: 170px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; display: none; margin: 0 auto; cursor: zoom-in; transition: transform 0.12s; }
+        .slot-thumb:hover { transform: scale(1.02); border-color: #0284c7; }
+
+        .mini-btn { padding: 3px 7px; font-size: 10.5px; font-weight: 800; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; color: #1e293b; cursor: pointer; flex-shrink: 0; }
+        .mini-btn:hover { background: #e2e8f0; }
+        .mini-btn.is-crop { background: #eff6ff; color: #1d4ed8; border-color: #93c5fd; }
+        .mini-btn.is-crop:hover { background: #1d4ed8; color: #fff; }
+        .mini-btn.is-del { background: #fef2f2; color: #dc2626; border-color: #fca5a5; }
+        .mini-btn.is-del:hover { background: #dc2626; color: #fff; }
+
+        /* CSS BẢNG DỮ LIỆU ĐẸP TRONG SIDEBAR */
+        .qb-table-scroll { width: 100%; overflow-x: auto; margin: 6px 0; text-align: center; white-space: normal; }
+        table.qb-data-table { border-collapse: collapse; margin: 0 auto; background: #ffffff; font-size: 11px; line-height: 1.3; max-width: 100%; white-space: normal; }
+        table.qb-data-table th, table.qb-data-table td { border: 1px solid #64748b; padding: 4px 7px; text-align: center; vertical-align: middle; white-space: nowrap; }
+        table.qb-data-table th { background: #e0f2fe; color: #0f172a; font-weight: 800; }
+        table.qb-data-table th.qb-row-label, table.qb-data-table td.qb-row-label { background: #f1f5f9; color: #0f172a; font-weight: 800; text-align: left; white-space: normal; min-width: 72px; }
+        table.qb-data-table tr:nth-child(even) td:not(.qb-row-label) { background: #f8fafc; }
+        .qb-table-caption { font-size: 11px; font-weight: 800; color: #0369a1; margin: 4px 0 2px 0; text-align: center; white-space: normal; }
+
+        /* CỘT PHẢI: ĐA ĐỀ PDF + THẺ ĐỀ + ĐIỀU HƯỚNG TRANG ĐỘC LẬP TỪNG ĐỀ */
+        .viewer-col { display: flex; flex-direction: column; overflow: hidden; background: #334155; min-height: 0; }
+        .viewer-nav-bar {
+            background: #1e293b;
+            color: #f8fafc;
+            padding: 6px 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
             border-bottom: 1.5px solid #475569;
             flex-shrink: 0;
             flex-wrap: wrap;
         }
-        .viewer-nav-group { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 800; }
+        .viewer-nav-group { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 800; flex-wrap: wrap; }
+        .pdf-doc-select {
+            padding: 4px 8px;
+            border-radius: 6px;
+            border: 1.5px solid #38bdf8;
+            background: #0f172a;
+            color: #fde047;
+            font-weight: 800;
+            font-size: 12px;
+            max-width: 230px;
+            outline: none;
+            cursor: pointer;
+        }
         .pdf-nav-btn {
             background: #334155;
             color: #fff;
             border: 1px solid #64748b;
             border-radius: 6px;
-            padding: 4px 10px;
-            font-size: 12px;
+            padding: 4px 9px;
+            font-size: 11.5px;
             font-weight: 800;
             cursor: pointer;
             transition: 0.12s;
@@ -136,31 +331,124 @@
         .pdf-nav-btn:hover:not(:disabled) { background: #0284c7; border-color: #38bdf8; }
         .pdf-nav-btn:disabled { opacity: 0.4; cursor: not-allowed; }
         .pdf-page-input {
-            width: 64px;
+            width: 58px;
             padding: 4px 6px;
             border-radius: 6px;
             border: 1.5px solid #38bdf8;
             background: #0f172a;
             color: #fde047;
             font-weight: 900;
-            font-size: 13px;
+            font-size: 12.5px;
             text-align: center;
             outline: none;
         }
         .pdf-page-input:focus { border-color: #10b981; box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.35); }
-        .pdf-total-lbl { font-size: 13px; font-weight: 900; color: #e2e8f0; }
+        .pdf-total-lbl { font-size: 12.5px; font-weight: 900; color: #e2e8f0; }
 
-        .viewer { flex: 1; overflow: auto; padding: 14px; display: flex; flex-direction: column; align-items: center; gap: 14px; background: #334155; }
+        .active-crop-hint {
+            background: rgba(2, 132, 199, 0.28);
+            border: 1px solid #38bdf8;
+            color: #e0f2fe;
+            padding: 3px 9px;
+            border-radius: 999px;
+            font-size: 11.5px;
+            font-weight: 800;
+            display: none;
+            align-items: center;
+            gap: 6px;
+        }
+        .active-crop-hint.show { display: inline-flex; }
+
+        .viewer { flex: 1; overflow: auto; padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 16px; background: #334155; }
+
+        /* THẺ MỖI ĐỀ PDF BÊN CỘT PHẢI */
+        .pdf-doc-card {
+            width: 100%;
+            max-width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: rgba(15, 23, 42, 0.42);
+            border: 2px solid #475569;
+            border-radius: 12px;
+            padding: 0 0 14px 0;
+        }
+        .pdf-doc-card.is-active-doc { border-color: #38bdf8; }
+        .pdf-doc-card-header {
+            width: 100%;
+            background: #0f172a;
+            color: #f8fafc;
+            padding: 8px 14px;
+            border-radius: 10px 10px 0 0;
+            border-bottom: 1.5px solid #475569;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+            position: sticky;
+            top: -12px;
+            z-index: 10;
+        }
+        .pdf-doc-card-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 0;
+            flex: 1;
+            flex-wrap: wrap;
+        }
+        .pdf-doc-badge {
+            background: linear-gradient(135deg, #0284c7, #2563eb);
+            color: #ffffff;
+            padding: 2px 8px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 900;
+            flex-shrink: 0;
+        }
+        .pdf-doc-name {
+            font-size: 13px;
+            font-weight: 900;
+            color: #fde047;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            max-width: 380px;
+        }
+        .pdf-doc-attr-pill {
+            background: #1e293b;
+            border: 1px solid #475569;
+            color: #cbd5e1;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 2px 7px;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+        .pdf-doc-attr-pill.has-cuts { background: rgba(16, 185, 129, 0.2); border-color: #10b981; color: #6ee7b7; }
+        .pdf-doc-card-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+        .pdf-doc-pages-wrap {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 14px;
+            padding: 12px 10px 0 10px;
+        }
+        .pdf-doc-card.is-collapsed .pdf-doc-pages-wrap { display: none; }
+        .pdf-doc-card.is-collapsed { padding-bottom: 0; }
+
         .page-wrap { position: relative; background: #fff; box-shadow: 0 10px 30px rgba(0,0,0,0.45); cursor: crosshair; }
         .page-num-tag {
             position: absolute;
             top: 8px;
             right: 8px;
-            background: rgba(15, 23, 42, 0.78);
+            background: rgba(15, 23, 42, 0.82);
             color: #fde047;
             font-size: 11px;
             font-weight: 800;
-            padding: 2px 8px;
+            padding: 2px 9px;
             border-radius: 999px;
             pointer-events: none;
             z-index: 4;
@@ -191,9 +479,10 @@
 </head>
 <body>
     <div class="topbar">
-        <label class="btn btn-blue" title="Bước 1: Chọn file PDF đề gốc">📄 1. Chọn file pdf <input type="file" id="in-pdf" accept=".pdf" hidden></label>
+        <label class="btn btn-blue" title="Bước 1: Chọn 1 hoặc nhiều file PDF đề gốc (giữ Ctrl/Shift để chọn nhiều file)">📄 1. Chọn file pdf (nhiều đề) <input type="file" id="in-pdf" accept=".pdf" multiple hidden></label>
+        <label class="btn btn-sky" id="btn-add-pdf-lbl" title="Nạp thêm file PDF nữa vào cột phải mà không mất các đề đang mở">➕ Thêm PDF <input type="file" id="in-add-pdf" accept=".pdf" multiple hidden></label>
         <label class="btn btn-purple" title="Bước 2: Chọn file đề JSON / JS">📜 2. Chọn file json <input type="file" id="in-js" accept=".js,.json,.txt" hidden></label>
-        <button class="btn btn-amber" id="btn-auto-extract" onclick="runOneClickAutoExtract()" disabled title="Bước 3: Tự động dò và cắt toàn bộ ảnh từ PDF">✂️ Cắt ảnh tự động</button>
+        <button class="btn btn-amber" id="btn-auto-extract" onclick="runOneClickAutoExtract()" disabled title="Bước 3: Tự động dò và cắt toàn bộ ảnh từ các đề PDF">✂️ Cắt ảnh tự động</button>
         <button class="btn btn-teal" id="btn-upload-all" onclick="handleUploadAllClick()" disabled title="Bước 4: Upload ngay tất cả ảnh đã cắt lên Cloudinary + Google Drive">☁️ Up Cloudinary+Drive</button>
         <button class="btn btn-slate" id="btn-cloudinary-cfg" onclick="configureCloudinarySettings()" title="Xem hoặc đổi Cloud Name / Upload Preset Cloudinary">☁️ Cloudinary</button>
         <select class="sel-class" id="target-class-select" title="Bước 5: Chọn 1 trong 4 Kho chờ xếp hoặc 1 trong 8 Lớp để đăng">
@@ -219,43 +508,63 @@
     </div>
 
     <div class="status-strip">
-        <span id="status-global">⏳ Vui lòng chọn đủ: 1. Chọn file pdf và 2. Chọn file json</span>
-        <span style="color:#94a3b8; font-size:11px;">Thứ tự chuẩn: 1. PDF ➔ 2. JSON ➔ Cắt ảnh tự động ➔ Up Cloudinary+Drive ➔ Chọn Kho/Lớp ➔ Nạp vào Kho-Lớp</span>
+        <span id="status-global">⏳ Vui lòng chọn: 1. Chọn file pdf (1 hoặc nhiều đề) và 2. Chọn file json</span>
+        <span style="color:#94a3b8; font-size:11px;">Chu trình: Nạp 1–N file PDF ➔ Nạp JSON ➔ Cắt ảnh tự động ➔ Kiểm tra / Cảnh báo ➔ Up Cloudinary+Drive ➔ Nạp Kho-Lớp</span>
     </div>
 
     <div class="result-banner" id="result-banner"></div>
 
     <div class="main">
-        <div class="sidebar" id="slots-container">
-            <div style="color:#475569; font-size:12.5px; line-height:1.65;">
-                <b>Hướng dẫn thao tác 7 bước rõ ràng:</b><br>
-                1. Bấm <b>[1. Chọn file pdf]</b> để nạp đề gốc.<br>
-                2. Bấm <b>[2. Chọn file json]</b> để nạp file <code>.json / .js</code> câu hỏi.<br>
-                3. Bấm <b>[Cắt ảnh tự động]</b> (bấm vào ảnh nhỏ để xem to kiểm tra viền; nếu cần chỉnh thêm thì bấm <i>Khoanh lại</i> rồi rê chuột trên trang PDF).<br>
-                4. Bấm <b>[Up Cloudinary+Drive]</b> để đẩy toàn bộ ảnh lên Cloudinary (<code>e8subgsp</code>) &amp; Google Drive (bấm vào link hiện ra ở cột trái để mở kiểm tra ảnh).<br>
-                5. Chọn nơi nhận ở ô xòe <b>12 nơi đăng đề</b> (4 Kho chờ xếp hoặc 8 Lớp).<br>
-                6. Bấm <b>[Tải .js (có link ảnh)]</b> nếu muốn lưu file về máy.<br>
-                7. Bấm <b>[Nạp vào Kho-Lớp]</b> để nạp thẳng vào Kho chờ xếp hoặc đăng lên Lớp.
+        <div class="sidebar-col">
+            <div class="sidebar-filter-bar" id="sidebar-filter-bar" style="display:none;">
+                <div class="sidebar-summary-row">
+                    <span id="sidebar-summary-text">0 câu hỏi</span>
+                    <input type="text" class="sidebar-search-inp" id="sidebar-search-input" placeholder="🔍 Tìm câu / chữ / đáp án..." oninput="onSidebarSearchChange(this.value)">
+                </div>
+                <div class="sidebar-filter-pills" id="sidebar-filter-pills"></div>
+            </div>
+            <div class="sidebar" id="slots-container">
+                <div style="color:#475569; font-size:12.5px; line-height:1.65; background:#fff; padding:12px; border-radius:10px; border:1px solid #cbd5e1;">
+                    <b>Hướng dẫn thao tác 7 bước chuẩn (Hỗ trợ nhiều đề PDF cùng lúc):</b><br>
+                    1. Bấm <b>[1. Chọn file pdf (nhiều đề)]</b> để nạp 1 hoặc nhiều đề PDF cùng lúc (hoặc bấm <b>[➕ Thêm PDF]</b> để nạp thêm). Mỗi đề hiện thành 1 thẻ riêng bên phải và giữ nguyên đánh số Trang 1..N.<br>
+                    2. Bấm <b>[2. Chọn file json]</b> để nạp file <code>.json / .js</code> câu hỏi — toàn bộ câu hỏi &amp; đáp án sẽ render đầy đủ như Ngân hàng câu hỏi.<br>
+                    3. Bấm <b>[Cắt ảnh tự động]</b>: Hệ thống tự khớp nội dung cả nhiều PDF, xử lý cả câu vắt qua 2 trang và cắt chuẩn khuôn bao ảnh sang bên trái. Câu nào cần hình mà chưa cắt được sẽ có <b>khung cảnh báo đỏ</b>.<br>
+                    4. Kiểm tra ảnh nhỏ (bấm vào ảnh để phóng to; bấm vào nguồn <code>📄 PDF #k - Trang p</code> để nhảy tới đúng trang PDF; hoặc bấm <i>✂️ Khoanh tay</i> để tự cắt đè).<br>
+                    5. Bấm <b>[Up Cloudinary+Drive]</b> để đẩy ảnh lên Cloudinary &amp; Google Drive.<br>
+                    6. Chọn nơi nhận ở ô xòe <b>12 nơi đăng đề</b> (4 Kho chờ xếp hoặc 8 Lớp).<br>
+                    7. Bấm <b>[Tải .js (có link ảnh)]</b> hoặc <b>[Nạp vào Kho-Lớp]</b>.
+                </div>
             </div>
         </div>
         <div class="viewer-col">
             <div class="viewer-nav-bar" id="viewer-nav-bar">
                 <div class="viewer-nav-group">
-                    <button type="button" class="pdf-nav-btn" id="btn-pdf-prev" onclick="stepPdfPage(-1)" disabled title="Trang trước">◀</button>
+                    <select class="pdf-doc-select" id="pdf-doc-select" disabled onchange="onPdfDocSelectChange(this.value)" title="Chọn đề PDF muốn xem">
+                        <option value="">Chưa nạp PDF</option>
+                    </select>
+                    <button type="button" class="pdf-nav-btn" id="btn-pdf-prev" onclick="stepPdfPage(-1)" disabled title="Trang trước trong đề đang chọn">◀</button>
                     <span>Trang:</span>
                     <input type="number" class="pdf-page-input" id="pdf-page-jump-input" min="1" value="0" disabled
-                           title="Nhập số trang muốn đến rồi nhấn Enter"
+                           title="Nhập số trang trong đề đang chọn rồi nhấn Enter"
                            onkeydown="if(event.key==='Enter'){ event.preventDefault(); jumpToPdfPageInput(); }"
                            onchange="jumpToPdfPageInput()">
                     <span class="pdf-total-lbl">/ <span id="pdf-total-pages">0</span></span>
                     <button type="button" class="pdf-nav-btn" id="btn-pdf-go" onclick="jumpToPdfPageInput()" disabled title="Nhảy tới trang đã nhập">Đi</button>
-                    <button type="button" class="pdf-nav-btn" id="btn-pdf-next" onclick="stepPdfPage(1)" disabled title="Trang sau">▶</button>
+                    <button type="button" class="pdf-nav-btn" id="btn-pdf-next" onclick="stepPdfPage(1)" disabled title="Trang sau trong đề đang chọn">▶</button>
+                    <button type="button" class="pdf-nav-btn" id="btn-clear-all-pdfs" onclick="clearAllPdfDocs()" disabled title="Xóa toàn bộ các file PDF đang mở" style="background:#7f1d1d; border-color:#ef4444;">🗑️ Xóa PDF</button>
                 </div>
-                <div style="font-size:11.5px; color:#94a3b8; font-weight:600;" id="viewer-nav-hint">
-                    💡 Bấm vào câu hỏi bên trái để nhảy tới đúng trang PDF • Gõ số trang rồi Enter để chuyển trang
+                <div class="active-crop-hint" id="active-crop-hint">
+                    <span id="active-crop-hint-text">🖱️ Đang chọn Câu 1</span>
+                    <button type="button" class="mini-btn" onclick="clearActiveCropKey()" style="padding:1px 6px; font-size:10px;">Bỏ chọn</button>
                 </div>
             </div>
-            <div class="viewer" id="pdf-viewer"></div>
+            <div class="viewer" id="pdf-viewer">
+                <div id="pdf-empty-placeholder" style="color:#cbd5e1; text-align:center; padding:50px 20px; font-size:13px; line-height:1.6;">
+                    <div style="font-size:40px; margin-bottom:8px;">📚</div>
+                    <b>Chưa có file PDF nào được nạp</b><br>
+                    Bấm nút <b>📄 1. Chọn file pdf (nhiều đề)</b> ở trên để chọn 1 hoặc nhiều đề PDF cùng lúc.
+                </div>
+            </div>
         </div>
     </div>
 
@@ -282,16 +591,25 @@
             pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
         }
 
-        let pdfDocRef = null;
-        let pageRecords = [];
+        // Trạng thái Đa Đề PDF
+        let pdfDocs = []; // [{ pdfId, pdfIndex, fileName, fileSize, numPages, collapsed, cardEl, pages: [...] }]
+        let nextPdfUid = 1;
+        let currentVisiblePdfId = null;
         let currentVisiblePdfPage = 1;
+
+        // Trạng thái Đề JSON & Cắt ảnh
         let examObj = null;
         let rawFooterComment = "";
-        let activeKey = null;
-        let croppedBase64Map = {}; // key -> { base64, dataUrl, pageNum, width, height, uploaded, errMsg, cloudErr, isManual }
-        let matchedPageMap = {};  // key -> { pageNum, yTop, qNum }
-        let autoStatusNoteMap = {}; // key -> ghi chú chẩn đoán nếu chưa cắt tự động được
+        let activeKey = null;          // slotKey đang được chọn để xem/khoanh tay
+        let croppedBase64Map = {};     // slotKey -> { base64, dataUrl, pdfId, pdfIndex, pdfName, pageNum, anchorPageNum, isCrossPage, yTop, width, height, uploaded, errMsg, cloudErr, isManual }
+        let matchedPageMap = {};       // slotKey -> { pdfId, pdfIndex, pdfName, pageNum, yTop, qNum }
+        let autoStatusNoteMap = {};    // slotKey -> ghi chú chẩn đoán
+        let dismissedWarnKeys = new Set();
         let backupMeta = {};
+        let sidebarFilterMode = "all"; // all | need_or_has | cropped | warning
+        let sidebarSearchQuery = "";
+        let _slotsRenderToken = 0;
+
         let isBusyWorking = false;
         let activeCropDrag = null;
         let pendingAckTimer = null;
@@ -302,30 +620,18 @@
                 if (raw) {
                     const parsed = JSON.parse(raw);
                     if (parsed && parsed.cloudName && parsed.uploadPreset) {
-                        return {
-                            cloudName: String(parsed.cloudName).trim(),
-                            uploadPreset: String(parsed.uploadPreset).trim()
-                        };
+                        return { cloudName: String(parsed.cloudName).trim(), uploadPreset: String(parsed.uploadPreset).trim() };
                     }
                 }
             } catch (e) {}
-            return {
-                cloudName: DEFAULT_CLOUDINARY_CLOUD_NAME,
-                uploadPreset: DEFAULT_CLOUDINARY_UPLOAD_PRESET
-            };
+            return { cloudName: DEFAULT_CLOUDINARY_CLOUD_NAME, uploadPreset: DEFAULT_CLOUDINARY_UPLOAD_PRESET };
         }
 
         function configureCloudinarySettings() {
             const cur = getCloudinaryConfig();
-            const newCloud = prompt(
-                "☁️ Nhập Cloud Name Cloudinary (bấm Cancel để giữ nguyên, hoặc để trống để dùng mặc định):",
-                cur.cloudName
-            );
+            const newCloud = prompt("☁️ Nhập Cloud Name Cloudinary (bấm Cancel để giữ nguyên, hoặc để trống để dùng mặc định):", cur.cloudName);
             if (newCloud === null) return;
-            const newPreset = prompt(
-                "⚙️ Nhập Upload Preset (chế độ Unsigned):",
-                cur.uploadPreset
-            );
+            const newPreset = prompt("⚙️ Nhập Upload Preset (chế độ Unsigned):", cur.uploadPreset);
             if (newPreset === null) return;
 
             const cName = newCloud.trim();
@@ -341,15 +647,9 @@
             } catch (e) {}
         }
 
-        function escHtml(s) {
-            return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-        }
-        function escAttr(s) {
-            return escHtml(s).replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-        }
-        function escJsArg(s) {
-            return String(s ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-        }
+        function escHtml(s) { return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+        function escAttr(s) { return escHtml(s).replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
+        function escJsArg(s) { return String(s ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'"); }
 
         // =========================================================================
         // BỘ TỰ ĐỘNG DỰNG BẢNG ĐẸP (LaTeX tabular, Markdown, Mẫu số liệu gạch đầu dòng)
@@ -374,30 +674,15 @@
 
         function splitLatexRowCellsSafe(rowStr) {
             const cells = [];
-            let cur = "";
-            let braceDepth = 0;
-            let inDollar = false;
+            let cur = "", braceDepth = 0, inDollar = false;
             for (let i = 0; i < rowStr.length; i++) {
-                const ch = rowStr[i];
-                const prev = i > 0 ? rowStr[i - 1] : "";
-                if (ch === "\\" && i + 1 < rowStr.length) {
-                    cur += ch + rowStr[i + 1];
-                    i++;
-                    continue;
-                }
-                if (ch === "$" && prev !== "\\") {
-                    inDollar = !inDollar;
-                    cur += ch;
-                    continue;
-                }
+                const ch = rowStr[i], prev = i > 0 ? rowStr[i - 1] : "";
+                if (ch === "\\" && i + 1 < rowStr.length) { cur += ch + rowStr[i + 1]; i++; continue; }
+                if (ch === "$" && prev !== "\\") { inDollar = !inDollar; cur += ch; continue; }
                 if (!inDollar) {
                     if (ch === "{") braceDepth++;
                     else if (ch === "}" && braceDepth > 0) braceDepth--;
-                    else if (ch === "&" && braceDepth === 0) {
-                        cells.push(cur.trim());
-                        cur = "";
-                        continue;
-                    }
+                    else if (ch === "&" && braceDepth === 0) { cells.push(cur.trim()); cur = ""; continue; }
                 }
                 cur += ch;
             }
@@ -407,9 +692,7 @@
 
         function splitLatexTableRowsSafe(bodyStr) {
             const rows = [];
-            let cur = "";
-            let braceDepth = 0;
-            let envDepth = 0;
+            let cur = "", braceDepth = 0, envDepth = 0;
             for (let i = 0; i < bodyStr.length; i++) {
                 if (bodyStr.startsWith("\\begin{", i)) envDepth++;
                 else if (bodyStr.startsWith("\\end{", i) && envDepth > 0) envDepth--;
@@ -417,9 +700,7 @@
                 if (ch === "{") braceDepth++;
                 else if (ch === "}" && braceDepth > 0) braceDepth--;
                 if (ch === "\\" && bodyStr[i + 1] === "\\" && braceDepth === 0 && envDepth === 0) {
-                    rows.push(cur.trim());
-                    cur = "";
-                    i++;
+                    rows.push(cur.trim()); cur = ""; i++;
                     if (bodyStr[i + 1] === "[") {
                         const closeBr = bodyStr.indexOf("]", i + 1);
                         if (closeBr !== -1 && closeBr - i < 16) i = closeBr;
@@ -433,17 +714,12 @@
         }
 
         function parseLatexTabularColAligns(colSpec) {
-            const aligns = [];
-            const s = String(colSpec || "");
+            const aligns = [], s = String(colSpec || "");
             for (let i = 0; i < s.length; i++) {
                 const ch = s[i];
                 if (ch === "{") {
                     let depth = 1;
-                    while (i + 1 < s.length && depth > 0) {
-                        i++;
-                        if (s[i] === "{") depth++;
-                        else if (s[i] === "}") depth--;
-                    }
+                    while (i + 1 < s.length && depth > 0) { i++; if (s[i] === "{") depth++; else if (s[i] === "}") depth--; }
                     continue;
                 }
                 if (ch === "l") aligns.push("left");
@@ -459,14 +735,10 @@
             out = out.replace(/\$\$\s*(\\begin\{tabular\}[\s\S]*?\\end\{tabular\})\s*\$\$/gi, "$1");
             out = out.replace(/\\\[\s*(\\begin\{tabular\}[\s\S]*?\\end\{tabular\})\s*\\\]/gi, "$1");
 
-            let idx = 0;
-            let result = "";
+            let idx = 0, result = "";
             while (idx < out.length) {
                 const startPos = out.slice(idx).search(/\\begin\{tabular\}/i);
-                if (startPos === -1) {
-                    result += out.slice(idx);
-                    break;
-                }
+                if (startPos === -1) { result += out.slice(idx); break; }
                 const absStart = idx + startPos;
                 result += out.slice(idx, absStart);
 
@@ -492,10 +764,7 @@
                 }
 
                 const endTagRel = out.slice(cursor).search(/\\end\{tabular\}/i);
-                if (endTagRel === -1) {
-                    result += out.slice(absStart);
-                    break;
-                }
+                if (endTagRel === -1) { result += out.slice(absStart); break; }
                 const bodyRaw = out.slice(cursor, cursor + endTagRel);
                 idx = cursor + endTagRel + "\\end{tabular}".length;
 
@@ -504,32 +773,21 @@
                 const parsedRows = [];
 
                 rawRows.forEach(r => {
-                    const rowClean = r
-                        .replace(/\\(?:hline|toprule|midrule|bottomrule)\b/gi, "")
-                        .replace(/\\cline\{[^{}]*\}/gi, "")
-                        .replace(/\\noalign\{[^{}]*\}/gi, "")
-                        .trim();
+                    const rowClean = r.replace(/\\(?:hline|toprule|midrule|bottomrule)\b/gi, "").replace(/\\cline\{[^{}]*\}/gi, "").replace(/\\noalign\{[^{}]*\}/gi, "").trim();
                     if (!rowClean) return;
                     const cells = splitLatexRowCellsSafe(rowClean);
                     if (cells.length > 0 && cells.some(c => c !== "")) parsedRows.push(cells);
                 });
 
-                if (parsedRows.length === 0) {
-                    result += out.slice(absStart, idx);
-                    continue;
-                }
+                if (parsedRows.length === 0) { result += out.slice(absStart, idx); continue; }
 
                 let html = `<div class="qb-table-scroll"><table class="qb-data-table">`;
                 parsedRows.forEach((cells, rIdx) => {
                     html += "<tr>";
                     cells.forEach((rawCell, cIdx) => {
-                        let cellContent = rawCell;
-                        let colspanAttr = "";
+                        let cellContent = rawCell, colspanAttr = "";
                         const mcMatch = cellContent.match(/^\\multicolumn\{(\d+)\}\{[^{}]*\}\{([\s\S]*)\}$/);
-                        if (mcMatch) {
-                            colspanAttr = ` colspan="${parseInt(mcMatch[1], 10) || 1}"`;
-                            cellContent = mcMatch[2];
-                        }
+                        if (mcMatch) { colspanAttr = ` colspan="${parseInt(mcMatch[1], 10) || 1}"`; cellContent = mcMatch[2]; }
                         const renderedCell = cleanCellLatexTextOutsideMath(cellContent);
                         const tag = (rIdx === 0 || cIdx === 0) ? "th" : "td";
                         const align = aligns[cIdx] || (cIdx === 0 ? "left" : "center");
@@ -547,10 +805,8 @@
 
         function convertMarkdownTablesToHtml(text) {
             if (!text || !text.includes("|")) return text;
-            const lines = String(text).split(/\r?\n/);
-            const out = [];
+            const lines = String(text).split(/\r?\n/), out = [];
             let i = 0;
-
             const parseMdRow = (line) => {
                 let trimmed = line.trim();
                 if (trimmed.startsWith("|")) trimmed = trimmed.slice(1);
@@ -570,13 +826,10 @@
                         const bodyRows = [];
                         let j = i + 2;
                         while (j < lines.length && lines[j].trim().includes("|") && !isMdSepLine(lines[j])) {
-                            bodyRows.push(parseMdRow(lines[j]));
-                            j++;
+                            bodyRows.push(parseMdRow(lines[j])); j++;
                         }
                         let html = `<div class="qb-table-scroll"><table class="qb-data-table"><tr>`;
-                        headers.forEach((h, cIdx) => {
-                            html += `<th${cIdx === 0 ? ' class="qb-row-label"' : ""}>${h}</th>`;
-                        });
+                        headers.forEach((h, cIdx) => { html += `<th${cIdx === 0 ? ' class="qb-row-label"' : ""}>${h}</th>`; });
                         html += `</tr>`;
                         bodyRows.forEach(row => {
                             html += `<tr>`;
@@ -587,13 +840,10 @@
                             html += `</tr>`;
                         });
                         html += `</table></div>`;
-                        out.push(html);
-                        i = j;
-                        continue;
+                        out.push(html); i = j; continue;
                     }
                 }
-                out.push(lines[i]);
-                i++;
+                out.push(lines[i]); i++;
             }
             return out.join("\n");
         }
@@ -601,52 +851,25 @@
         function inferGroupedTableHeaders(contextBefore, commonUnit, intervals) {
             const ctx = String(contextBefore || "").slice(-260).toLowerCase();
             let row1 = "Nhóm";
-            if (/chiều cao/.test(ctx)) {
-                const unit = /\bcm\b/.test(ctx) ? " ($\\text{cm}$)" : (/\bm\b/.test(ctx) ? " ($\\text{m}$)" : "");
-                row1 = "Chiều cao" + unit;
-            } else if (/cân nặng/.test(ctx)) {
-                const hasKgInIntervals = intervals.some(iv => /kg/i.test(iv));
-                const unit = (!hasKgInIntervals && /\b(kg|kilôgam|kilogram)\b/i.test(ctx)) ? " ($\\text{kg}$)" : "";
-                row1 = "Cân nặng" + unit;
-            } else if (/tuổi/.test(ctx)) {
-                row1 = /khoảng tuổi/.test(ctx) ? "Khoảng tuổi" : "Nhóm tuổi";
-            } else if (/thời gian/.test(ctx)) {
-                const hasUnitInIntervals = intervals.some(iv => /(phút|giờ)/i.test(iv));
-                let unit = "";
-                if (!hasUnitInIntervals) {
-                    if (/phút/.test(ctx)) unit = " (phút)";
-                    else if (/giờ/.test(ctx)) unit = " (giờ)";
-                }
+            if (/chiều cao/.test(ctx)) row1 = "Chiều cao" + (/\bcm\b/.test(ctx) ? " ($\\text{cm}$)" : (/\bm\b/.test(ctx) ? " ($\\text{m}$)" : ""));
+            else if (/cân nặng/.test(ctx)) row1 = "Cân nặng" + ((!intervals.some(iv => /kg/i.test(iv)) && /\b(kg|kilôgam|kilogram)\b/i.test(ctx)) ? " ($\\text{kg}$)" : "");
+            else if (/tuổi/.test(ctx)) row1 = /khoảng tuổi/.test(ctx) ? "Khoảng tuổi" : "Nhóm tuổi";
+            else if (/thời gian/.test(ctx)) {
+                const unit = (!intervals.some(iv => /(phút|giờ)/i.test(iv))) ? (/phút/.test(ctx) ? " (phút)" : (/giờ/.test(ctx) ? " (giờ)" : "")) : "";
                 row1 = "Thời gian" + unit;
-            } else if (/chi phí|tiền/.test(ctx)) {
-                const unit = /triệu đồng/.test(ctx) ? " (triệu đồng)" : (/nghìn đồng/.test(ctx) ? " (nghìn đồng)" : "");
-                row1 = "Chi phí" + unit;
-            } else if (/quãng đường/.test(ctx)) {
-                const unit = /\bkm\b/.test(ctx) ? " ($\\text{km}$)" : "";
-                row1 = "Quãng đường" + unit;
-            } else if (/điểm/.test(ctx)) {
-                row1 = "Điểm";
-            } else if (/thu nhập|lương/.test(ctx)) {
-                row1 = "Thu nhập";
-            } else if (/nhiệt độ/.test(ctx)) {
-                row1 = "Nhiệt độ";
-            }
+            } else if (/chi phí|tiền/.test(ctx)) row1 = "Chi phí" + (/triệu đồng/.test(ctx) ? " (triệu đồng)" : (/nghìn đồng/.test(ctx) ? " (nghìn đồng)" : ""));
+            else if (/quãng đường/.test(ctx)) row1 = "Quãng đường" + (/\bkm\b/.test(ctx) ? " ($\\text{km}$)" : "");
+            else if (/điểm/.test(ctx)) row1 = "Điểm";
+            else if (/thu nhập|lương/.test(ctx)) row1 = "Thu nhập";
+            else if (/nhiệt độ/.test(ctx)) row1 = "Nhiệt độ";
 
             let row2 = "Tần số";
-            if (commonUnit) {
-                const capUnit = commonUnit.trim();
-                row2 = /^số\s/i.test(capUnit) ? capUnit : `Số ${capUnit}`;
-            } else if (/bé trai|bé gái|trẻ/.test(ctx)) {
-                row2 = /bé trai/.test(ctx) ? "Số bé trai" : "Số trẻ";
-            } else if (/học sinh/.test(ctx)) {
-                row2 = "Số học sinh";
-            } else if (/học viên/.test(ctx)) {
-                row2 = "Số học viên";
-            } else if (/giáo viên/.test(ctx)) {
-                row2 = "Số giáo viên";
-            } else if (/người/.test(ctx)) {
-                row2 = "Số người";
-            }
+            if (commonUnit) row2 = /^số\s/i.test(commonUnit.trim()) ? commonUnit.trim() : `Số ${commonUnit.trim()}`;
+            else if (/bé trai|bé gái|trẻ/.test(ctx)) row2 = /bé trai/.test(ctx) ? "Số bé trai" : "Số trẻ";
+            else if (/học sinh/.test(ctx)) row2 = "Số học sinh";
+            else if (/học viên/.test(ctx)) row2 = "Số học viên";
+            else if (/giáo viên/.test(ctx)) row2 = "Số giáo viên";
+            else if (/người/.test(ctx)) row2 = "Số người";
             return { row1, row2 };
         }
 
@@ -655,121 +878,71 @@
             const splitItems = rawValues.map(v => {
                 const s = String(v || "").trim().replace(/[.,;]+$/, "");
                 const m = s.match(/^(\$?[^$\s]+\$?)\s+([a-zA-ZÀ-ỹ][a-zA-ZÀ-ỹ\s]{0,24})$/);
-                if (m) return { val: m[1].trim(), unit: m[2].trim() };
-                return { val: s, unit: "" };
+                return m ? { val: m[1].trim(), unit: m[2].trim() } : { val: s, unit: "" };
             });
             const units = splitItems.map(x => x.unit).filter(Boolean);
-            if (units.length >= Math.max(2, Math.ceil(rawValues.length * 0.7))) {
-                const firstU = units[0].toLowerCase();
-                if (units.every(u => u.toLowerCase() === firstU)) {
-                    return { cleanValues: splitItems.map(x => x.val), unit: units[0] };
-                }
+            if (units.length >= Math.max(2, Math.ceil(rawValues.length * 0.7)) && units.every(u => u.toLowerCase() === units[0].toLowerCase())) {
+                return { cleanValues: splitItems.map(x => x.val), unit: units[0] };
             }
             return { cleanValues: rawValues.map(v => String(v || "").trim().replace(/[.,;]+$/, "")), unit: "" };
         }
 
         function convertGroupedBulletsToHtmlTables(text) {
             if (!text || !/[\[\(][^\]\)\r\n]+;[^\]\)\r\n]+[\]\)]/.test(text)) return text;
-            const lines = String(text).split(/\r?\n/);
-            const out = [];
+            const lines = String(text).split(/\r?\n/), out = [];
             let i = 0;
 
             const parseMultiPairLine = (line) => {
                 const mLine = line.match(/^\s*[-•*]\s*([^:\r\n]+?)\s*:\s*(.+)$/);
                 if (!mLine) return null;
-                const label = mLine[1].trim();
-                const rest = mLine[2].trim();
+                const label = mLine[1].trim(), rest = mLine[2].trim();
                 if (/^\$?\s*[\[\(]/.test(label)) return null;
                 const pairs = [];
                 const pairRe = /(\$?\s*[\[\(][^\]\)\r\n;]+;[^\]\)\r\n]+[\]\)]\s*(?:\\text\{[^{}]*\}\s*\$?|\$)?[^:\r\n;]{0,20}?)\s*:\s*([^;\r\n]+)/g;
                 let pm;
-                while ((pm = pairRe.exec(rest)) !== null) {
-                    pairs.push({
-                        interval: pm[1].trim(),
-                        val: pm[2].trim().replace(/[.,;]+$/, "")
-                    });
-                }
-                if (pairs.length < 2) return null;
-                return { label, pairs };
+                while ((pm = pairRe.exec(rest)) !== null) pairs.push({ interval: pm[1].trim(), val: pm[2].trim().replace(/[.,;]+$/, "") });
+                return pairs.length >= 2 ? { label, pairs } : null;
             };
-
             const parseSinglePairLine = (line) => {
                 const m = line.match(/^\s*[-•*]\s*(?:Nhóm\s*)?(\$?\s*[\[\(][^\]\)\r\n;]+;[^\]\)\r\n]+[\]\)]\s*(?:\\text\{[^{}]*\}\s*\$?|\$)?[^\r\n:]{0,25}?)\s*:\s*(.+?)\s*$/);
-                if (!m) return null;
-                return { interval: m[1].trim(), rawVal: m[2].trim() };
+                return m ? { interval: m[1].trim(), rawVal: m[2].trim() } : null;
             };
 
             while (i < lines.length) {
                 const firstMulti = parseMultiPairLine(lines[i]);
                 if (firstMulti) {
-                    const multiRows = [firstMulti];
-                    let j = i + 1;
-                    while (j < lines.length) {
-                        const nextM = parseMultiPairLine(lines[j]);
-                        if (!nextM) break;
-                        multiRows.push(nextM);
-                        j++;
-                    }
+                    const multiRows = [firstMulti]; let j = i + 1;
+                    while (j < lines.length) { const nextM = parseMultiPairLine(lines[j]); if (!nextM) break; multiRows.push(nextM); j++; }
                     const firstCols = multiRows[0].pairs.map(p => p.interval);
-                    const sameCols = multiRows.every(r =>
-                        r.pairs.length === firstCols.length &&
-                        r.pairs.every((p, idx) => p.interval.replace(/\s+/g, "") === firstCols[idx].replace(/\s+/g, ""))
-                    );
-
+                    const sameCols = multiRows.every(r => r.pairs.length === firstCols.length && r.pairs.every((p, idx) => p.interval.replace(/\s+/g, "") === firstCols[idx].replace(/\s+/g, "")));
                     if (sameCols) {
                         const { row1 } = inferGroupedTableHeaders(out.join("\n"), "", firstCols);
                         let html = `<div class="qb-table-scroll"><table class="qb-data-table"><tr><th class="qb-row-label">${row1 === "Nhóm" ? "Nhóm / Điểm" : row1}</th>`;
                         firstCols.forEach(c => { html += `<th>${c}</th>`; });
                         html += `</tr>`;
-                        multiRows.forEach(r => {
-                            html += `<tr><th class="qb-row-label">${r.label}</th>`;
-                            r.pairs.forEach(p => { html += `<td>${p.val}</td>`; });
-                            html += `</tr>`;
-                        });
-                        html += `</table></div>`;
-                        out.push(html);
+                        multiRows.forEach(r => { html += `<tr><th class="qb-row-label">${r.label}</th>${r.pairs.map(p => `<td>${p.val}</td>`).join("")}</tr>`; });
+                        html += `</table></div>`; out.push(html);
                     } else {
                         multiRows.forEach(r => {
-                            let html = `<div class="qb-table-caption">${r.label}</div><div class="qb-table-scroll"><table class="qb-data-table"><tr><th class="qb-row-label">Nhóm</th>`;
-                            r.pairs.forEach(p => { html += `<th>${p.interval}</th>`; });
-                            html += `</tr><tr><th class="qb-row-label">Tần số</th>`;
-                            r.pairs.forEach(p => { html += `<td>${p.val}</td>`; });
-                            html += `</tr></table></div>`;
+                            let html = `<div class="qb-table-caption">${r.label}</div><div class="qb-table-scroll"><table class="qb-data-table"><tr><th class="qb-row-label">Nhóm</th>${r.pairs.map(p => `<th>${p.interval}</th>`).join("")}</tr><tr><th class="qb-row-label">Tần số</th>${r.pairs.map(p => `<td>${p.val}</td>`).join("")}</tr></table></div>`;
                             out.push(html);
                         });
                     }
-                    i = j;
-                    continue;
+                    i = j; continue;
                 }
-
                 const firstSingle = parseSinglePairLine(lines[i]);
                 if (firstSingle) {
-                    const items = [firstSingle];
-                    let j = i + 1;
-                    while (j < lines.length) {
-                        const nextS = parseSinglePairLine(lines[j]);
-                        if (!nextS) break;
-                        items.push(nextS);
-                        j++;
-                    }
+                    const items = [firstSingle]; let j = i + 1;
+                    while (j < lines.length) { const nextS = parseSinglePairLine(lines[j]); if (!nextS) break; items.push(nextS); j++; }
                     if (items.length >= 2) {
                         const intervals = items.map(x => x.interval);
                         const { cleanValues, unit } = extractCommonValueUnit(items.map(x => x.rawVal));
                         const { row1, row2 } = inferGroupedTableHeaders(out.join("\n"), unit, intervals);
-
-                        let html = `<div class="qb-table-scroll"><table class="qb-data-table"><tr><th class="qb-row-label">${row1}</th>`;
-                        intervals.forEach(iv => { html += `<th>${iv}</th>`; });
-                        html += `</tr><tr><th class="qb-row-label">${row2}</th>`;
-                        cleanValues.forEach(v => { html += `<td>${v}</td>`; });
-                        html += `</tr></table></div>`;
-                        out.push(html);
-                        i = j;
-                        continue;
+                        out.push(`<div class="qb-table-scroll"><table class="qb-data-table"><tr><th class="qb-row-label">${row1}</th>${intervals.map(iv => `<th>${iv}</th>`).join("")}</tr><tr><th class="qb-row-label">${row2}</th>${cleanValues.map(v => `<td>${v}</td>`).join("")}</tr></table></div>`);
+                        i = j; continue;
                     }
                 }
-
-                out.push(lines[i]);
-                i++;
+                out.push(lines[i]); i++;
             }
             return out.join("\n");
         }
@@ -786,11 +959,9 @@
                 existingTables.push(tbl);
                 return tok;
             });
-
             s = convertLatexTabularToHtmlTable(s);
             s = convertMarkdownTablesToHtml(s);
             s = convertGroupedBulletsToHtmlTables(s);
-
             return s.replace(/__QB_EXISTING_TBL_(\d+)__/g, (_, i) => existingTables[Number(i)] || "");
         }
 
@@ -823,38 +994,22 @@
             return window.supabase.createClient(CFG_SUPA_URL, CFG_SUPA_KEY);
         }
 
-        function setGlobalStatus(txt) {
-            document.getElementById("status-global").textContent = txt;
-        }
+        function setGlobalStatus(txt) { document.getElementById("status-global").textContent = txt; }
+        function hideResultBanner() { const b = document.getElementById("result-banner"); b.style.display = "none"; b.className = "result-banner"; b.innerHTML = ""; }
+        function showResultBanner(html, isError = false) { const b = document.getElementById("result-banner"); b.className = isError ? "result-banner is-error" : "result-banner"; b.style.display = "flex"; b.innerHTML = html; }
 
-        function hideResultBanner() {
-            const b = document.getElementById("result-banner");
-            b.style.display = "none";
-            b.className = "result-banner";
-            b.innerHTML = "";
-        }
-
-        function showResultBanner(html, isError = false) {
-            const b = document.getElementById("result-banner");
-            b.className = isError ? "result-banner is-error" : "result-banner";
-            b.style.display = "flex";
-            b.innerHTML = html;
-        }
-
-        function openSlotLightbox(k) {
-            const crop = croppedBase64Map[k];
-            const url = examObj && examObj.images ? examObj.images[k] : "";
+        function openSlotLightbox(slotKey) {
+            const crop = croppedBase64Map[slotKey];
+            const url = examObj && examObj.images ? examObj.images[slotKey] : "";
             const src = crop ? crop.dataUrl : url;
             if (!src) return;
             const dim = (crop && crop.width && crop.height) ? ` (${crop.width}×${crop.height} px)` : "";
-            document.getElementById("thumb-lightbox-title").textContent = `🖼️ ${k}${dim}`;
+            const srcInfo = (crop && crop.pdfName) ? ` — ${crop.pdfName} (Trang ${crop.pageNum})` : "";
+            document.getElementById("thumb-lightbox-title").textContent = `🖼️ ${slotKey}${dim}${srcInfo}`;
             document.getElementById("thumb-lightbox-img").src = src;
             document.getElementById("thumb-lightbox").classList.add("show");
         }
-
-        function closeSlotLightbox() {
-            document.getElementById("thumb-lightbox").classList.remove("show");
-        }
+        function closeSlotLightbox() { document.getElementById("thumb-lightbox").classList.remove("show"); }
 
         (function initTargetSelectDefault() {
             const params = new URLSearchParams(window.location.search);
@@ -862,114 +1017,395 @@
             const preKho = params.get("kho");
             const sel = document.getElementById("target-class-select");
             if (sel) {
-                if (preKho && Array.from(sel.options).some(o => o.value === preKho)) {
-                    sel.value = preKho;
-                } else if (isEmbedded) {
-                    sel.value = "kho:10";
-                } else {
-                    sel.value = "them-10";
-                }
+                if (preKho && Array.from(sel.options).some(o => o.value === preKho)) sel.value = preKho;
+                else if (isEmbedded) sel.value = "kho:10";
+                else sel.value = "them-10";
             }
         })();
 
         // =========================================================================
-        // ĐIỀU KHIỂN TRANG PDF (HIỂN THỊ X/N & NHẬP SỐ TRANG NHẢY ĐẾN)
+        // QUẢN LÝ ĐA FILE PDF BÊN CỘT PHẢI (MỖI ĐỀ 1 THẺ & GIỮ NGUYÊN SỐ TRANG 1..N)
         // =========================================================================
+        function formatFileSize(bytes) {
+            if (!bytes || bytes <= 0) return "0 KB";
+            if (bytes < 1024 * 1024) return Math.max(1, Math.round(bytes / 1024)) + " KB";
+            return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+        }
+
+        function getPdfDocById(pdfId) {
+            return pdfDocs.find(d => d.pdfId === pdfId) || null;
+        }
+
         function updatePdfNavControls() {
-            const total = pageRecords.length;
+            const docSel = document.getElementById("pdf-doc-select");
             const inp = document.getElementById("pdf-page-jump-input");
             const totalEl = document.getElementById("pdf-total-pages");
             const btnPrev = document.getElementById("btn-pdf-prev");
             const btnNext = document.getElementById("btn-pdf-next");
             const btnGo = document.getElementById("btn-pdf-go");
+            const btnClear = document.getElementById("btn-clear-all-pdfs");
 
-            totalEl.textContent = String(total);
-            inp.disabled = total === 0;
-            btnGo.disabled = total === 0;
-            inp.max = String(Math.max(1, total));
-            if (total === 0) {
+            if (!pdfDocs.length) {
+                docSel.innerHTML = `<option value="">Chưa nạp PDF</option>`;
+                docSel.disabled = true;
+                totalEl.textContent = "0";
                 inp.value = "0";
+                inp.disabled = true;
+                btnGo.disabled = true;
                 btnPrev.disabled = true;
                 btnNext.disabled = true;
+                btnClear.disabled = true;
                 return;
             }
-            if (document.activeElement !== inp) {
-                inp.value = String(currentVisiblePdfPage);
+
+            btnClear.disabled = isBusyWorking;
+            docSel.disabled = false;
+            docSel.innerHTML = pdfDocs.map((d, i) =>
+                `<option value="${escAttr(d.pdfId)}">PDF #${i + 1}: ${escHtml(d.fileName)} (${d.numPages} tr)</option>`
+            ).join("");
+
+            let activeDoc = getPdfDocById(currentVisiblePdfId);
+            if (!activeDoc) {
+                activeDoc = pdfDocs[0];
+                currentVisiblePdfId = activeDoc.pdfId;
+                currentVisiblePdfPage = 1;
             }
+            docSel.value = activeDoc.pdfId;
+
+            const total = activeDoc.numPages;
+            totalEl.textContent = String(total);
+            inp.disabled = false;
+            btnGo.disabled = false;
+            inp.max = String(Math.max(1, total));
+            currentVisiblePdfPage = Math.max(1, Math.min(total, currentVisiblePdfPage || 1));
+            if (document.activeElement !== inp) inp.value = String(currentVisiblePdfPage);
+
             btnPrev.disabled = currentVisiblePdfPage <= 1;
             btnNext.disabled = currentVisiblePdfPage >= total;
-        }
 
-        function jumpToPdfPage(pageNum, yOffsetInPage = null, smooth = false) {
-            if (!pageRecords.length) return;
-            const total = pageRecords.length;
-            const target = Math.max(1, Math.min(total, parseInt(pageNum, 10) || 1));
-            const viewer = document.getElementById("pdf-viewer");
-            const pageEl = document.getElementById(`pdf-page-${target}`);
-            if (!pageEl || !viewer) return;
-
-            currentVisiblePdfPage = target;
-            updatePdfNavControls();
-
-            let topPos = pageEl.offsetTop - viewer.offsetTop - 8;
-            if (yOffsetInPage !== null && isFinite(yOffsetInPage)) {
-                topPos += Math.max(0, yOffsetInPage - 40);
-            }
-            viewer.scrollTo({
-                top: Math.max(0, topPos),
-                behavior: smooth ? "smooth" : "auto"
+            // Highlight thẻ đang active
+            pdfDocs.forEach(d => {
+                if (d.cardEl) d.cardEl.classList.toggle("is-active-doc", d.pdfId === activeDoc.pdfId);
             });
         }
 
+        function refreshPdfDocCardStats() {
+            const cutCountByPdf = {};
+            Object.values(croppedBase64Map).forEach(c => {
+                if (c && c.pdfId) cutCountByPdf[c.pdfId] = (cutCountByPdf[c.pdfId] || 0) + 1;
+            });
+            pdfDocs.forEach((d, idx) => {
+                d.pdfIndex = idx;
+                if (!d.cardEl) return;
+                const badgeEl = d.cardEl.querySelector(".pdf-doc-badge");
+                if (badgeEl) badgeEl.textContent = `PDF #${idx + 1}`;
+                const cutsEl = d.cardEl.querySelector(".pdf-doc-cuts-pill");
+                if (cutsEl) {
+                    const cnt = cutCountByPdf[d.pdfId] || 0;
+                    cutsEl.textContent = `✂️ Đã cắt: ${cnt} ảnh`;
+                    cutsEl.classList.toggle("has-cuts", cnt > 0);
+                }
+                d.pages.forEach(rec => {
+                    const tag = rec.wrap.querySelector(".page-num-tag");
+                    if (tag) tag.textContent = `Trang ${rec.pageNum}/${d.numPages} • PDF #${idx + 1}`;
+                });
+            });
+            updatePdfNavControls();
+        }
+
+        function onPdfDocSelectChange(pdfId) {
+            const doc = getPdfDocById(pdfId);
+            if (!doc) return;
+            if (doc.collapsed) togglePdfDocCollapse(pdfId, false);
+            jumpToPdfPage(pdfId, 1, null, true);
+        }
+
+        function togglePdfDocCollapse(pdfId, forceState = null) {
+            const doc = getPdfDocById(pdfId);
+            if (!doc || !doc.cardEl) return;
+            doc.collapsed = (forceState !== null) ? Boolean(forceState) : !doc.collapsed;
+            doc.cardEl.classList.toggle("is-collapsed", doc.collapsed);
+            const btn = doc.cardEl.querySelector(".btn-pdf-collapse");
+            if (btn) btn.textContent = doc.collapsed ? "🔽 Mở rộng" : "🔼 Thu gọn";
+        }
+
+        function removePdfDoc(pdfId) {
+            const doc = getPdfDocById(pdfId);
+            if (!doc) return;
+            if (!confirm(`🗑️ Xóa thẻ đề "${doc.fileName}" (${doc.numPages} trang) khỏi cột phải?`)) return;
+            if (doc.cardEl) doc.cardEl.remove();
+            pdfDocs = pdfDocs.filter(d => d.pdfId !== pdfId);
+
+            if (currentVisiblePdfId === pdfId) {
+                currentVisiblePdfId = pdfDocs[0] ? pdfDocs[0].pdfId : null;
+                currentVisiblePdfPage = 1;
+            }
+            if (pdfDocs.length === 0) {
+                const ph = document.getElementById("pdf-empty-placeholder");
+                if (ph) ph.style.display = "block";
+            }
+            refreshPdfDocCardStats();
+            checkReadyButtons();
+            setGlobalStatus(`🗑️ Đã xóa "${doc.fileName}" — Còn ${pdfDocs.length} file PDF.`);
+        }
+
+        function clearAllPdfDocs() {
+            if (!pdfDocs.length) return;
+            if (!confirm(`🗑️ Xóa toàn bộ ${pdfDocs.length} đề PDF đang mở ở cột phải?`)) return;
+            pdfDocs.forEach(d => { if (d.cardEl) d.cardEl.remove(); });
+            pdfDocs = [];
+            currentVisiblePdfId = null;
+            currentVisiblePdfPage = 1;
+            const ph = document.getElementById("pdf-empty-placeholder");
+            if (ph) ph.style.display = "block";
+            updatePdfNavControls();
+            checkReadyButtons();
+            setGlobalStatus("🗑️ Đã xóa tất cả file PDF ở cột phải.");
+        }
+
+        function jumpToPdfPage(pdfId, pageNum, yOffsetInPage = null, smooth = false) {
+            const doc = getPdfDocById(pdfId) || pdfDocs[0];
+            if (!doc) return;
+            if (doc.collapsed) togglePdfDocCollapse(doc.pdfId, false);
+
+            const targetPage = Math.max(1, Math.min(doc.numPages, parseInt(pageNum, 10) || 1));
+            const viewer = document.getElementById("pdf-viewer");
+            const pageEl = document.getElementById(`pdf-page-${doc.pdfId}-${targetPage}`);
+            if (!pageEl || !viewer) return;
+
+            currentVisiblePdfId = doc.pdfId;
+            currentVisiblePdfPage = targetPage;
+            updatePdfNavControls();
+
+            let topPos = pageEl.offsetTop - viewer.offsetTop - 52;
+            if (yOffsetInPage !== null && isFinite(yOffsetInPage)) {
+                topPos += Math.max(0, yOffsetInPage - 45);
+            }
+            viewer.scrollTo({ top: Math.max(0, topPos), behavior: smooth ? "smooth" : "auto" });
+        }
+
         function jumpToPdfPageInput() {
-            if (!pageRecords.length) return;
+            const doc = getPdfDocById(currentVisiblePdfId) || pdfDocs[0];
+            if (!doc) return;
             const inp = document.getElementById("pdf-page-jump-input");
             const val = parseInt(inp.value, 10);
-            if (isNaN(val)) {
-                inp.value = String(currentVisiblePdfPage);
-                return;
-            }
-            const clamped = Math.max(1, Math.min(pageRecords.length, val));
+            if (isNaN(val)) { inp.value = String(currentVisiblePdfPage); return; }
+            const clamped = Math.max(1, Math.min(doc.numPages, val));
             inp.value = String(clamped);
-            jumpToPdfPage(clamped, null, false);
+            jumpToPdfPage(doc.pdfId, clamped, null, false);
         }
 
         function stepPdfPage(delta) {
-            if (!pageRecords.length) return;
-            const target = Math.max(1, Math.min(pageRecords.length, currentVisiblePdfPage + delta));
+            const doc = getPdfDocById(currentVisiblePdfId) || pdfDocs[0];
+            if (!doc) return;
+            const target = Math.max(1, Math.min(doc.numPages, currentVisiblePdfPage + delta));
             const inp = document.getElementById("pdf-page-jump-input");
             if (inp) inp.value = String(target);
-            jumpToPdfPage(target, null, false);
+            jumpToPdfPage(doc.pdfId, target, null, false);
         }
 
         document.getElementById("pdf-viewer").addEventListener("scroll", () => {
-            if (!pageRecords.length) return;
+            if (!pdfDocs.length) return;
             const viewer = document.getElementById("pdf-viewer");
             const viewCenter = viewer.scrollTop + viewer.clientHeight * 0.28;
+            let bestDocId = currentVisiblePdfId;
             let bestPage = currentVisiblePdfPage;
             let bestDist = Infinity;
 
-            for (let i = 0; i < pageRecords.length; i++) {
-                const el = pageRecords[i].wrap;
-                const elTop = el.offsetTop - viewer.offsetTop;
-                const elBottom = elTop + el.offsetHeight;
-                if (viewCenter >= elTop && viewCenter <= elBottom) {
-                    bestPage = pageRecords[i].pageNum;
-                    break;
+            for (let dIdx = 0; dIdx < pdfDocs.length; dIdx++) {
+                const doc = pdfDocs[dIdx];
+                if (doc.collapsed) continue;
+                for (let i = 0; i < doc.pages.length; i++) {
+                    const rec = doc.pages[i];
+                    const el = rec.wrap;
+                    const elTop = el.offsetTop - viewer.offsetTop;
+                    const elBottom = elTop + el.offsetHeight;
+                    if (viewCenter >= elTop && viewCenter <= elBottom) {
+                        bestDocId = doc.pdfId;
+                        bestPage = rec.pageNum;
+                        bestDist = -1;
+                        break;
+                    }
+                    const dist = Math.abs((elTop + elBottom) / 2 - viewCenter);
+                    if (dist < bestDist) {
+                        bestDist = dist;
+                        bestDocId = doc.pdfId;
+                        bestPage = rec.pageNum;
+                    }
                 }
-                const dist = Math.abs((elTop + elBottom) / 2 - viewCenter);
-                if (dist < bestDist) {
-                    bestDist = dist;
-                    bestPage = pageRecords[i].pageNum;
-                }
+                if (bestDist === -1) break;
             }
 
-            if (bestPage !== currentVisiblePdfPage) {
+            if (bestDocId !== currentVisiblePdfId || bestPage !== currentVisiblePdfPage) {
+                currentVisiblePdfId = bestDocId;
                 currentVisiblePdfPage = bestPage;
                 updatePdfNavControls();
             }
         });
 
+        async function loadPdfFilesList(fileList, replaceExisting = true) {
+            const files = Array.from(fileList || []).filter(f => f && /\.pdf$/i.test(f.name));
+            if (!files.length) return;
+
+            hideResultBanner();
+            isBusyWorking = true;
+            checkReadyButtons();
+
+            const viewer = document.getElementById("pdf-viewer");
+            const ph = document.getElementById("pdf-empty-placeholder");
+            if (ph) ph.style.display = "none";
+
+            if (replaceExisting) {
+                pdfDocs.forEach(d => { if (d.cardEl) d.cardEl.remove(); });
+                pdfDocs = [];
+                matchedPageMap = {};
+                currentVisiblePdfId = null;
+                currentVisiblePdfPage = 1;
+            }
+
+            try {
+                for (let fIdx = 0; fIdx < files.length; fIdx++) {
+                    const file = files[fIdx];
+                    if (pdfDocs.some(d => d.fileName === file.name && d.fileSize === file.size)) {
+                        continue;
+                    }
+
+                    const pdfId = `pdf_${nextPdfUid++}`;
+                    const pdfIndex = pdfDocs.length;
+                    setGlobalStatus(`⏳ Đang đọc PDF #${pdfIndex + 1} (${file.name})...`);
+
+                    const buf = await file.arrayBuffer();
+                    const pdfDocRef = await pdfjsLib.getDocument({ data: buf }).promise;
+
+                    const cardEl = document.createElement("div");
+                    cardEl.className = "pdf-doc-card";
+                    cardEl.id = `pdf-doc-card-${pdfId}`;
+                    cardEl.innerHTML = `
+                        <div class="pdf-doc-card-header">
+                            <div class="pdf-doc-card-title">
+                                <span class="pdf-doc-badge">PDF #${pdfIndex + 1}</span>
+                                <span class="pdf-doc-name" title="${escAttr(file.name)}">${escHtml(file.name)}</span>
+                                <span class="pdf-doc-attr-pill">📄 ${pdfDocRef.numPages} trang</span>
+                                <span class="pdf-doc-attr-pill">💾 ${formatFileSize(file.size)}</span>
+                                <span class="pdf-doc-attr-pill pdf-doc-cuts-pill">✂️ Đã cắt: 0 ảnh</span>
+                            </div>
+                            <div class="pdf-doc-card-actions">
+                                <button type="button" class="pdf-nav-btn btn-pdf-collapse" onclick="togglePdfDocCollapse('${escJsArg(pdfId)}')">🔼 Thu gọn</button>
+                                <button type="button" class="pdf-nav-btn" onclick="removePdfDoc('${escJsArg(pdfId)}')" style="background:#7f1d1d; border-color:#ef4444;" title="Xóa đề PDF này">✕ Xóa</button>
+                            </div>
+                        </div>
+                        <div class="pdf-doc-pages-wrap" id="pdf-pages-wrap-${pdfId}"></div>
+                    `;
+                    viewer.appendChild(cardEl);
+
+                    const pagesWrap = document.getElementById(`pdf-pages-wrap-${pdfId}`);
+                    const pages = [];
+                    const docEntry = {
+                        pdfId,
+                        pdfIndex,
+                        fileName: file.name,
+                        fileSize: file.size,
+                        numPages: pdfDocRef.numPages,
+                        collapsed: false,
+                        cardEl,
+                        pages,
+                        anchors: null
+                    };
+                    pdfDocs.push(docEntry);
+
+                    if (!currentVisiblePdfId) {
+                        currentVisiblePdfId = pdfId;
+                        currentVisiblePdfPage = 1;
+                    }
+                    updatePdfNavControls();
+
+                    for (let p = 1; p <= pdfDocRef.numPages; p++) {
+                        setGlobalStatus(`⏳ Đang nạp PDF #${pdfIndex + 1} (${file.name}): Trang ${p}/${pdfDocRef.numPages}...`);
+                        const page = await pdfDocRef.getPage(p);
+                        const viewport = page.getViewport({ scale: RENDER_SCALE });
+                        const wrap = document.createElement("div");
+                        wrap.className = "page-wrap";
+                        wrap.id = `pdf-page-${pdfId}-${p}`;
+
+                        const pTag = document.createElement("div");
+                        pTag.className = "page-num-tag";
+                        pTag.textContent = `Trang ${p}/${pdfDocRef.numPages} • PDF #${pdfIndex + 1}`;
+
+                        const canvas = document.createElement("canvas");
+                        canvas.width = viewport.width;
+                        canvas.height = viewport.height;
+
+                        const box = document.createElement("div");
+                        box.className = "crop-box";
+
+                        wrap.appendChild(canvas);
+                        wrap.appendChild(pTag);
+                        wrap.appendChild(box);
+                        pagesWrap.appendChild(wrap);
+
+                        await page.render({ canvasContext: canvas.getContext("2d", { willReadFrequently: true }), viewport }).promise;
+                        const textContent = await page.getTextContent();
+                        const opList = await page.getOperatorList();
+                        const visualBoxes = window.AutoPdfSmartEngine.extractVisualBoxesFromPage(opList, viewport, canvas.width, canvas.height);
+
+                        const rec = {
+                            pdfId,
+                            pdfIndex,
+                            pdfName: file.name,
+                            pageNum: p,
+                            wrap,
+                            canvas,
+                            viewport,
+                            textItems: textContent.items || [],
+                            visualBoxes,
+                            lines: null,
+                            segments: null,
+                            textRects: null,
+                            printedPage: null
+                        };
+                        pages.push(rec);
+                        attachManualCrop(wrap, canvas, box, docEntry, p);
+
+                        // Nhả event loop nhẹ mỗi trang để UI mượt tuyệt đối
+                        await new Promise(r => setTimeout(r, 0));
+                    }
+
+                    // Phân tích sẵn cấu trúc liên trang & Header/Footer của đề PDF này
+                    setGlobalStatus(`🧠 Đang phân tích cấu trúc câu hỏi & khuôn trang PDF #${pdfIndex + 1}...`);
+                    window.AutoPdfSmartEngine.analyzePdfDocument(docEntry, RENDER_SCALE);
+                }
+
+                refreshPdfDocCardStats();
+                const totalAllPages = pdfDocs.reduce((s, d) => s + d.numPages, 0);
+                setGlobalStatus(examObj
+                    ? `✅ Đã nạp ${pdfDocs.length} đề PDF (${totalAllPages} trang) & JSON (${examObj.questions.length} câu) ➔ Bấm [Cắt ảnh tự động]!`
+                    : `✅ Đã nạp ${pdfDocs.length} đề PDF (${totalAllPages} trang) ➔ Mời chọn tiếp [2. Chọn file json]`);
+            } catch (err) {
+                alert("❌ Lỗi đọc PDF: " + err.message);
+                setGlobalStatus("❌ Lỗi đọc PDF: " + err.message);
+            } finally {
+                isBusyWorking = false;
+                checkReadyButtons();
+            }
+        }
+
+        document.getElementById("in-pdf").addEventListener("change", async (e) => {
+            if (e.target.files && e.target.files.length > 0) {
+                await loadPdfFilesList(e.target.files, true);
+                e.target.value = "";
+            }
+        });
+
+        document.getElementById("in-add-pdf").addEventListener("change", async (e) => {
+            if (e.target.files && e.target.files.length > 0) {
+                await loadPdfFilesList(e.target.files, false);
+                e.target.value = "";
+            }
+        });
+
+        // =========================================================================
+        // KHOANH TAY & DI CHUYỂN KHUNG CROP TRÊN TỪNG TRANG PDF
+        // =========================================================================
         window.addEventListener("mousemove", (e) => {
             if (!activeCropDrag) return;
             const { wrap, box, sx, sy } = activeCropDrag;
@@ -984,13 +1420,23 @@
 
         window.addEventListener("mouseup", () => {
             if (!activeCropDrag) return;
-            const { wrap, canvas, box, pageNum } = activeCropDrag;
+            const { wrap, canvas, box, docEntry, pageNum } = activeCropDrag;
             activeCropDrag = null;
             const w = parseFloat(box.style.width), h = parseFloat(box.style.height);
             const x = parseFloat(box.style.left), y = parseFloat(box.style.top);
             box.style.display = "none";
             if (w < 12 || h < 12 || !activeKey) return;
-            cropAndSaveSlot(activeKey, canvas, x, y, w, h, pageNum, true);
+
+            cropAndSaveSlot(activeKey, canvas, x, y, w, h, {
+                pdfId: docEntry.pdfId,
+                pdfIndex: docEntry.pdfIndex,
+                pdfName: docEntry.fileName,
+                pageNum,
+                anchorPageNum: pageNum,
+                isCrossPage: false,
+                yTop: y
+            }, true);
+
             document.querySelectorAll(`.auto-rect[data-key="${CSS.escape(activeKey)}"]`).forEach(el => el.remove());
             const rectDiv = document.createElement("div");
             rectDiv.className = "auto-rect is-highlighted";
@@ -999,134 +1445,81 @@
             rectDiv.style.width = w + "px"; rectDiv.style.height = h + "px";
             rectDiv.innerHTML = `<span class="auto-rect-lbl">${escHtml(activeKey)} (tay)</span>`;
             wrap.appendChild(rectDiv);
+
+            refreshPdfDocCardStats();
             renderSlots();
             checkReadyButtons();
-            setGlobalStatus(`🟡 Đã khoanh lại ảnh [${activeKey}] - Bấm [Up Cloudinary+Drive] để cập nhật link!`);
+            setGlobalStatus(`🟡 Đã khoanh tay ảnh [${activeKey}] tại [${docEntry.fileName} - Trang ${pageNum}] — Bấm [Up Cloudinary+Drive] để tải lên!`);
         });
 
-        window.addEventListener("message", (ev) => {
-            const msg = ev && ev.data;
-            if (!msg || msg.type !== "QBANK_AUTOPDF_IMPORT_ACK") return;
-            if (pendingAckTimer) {
-                clearTimeout(pendingAckTimer);
-                pendingAckTimer = null;
-            }
-            isBusyWorking = false;
-            checkReadyButtons();
-            if (msg.ok) {
-                setGlobalStatus("🎉 " + (msg.message || "Đã nạp đề vào Kho thành công!"));
-                showResultBanner(`<span>🎉 ${escHtml(msg.message || "Đã nạp đề có ảnh thật vào Kho chờ xếp thành công!")}</span>`, false);
-            } else {
-                setGlobalStatus("❌ " + (msg.message || "Không nạp được tự động vào Kho"));
-                showResultBanner(
-                    `<span>❌ ${escHtml(msg.message || "Không kết nối được với nút Upload Kho.")}</span>
-                     <button type="button" class="btn btn-green" onclick="exportUpdatedJs()">💾 Bấm tải .js (có link ảnh) để nạp tay</button>`,
-                    true
-                );
-            }
-        });
+        function attachManualCrop(wrap, canvas, box, docEntry, pageNum) {
+            wrap.addEventListener("mousedown", (e) => {
+                if (!activeKey) {
+                    setGlobalStatus("⚠️ Hãy bấm chọn 1 câu hỏi (hoặc nút ✂️ Khoanh tay) ở cột trái trước khi kéo khoanh trên PDF!");
+                    return;
+                }
+                const r = wrap.getBoundingClientRect();
+                const sx = e.clientX - r.left;
+                const sy = e.clientY - r.top;
+                activeCropDrag = { wrap, canvas, box, docEntry, pageNum, sx, sy };
+                box.style.display = "block";
+                box.style.left = sx + "px";
+                box.style.top = sy + "px";
+                box.style.width = "0px";
+                box.style.height = "0px";
+            });
+        }
 
+        // =========================================================================
+        // NẠP FILE ĐỀ JSON / JS & QUẢN LÝ SLOTKEY CHO MỌI CÂU HỎI
+        // =========================================================================
         function parseJsWithFooter(text) {
             const raw = String(text || "").replace(/^\uFEFF/, "").trim();
             try { return JSON.parse(raw); } catch (e) {}
 
             let bodyPart = raw;
             rawFooterComment = "";
-
             const footerMatch = raw.match(/\n(\/\*[\s\S]*\*\/)\s*$/);
             if (footerMatch) {
                 rawFooterComment = footerMatch[1].trim();
                 bodyPart = raw.slice(0, footerMatch.index).trim();
             } else {
                 const lastBrace = Math.max(raw.lastIndexOf("}"), raw.lastIndexOf("]"));
-                if (lastBrace !== -1) {
-                    const after = raw.slice(lastBrace + 1);
-                    if (after.includes("/*")) {
-                        rawFooterComment = after.trim();
-                        bodyPart = raw.slice(0, lastBrace + 1);
-                    }
+                if (lastBrace !== -1 && raw.slice(lastBrace + 1).includes("/*")) {
+                    rawFooterComment = raw.slice(lastBrace + 1).trim();
+                    bodyPart = raw.slice(0, lastBrace + 1);
                 }
             }
-
-            const clean = bodyPart
-                .replace(/^\s*(?:const|let|var)\s+[a-zA-Z0-9_$]+\s*=\s*/, "")
-                .replace(/;\s*(?:\/\/[^\r\n]*\s*)*$/, "")
-                .trim();
+            const clean = bodyPart.replace(/^\s*(?:const|let|var)\s+[a-zA-Z0-9_$]+\s*=\s*/, "").replace(/;\s*(?:\/\/[^\r\n]*\s*)*$/, "").trim();
             return new Function("return (\n" + clean + "\n);")();
         }
 
-        document.getElementById("in-pdf").addEventListener("change", async (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
-            try {
-                hideResultBanner();
-                setGlobalStatus("⏳ Đang đọc PDF...");
-                const buf = await file.arrayBuffer();
-                pdfDocRef = await pdfjsLib.getDocument({ data: buf }).promise;
-                const viewer = document.getElementById("pdf-viewer");
-                viewer.innerHTML = "";
-                pageRecords = [];
-                matchedPageMap = {};
-                currentVisiblePdfPage = 1;
-                updatePdfNavControls();
+        function getQuestionSlotKey(q, idx) {
+            if (q && q.imageKey && String(q.imageKey).trim()) return String(q.imageKey).trim();
+            if (q && q._autoSlotKey) return q._autoSlotKey;
+            const k = `slot_q_${idx + 1}_${(q && q.id !== undefined) ? String(q.id).replace(/[^a-zA-Z0-9_]/g, "") : idx + 1}`;
+            if (q) q._autoSlotKey = k;
+            return k;
+        }
 
-                for (let p = 1; p <= pdfDocRef.numPages; p++) {
-                    setGlobalStatus(`⏳ Đang nạp trang PDF ${p}/${pdfDocRef.numPages}...`);
-                    const page = await pdfDocRef.getPage(p);
-                    const viewport = page.getViewport({ scale: RENDER_SCALE });
-                    const wrap = document.createElement("div");
-                    wrap.className = "page-wrap";
-                    wrap.id = `pdf-page-${p}`;
-                    const pTag = document.createElement("div");
-                    pTag.className = "page-num-tag";
-                    pTag.textContent = `Trang ${p}/${pdfDocRef.numPages}`;
-                    const canvas = document.createElement("canvas");
-                    canvas.width = viewport.width;
-                    canvas.height = viewport.height;
-                    const box = document.createElement("div");
-                    box.className = "crop-box";
-                    wrap.appendChild(canvas);
-                    wrap.appendChild(pTag);
-                    wrap.appendChild(box);
-                    viewer.appendChild(wrap);
-
-                    await page.render({ canvasContext: canvas.getContext("2d", { willReadFrequently: true }), viewport }).promise;
-                    const textContent = await page.getTextContent();
-                    const opList = await page.getOperatorList();
-                    const visualBoxes = extractVisualBoxesFromPage(opList, viewport, canvas.width, canvas.height);
-
-                    const rec = {
-                        pageNum: p,
-                        wrap,
-                        canvas,
-                        viewport,
-                        textItems: textContent.items || [],
-                        visualBoxes,
-                        blocks: null,
-                        lines: null,
-                        segments: null,
-                        printedPage: null,
-                        safeMaxBottom: Math.floor(canvas.height * 0.945)
-                    };
-                    pageRecords.push(rec);
-                    attachManualCrop(wrap, canvas, box, p);
-
-                    if (p === 1) {
-                        currentVisiblePdfPage = 1;
-                        updatePdfNavControls();
-                    }
-                }
-
-                updatePdfNavControls();
-                setGlobalStatus(examObj
-                    ? `✅ Đã nạp đủ PDF (${pdfDocRef.numPages} trang) & JSON (${examObj.questions.length} câu) ➔ Bấm [Cắt ảnh tự động]!`
-                    : `✅ Đã nạp PDF (${pdfDocRef.numPages} trang) ➔ Mời chọn tiếp [2. Chọn file json]`);
-                checkReadyButtons();
-            } catch (err) {
-                alert("❌ Lỗi đọc PDF: " + err.message);
-                setGlobalStatus("❌ Lỗi đọc PDF");
+        function ensureQuestionRealImageKey(q, idx) {
+            if (q && q.imageKey && String(q.imageKey).trim()) return String(q.imageKey).trim();
+            let candidate = `img_q_auto_${idx + 1}`;
+            let n = 1;
+            while (examObj && examObj.images && Object.prototype.hasOwnProperty.call(examObj.images, candidate)) {
+                candidate = `img_q_auto_${idx + 1}_${n++}`;
             }
-        });
+            const oldSlotKey = getQuestionSlotKey(q, idx);
+            if (q) q.imageKey = candidate;
+            if (oldSlotKey !== candidate) {
+                if (croppedBase64Map[oldSlotKey]) { croppedBase64Map[candidate] = croppedBase64Map[oldSlotKey]; delete croppedBase64Map[oldSlotKey]; }
+                if (matchedPageMap[oldSlotKey]) { matchedPageMap[candidate] = matchedPageMap[oldSlotKey]; delete matchedPageMap[oldSlotKey]; }
+                if (autoStatusNoteMap[oldSlotKey]) { autoStatusNoteMap[candidate] = autoStatusNoteMap[oldSlotKey]; delete autoStatusNoteMap[oldSlotKey]; }
+                if (dismissedWarnKeys.has(oldSlotKey)) { dismissedWarnKeys.delete(oldSlotKey); dismissedWarnKeys.add(candidate); }
+                if (activeKey === oldSlotKey) activeKey = candidate;
+            }
+            return candidate;
+        }
 
         document.getElementById("in-js").addEventListener("change", async (e) => {
             const file = e.target.files[0];
@@ -1139,38 +1532,49 @@
                 if (!examObj.images) examObj.images = {};
 
                 let autoTableCount = 0;
-                examObj.questions.forEach(q => {
+                examObj.questions.forEach((q, idx) => {
                     if (normalizeExamQuestionTables(q)) autoTableCount++;
+                    getQuestionSlotKey(q, idx);
                 });
 
                 backupMeta = examObj.imagesBackup || {};
                 croppedBase64Map = {};
                 matchedPageMap = {};
                 autoStatusNoteMap = {};
+                dismissedWarnKeys.clear();
                 activeKey = null;
+                sidebarFilterMode = "all";
+                sidebarSearchQuery = "";
+                const sInp = document.getElementById("sidebar-search-input");
+                if (sInp) sInp.value = "";
+
                 renderSlots();
+                refreshPdfDocCardStats();
                 checkReadyButtons();
 
                 const tableInfo = autoTableCount > 0 ? ` • Tự dựng ${autoTableCount} bảng đẹp` : "";
-                setGlobalStatus(pageRecords.length > 0
-                    ? `✅ Đã nạp đủ PDF (${pageRecords.length} trang) & JSON (${examObj.questions.length} câu${tableInfo}) ➔ Bấm [Cắt ảnh tự động]!`
+                const totalPagesAll = pdfDocs.reduce((s, d) => s + d.numPages, 0);
+                setGlobalStatus(pdfDocs.length > 0
+                    ? `✅ Đã nạp đủ ${pdfDocs.length} đề PDF (${totalPagesAll} trang) & JSON (${examObj.questions.length} câu${tableInfo}) ➔ Bấm [Cắt ảnh tự động]!`
                     : `✅ Đã nạp JSON (${examObj.questions.length} câu${tableInfo}) ➔ Có thể [Nạp vào Kho-Lớp] ngay hoặc chọn [1. Chọn file pdf] để cắt ảnh`);
             } catch (err) {
                 alert("❌ Lỗi đọc file JSON/JS: " + err.message);
             }
+            e.target.value = "";
         });
 
         function checkReadyButtons() {
             const hasJs = Boolean(examObj && Array.isArray(examObj.questions));
-            const hasPdf = pageRecords.length > 0;
+            const hasPdf = pdfDocs.length > 0;
             document.getElementById("btn-auto-extract").disabled = isBusyWorking || !(hasJs && hasPdf);
             document.getElementById("btn-export-js").disabled = isBusyWorking || !hasJs;
             document.getElementById("btn-push-web").disabled = isBusyWorking || !hasJs;
             document.getElementById("btn-upload-all").disabled = isBusyWorking || Object.keys(croppedBase64Map).length === 0;
+            document.getElementById("btn-clear-all-pdfs").disabled = isBusyWorking || !hasPdf;
         }
 
         // =========================================================================
-        // PHÂN TÍCH ĐỊA CHỈ & NỘI DUNG CÂU HỎI HIỂN THỊ BÊN TRÁI
+        // PHÂN TÍCH ĐỊA CHỈ CÂU HỎI
         // =========================================================================
         function stripEditorTags(text) {
             return String(text || "")
@@ -1191,7 +1595,6 @@
 
             const noM = commentText.match(/\b(No\s*\d+)\b/i) || String(imgKey || "").match(/^no(\d+)_/i);
             const noLabel = noM ? (noM[1].toLowerCase().startsWith("no") ? noM[1].replace(/\s+/g, "") : `No${noM[1]}`) : "";
-
             const deM = commentText.match(/\b(Đề\s*\d+)\b/i);
             const deLabel = deM ? deM[1].replace(/\s+/g, " ") : "";
 
@@ -1200,13 +1603,10 @@
             if (phanM) {
                 if (/^p/i.test(phanM[0]) && !/phần/i.test(phanM[0])) phanLabel = `Phần ${phanM[1]}`;
                 else phanLabel = phanM[1].replace(/PHẦN/i, "Phần").replace(/\s+/g, " ");
-            } else if (q && q.part) {
-                phanLabel = `Phần ${q.part}`;
-            }
+            } else if (q && q.part) phanLabel = `Phần ${q.part}`;
 
             const trangM = commentText.match(/\bTRANG\s*(\d+)\b/i) || rawQ.match(/\bTrang\s*(\d+)\b/i);
             const trangNum = trangM ? parseInt(trangM[1], 10) : null;
-
             const cauM = commentText.match(/\bCÂU\s*(\d+)\b/i) || String(imgKey || "").match(/_c(\d+)/i) || rawQ.match(/\bCâu\s*(\d+)\b/i);
             const cauNum = cauM ? parseInt(cauM[1], 10) : null;
 
@@ -1219,901 +1619,116 @@
             if (cauNum !== null) parts.push(`Câu ${cauNum}`);
 
             const bodyText = hasCommentHeader ? lines.slice(1).join("\n").trim() : rawQ.trim();
-            const cleanMatchText = stripEditorTags(bodyText || rawQ);
-
             return {
                 addressText: parts.join(" • "),
                 trangNum,
                 cauNum,
                 bodyText: bodyText || rawQ.trim(),
-                cleanMatchText,
+                cleanMatchText: stripEditorTags(bodyText || rawQ),
                 commentText
             };
         }
 
-        function applyMatrixPt(m, x, y) {
-            return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
-        }
-
-        function bboxFromCorners(m, x1, y1, x2, y2) {
-            const pts = [applyMatrixPt(m, x1, y1), applyMatrixPt(m, x2, y1), applyMatrixPt(m, x1, y2), applyMatrixPt(m, x2, y2)];
-            return {
-                minX: Math.min(pts[0][0], pts[1][0], pts[2][0], pts[3][0]),
-                minY: Math.min(pts[0][1], pts[1][1], pts[2][1], pts[3][1]),
-                maxX: Math.max(pts[0][0], pts[1][0], pts[2][0], pts[3][0]),
-                maxY: Math.max(pts[0][1], pts[1][1], pts[2][1], pts[3][1])
-            };
-        }
-
-        function computeConstructPathBox(OPS, args, totalM) {
-            const opsArr = args[0];
-            const coordsArr = args[1];
-
-            if (opsArr && typeof opsArr.length === "number" && coordsArr && typeof coordsArr.length === "number") {
-                let lx1 = Infinity, ly1 = Infinity, lx2 = -Infinity, ly2 = -Infinity;
-                let cx = 0, cy = 0, ci = 0;
-                const expandPt = (px, py) => {
-                    if (isFinite(px) && isFinite(py)) {
-                        if (px < lx1) lx1 = px;
-                        if (px > lx2) lx2 = px;
-                        if (py < ly1) ly1 = py;
-                        if (py > ly2) ly2 = py;
-                    }
-                };
-                for (let k = 0; k < opsArr.length; k++) {
-                    const op = opsArr[k];
-                    if (op === OPS.moveTo || op === OPS.lineTo) {
-                        if (ci + 1 < coordsArr.length) {
-                            cx = coordsArr[ci++]; cy = coordsArr[ci++];
-                            expandPt(cx, cy);
-                        }
-                    } else if (op === OPS.curveTo) {
-                        if (ci + 5 < coordsArr.length) {
-                            expandPt(coordsArr[ci++], coordsArr[ci++]);
-                            expandPt(coordsArr[ci++], coordsArr[ci++]);
-                            cx = coordsArr[ci++]; cy = coordsArr[ci++];
-                            expandPt(cx, cy);
-                        }
-                    } else if (op === OPS.curveTo2 || op === OPS.curveTo3) {
-                        if (ci + 3 < coordsArr.length) {
-                            expandPt(coordsArr[ci++], coordsArr[ci++]);
-                            cx = coordsArr[ci++]; cy = coordsArr[ci++];
-                            expandPt(cx, cy);
-                        }
-                    } else if (op === OPS.rectangle) {
-                        if (ci + 3 < coordsArr.length) {
-                            const rx = coordsArr[ci++], ry = coordsArr[ci++];
-                            const rw = coordsArr[ci++], rh = coordsArr[ci++];
-                            expandPt(rx, ry);
-                            expandPt(rx + rw, ry + rh);
-                            cx = rx; cy = ry;
-                        }
-                    }
-                }
-                if (isFinite(lx1) && isFinite(ly1) && isFinite(lx2) && isFinite(ly2)) {
-                    return bboxFromCorners(totalM, lx1, ly1, lx2, ly2);
-                }
-            }
-
-            const mm = args[2];
-            if (mm && mm.length >= 4 && isFinite(mm[0]) && isFinite(mm[1]) && isFinite(mm[2]) && isFinite(mm[3])) {
-                return bboxFromCorners(totalM, mm[0], mm[2], mm[1], mm[3]);
-            }
-            return null;
-        }
-
-        function isHeaderOrFooterBox(b, pageW, pageH) {
-            const bw = b.maxX - b.minX;
-            const bh = b.maxY - b.minY;
-            if (bw > pageW * 0.85 && bh > pageH * 0.85) return true;
-            if (bw > pageW * 0.55 && bh < 12) return true;
-            if (b.minY > pageH * 0.935 && bh < 95) return true;
-            if (b.maxY < pageH * 0.055 && bh < 55) return true;
-            return false;
-        }
-
-        function extractVisualBoxesFromPage(opList, viewport, pageW, pageH) {
-            const OPS = pdfjsLib.OPS;
-            const Util = pdfjsLib.Util;
-            const stack = [];
-            let ctm = [1, 0, 0, 1, 0, 0];
-            let pendingBox = null;
-            const rawBoxes = [];
-
-            const paintOps = new Set([OPS.stroke, OPS.closeStroke, OPS.fill, OPS.eoFill, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
-            const clipOps = new Set([OPS.clip, OPS.eoClip, OPS.endPath]);
-            const imgOps = new Set([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject, OPS.paintJpegXObject, OPS.paintImageXObjectRepeat, OPS.paintImageMaskXObjectRepeat]);
-
-            for (let i = 0; i < opList.fnArray.length; i++) {
-                const fn = opList.fnArray[i];
-                const args = opList.argsArray[i];
-                if (fn === OPS.save) {
-                    stack.push([...ctm]);
-                } else if (fn === OPS.restore) {
-                    if (stack.length) ctm = stack.pop();
-                    pendingBox = null;
-                } else if (fn === OPS.transform && args && args.length >= 6) {
-                    ctm = Util.transform(ctm, args);
-                } else if (fn === OPS.paintFormXObjectBegin) {
-                    stack.push([...ctm]);
-                    if (args && args[0] && args[0].length >= 6) ctm = Util.transform(ctm, args[0]);
-                    pendingBox = null;
-                } else if (fn === OPS.paintFormXObjectEnd) {
-                    if (stack.length) ctm = stack.pop();
-                    pendingBox = null;
-                } else if (imgOps.has(fn)) {
-                    const b = bboxFromCorners(Util.transform(viewport.transform, ctm), 0, 0, 1, 1);
-                    const bw = b.maxX - b.minX, bh = b.maxY - b.minY;
-                    if (bw >= 24 && bh >= 24 && !isHeaderOrFooterBox(b, pageW, pageH)) {
-                        rawBoxes.push({ ...b, isRaster: true });
-                    }
-                } else if (fn === OPS.constructPath && args) {
-                    const totalM = Util.transform(viewport.transform, ctm);
-                    pendingBox = computeConstructPathBox(OPS, args, totalM);
-                } else if (clipOps.has(fn)) {
-                    pendingBox = null;
-                } else if (paintOps.has(fn) && pendingBox) {
-                    const bw = pendingBox.maxX - pendingBox.minX, bh = pendingBox.maxY - pendingBox.minY;
-                    if (!isHeaderOrFooterBox(pendingBox, pageW, pageH) && (bw >= 4 || bh >= 4)) {
-                        rawBoxes.push({ ...pendingBox, isRaster: false });
-                    }
-                    pendingBox = null;
-                }
-            }
-
-            const rasters = rawBoxes.filter(b => b.isRaster);
-            const vectors = clusterBoxes(rawBoxes.filter(b => !b.isRaster), 18).filter(b => {
-                if (isHeaderOrFooterBox(b, pageW, pageH)) return false;
-                const bw = b.maxX - b.minX;
-                const bh = b.maxY - b.minY;
-                return (bw >= 42 && bh >= 42) || (bw >= 80 && bh >= 14);
-            });
-            return [...rasters, ...vectors];
-        }
-
-        function clusterBoxes(boxes, gapPx = 18) {
-            const list = boxes.map(b => ({ ...b }));
-            let changed = true;
-            while (changed) {
-                changed = false;
-                for (let i = 0; i < list.length; i++) {
-                    for (let j = i + 1; j < list.length; j++) {
-                        const a = list[i], b = list[j];
-                        if ((a.minX - gapPx <= b.maxX) && (b.minX - gapPx <= a.maxX) &&
-                            (a.minY - gapPx <= b.maxY) && (b.minY - gapPx <= a.maxY)) {
-                            a.minX = Math.min(a.minX, b.minX); a.minY = Math.min(a.minY, b.minY);
-                            a.maxX = Math.max(a.maxX, b.maxX); a.maxY = Math.max(a.maxY, b.maxY);
-                            list.splice(j, 1);
-                            changed = true;
-                            break;
-                        }
-                    }
-                    if (changed) break;
-                }
-            }
-            return list;
-        }
-
-        function detectPixelVisualBoxesInBand(rec, yTop, yBottom) {
-            const canvas = rec.canvas;
-            const ctx = canvas.getContext("2d", { willReadFrequently: true });
-            const w = canvas.width;
-            const h = canvas.height;
-            const safeMax = rec.safeMaxBottom || Math.floor(h * 0.945);
-            const sy = Math.max(Math.floor(h * 0.045), Math.floor(yTop));
-            const ey = Math.min(safeMax, Math.ceil(yBottom));
-            if (ey - sy < 20) return [];
-
-            const imgData = ctx.getImageData(0, sy, w, ey - sy + 1).data;
-            const textRects = (rec.textRects || []).filter(t => t.maxY >= sy - 10 && t.minY <= ey + 10);
-
-            const isInsideText = (px, py) => {
-                for (let i = 0; i < textRects.length; i++) {
-                    const t = textRects[i];
-                    if (px >= t.minX - 4 && px <= t.maxX + 4 && py >= t.minY - 4 && py <= t.maxY + 4) {
-                        return true;
-                    }
-                }
-                return false;
-            };
-
-            const cellSize = 10;
-            const step = 3;
-            const cols = Math.ceil(w / cellSize);
-            const rows = Math.ceil((ey - sy + 1) / cellSize);
-            const hitGrid = new Uint8Array(cols * rows);
-
-            for (let dy = 0; dy <= ey - sy; dy += step) {
-                const absY = sy + dy;
-                const rowBase = dy * w * 4;
-                for (let x = 8; x < w - 8; x += step) {
-                    const idx = rowBase + x * 4;
-                    const r = imgData[idx], g = imgData[idx + 1], b = imgData[idx + 2], a = imgData[idx + 3];
-                    if (a > 40 && (r < 236 || g < 236 || b < 236)) {
-                        if (!isInsideText(x, absY)) {
-                            const gx = Math.floor(x / cellSize);
-                            const gy = Math.floor(dy / cellSize);
-                            hitGrid[gy * cols + gx] = 1;
-                        }
-                    }
-                }
-            }
-
-            const cellBoxes = [];
-            for (let gy = 0; gy < rows; gy++) {
-                for (let gx = 0; gx < cols; gx++) {
-                    if (hitGrid[gy * cols + gx]) {
-                        cellBoxes.push({
-                            minX: gx * cellSize,
-                            minY: sy + gy * cellSize,
-                            maxX: (gx + 1) * cellSize,
-                            maxY: sy + (gy + 1) * cellSize,
-                            isRaster: false
-                        });
-                    }
-                }
-            }
-
-            return clusterBoxes(cellBoxes, 22).filter(b => {
-                if (isHeaderOrFooterBox(b, w, h)) return false;
-                const bw = b.maxX - b.minX;
-                const bh = b.maxY - b.minY;
-                return (bw >= 44 && bh >= 44) || (bw >= 80 && bh >= 16);
-            });
-        }
-
-        function extendSidePixelBoxDownward(rec, box, yBoundary) {
-            const w = rec.canvas.width;
-            const safeMax = rec.safeMaxBottom || Math.floor(rec.canvas.height * 0.945);
-            const bw = box.maxX - box.minX;
-            if (box.maxY < yBoundary - 14 || bw >= w * 0.56 || yBoundary >= safeMax - 10) return box;
-
-            const xScan1 = Math.max(0, Math.floor(box.minX - 14));
-            const xScan2 = Math.min(w - 1, Math.ceil(box.maxX + 14));
-            let yLimit = Math.min(safeMax, Math.ceil(yBoundary + 220));
-
-            (rec.segments || []).forEach(seg => {
-                if (seg.isProse && seg.minY >= box.maxY - 6 && seg.maxX > xScan1 && seg.minX < xScan2) {
-                    yLimit = Math.min(yLimit, Math.floor(seg.minY - 4));
-                }
-            });
-            if (yLimit <= Math.ceil(box.maxY)) return box;
-
-            const ctx = rec.canvas.getContext("2d", { willReadFrequently: true });
-            const startY = Math.max(0, Math.floor(box.maxY) - 4);
-            const scanW = xScan2 - xScan1 + 1;
-            const scanH = yLimit - startY + 1;
-            if (scanW <= 0 || scanH <= 0) return box;
-
-            const data = ctx.getImageData(xScan1, startY, scanW, scanH).data;
-            let lastInkY = box.maxY;
-            let emptyRun = 0;
-
-            for (let dy = 0; dy < scanH; dy++) {
-                let rowHasInk = false;
-                const rowBase = dy * scanW * 4;
-                for (let dx = 0; dx < scanW; dx += 2) {
-                    const idx = rowBase + dx * 4;
-                    if (data[idx + 3] > 35 && (data[idx] < 238 || data[idx + 1] < 238 || data[idx + 2] < 238)) {
-                        rowHasInk = true;
-                        break;
-                    }
-                }
-                if (rowHasInk) {
-                    lastInkY = startY + dy;
-                    emptyRun = 0;
-                } else {
-                    emptyRun++;
-                    if (emptyRun >= 18 && (startY + dy) > yBoundary + 8) break;
-                }
-            }
-
-            return { ...box, maxY: Math.max(box.maxY, lastInkY) };
-        }
-
-        function cleanPdfLineText(str) {
-            return String(str || "")
-                .normalize("NFC")
-                .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, "")
-                .replace(/\u00A0/g, " ")
-                .replace(/\s+/g, " ")
-                .trim();
-        }
-
-        const Q_HEADER_RE = /^(?:(?:[^\wÀ-ỹ]{1,12}|[A-Za-z]{1,2})\s+)?(?:C\s*[^\s\d]{0,3}\s*u|B\s*[^\s\d]{0,3}\s*i)\s*(\d{1,4})\s*(?:[:\.\)\-]|(?=\s+\S)|$)/i;
-        const PART_STOP_RE = /^(?:PHẦN\s*(?:I|II|III|IV)\b|BÀI\s*TẬP\s*TỰ\s*LUẬN|Chương\s*\d+)/i;
-        const GUIDE_RE = /^(?:[^A-Za-zÀ-ỹ0-9]{0,8}\s*)?(?:Hướng\s*dẫn\s*giải|Lời\s*giải|Giải\s*chi\s*tiết)\b/i;
-
-        function classifySegmentAsProse(text) {
-            const t = String(text || "").trim();
-            if (!t) return false;
-            if (Q_HEADER_RE.test(t) || PART_STOP_RE.test(t) || GUIDE_RE.test(t)) return true;
-            if (/^(?:[A-D]\s*[\.\)]|[a-d]\s*\))\s*\S/.test(t)) return true;
-            if (/^(?:TỔ\s+TOÁN|ĐỀ\s+THAM\s+KHẢO|Trang\s*\d+|TRANG\s*\d+)/i.test(t)) return true;
-            if (/[:\?…]$/.test(t) && t.length >= 4) return true;
-
-            const words = t.split(/\s+/).filter(Boolean);
-            const hasViAccent = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i.test(t);
-            const hasLowerWord = /[a-zàáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]{2,}/.test(t);
-
-            if (words.length >= 3 && hasLowerWord) return true;
-            if (words.length >= 2 && hasViAccent) return true;
-            if (words.length >= 2 && t.length >= 12 && hasLowerWord) return true;
-            if (t.length >= 15 && hasLowerWord) return true;
-            return false;
-        }
-
-        function ensurePageLinesAndBlocks(rec) {
-            if (rec.blocks && rec.lines && rec.segments) return rec.blocks;
-
-            const items = [];
-            const textRects = [];
-
-            (rec.textItems || []).forEach(it => {
-                if (!it.str || !it.str.trim()) return;
-                const m = pdfjsLib.Util.transform(rec.viewport.transform, it.transform);
-                const matH = Math.hypot(m[2], m[3]) || Math.hypot(m[0], m[1]) || 0;
-                const fontH = Math.max(11, Math.abs((it.height || 0) * RENDER_SCALE) || matH || 14);
-                const boxW = Math.max(6, Math.abs((it.width || 0) * RENDER_SCALE) || it.str.length * (fontH * 0.48));
-                const x = m[4];
-                const y = m[5];
-                items.push({ str: it.str, x, y, w: boxW, h: fontH });
-                textRects.push({ minX: x, minY: y - fontH * 0.9, maxX: x + boxW, maxY: y + fontH * 0.28 });
-            });
-            rec.textRects = textRects;
-
-            items.sort((a, b) => a.y - b.y);
-            const lines = [];
-            items.forEach(it => {
-                const last = lines[lines.length - 1];
-                if (last && Math.abs(last.y - it.y) <= 10) {
-                    last.items.push(it);
-                    if (it.h > last.maxFontH) last.maxFontH = it.h;
-                } else {
-                    lines.push({ y: it.y, maxFontH: it.h, items: [it] });
-                }
-            });
-
-            const segments = [];
-            lines.forEach(l => {
-                l.items.sort((a, b) => a.x - b.x);
-                l.text = cleanPdfLineText(l.items.map(it => it.str).join(" "));
-                l.normWords = normalizeWords(l.text);
-
-                let curItems = [];
-                let curMaxX = -Infinity;
-                let curMaxH = 12;
-
-                const flushSeg = () => {
-                    if (!curItems.length) return;
-                    const txt = cleanPdfLineText(curItems.map(k => k.str).join(" "));
-                    if (!txt) { curItems = []; return; }
-                    const minX = Math.min(...curItems.map(k => k.x));
-                    const maxX = Math.max(...curItems.map(k => k.x + k.w));
-                    const minY = Math.min(...curItems.map(k => k.y - k.h * 0.9));
-                    const maxY = Math.max(...curItems.map(k => k.y + k.h * 0.28));
-                    segments.push({
-                        minX, minY, maxX, maxY,
-                        text: txt,
-                        isOptionMarker: /^[A-D]\s*[\.\)]$/.test(txt),
-                        isProse: classifySegmentAsProse(txt)
-                    });
-                    curItems = [];
-                };
-
-                l.items.forEach(it => {
-                    const gapLimit = Math.max(24, curMaxH * 1.25);
-                    if (curItems.length > 0 && (it.x - curMaxX) > gapLimit) {
-                        flushSeg();
-                    }
-                    curItems.push(it);
-                    curMaxX = Math.max(curMaxX, it.x + it.w);
-                    if (it.h > curMaxH) curMaxH = it.h;
-                });
-                flushSeg();
-            });
-
-            rec.lines = lines;
-            rec.segments = segments;
-
-            let printedPage = null;
-            const edgeLines = [...lines.slice(0, 2), ...lines.slice(-2)];
-            for (let i = 0; i < edgeLines.length; i++) {
-                const pm = edgeLines[i].text.match(/^(?:Trang\s*)?(\d{1,4})$/i);
-                if (pm) { printedPage = parseInt(pm[1], 10); break; }
-            }
-            rec.printedPage = printedPage;
-
-            const footerCutoff = rec.canvas.height * 0.915;
-            let safeMaxBottom = Math.floor(rec.canvas.height * 0.945);
-            for (let i = lines.length - 1; i >= 0; i--) {
-                if (lines[i].y < footerCutoff) break;
-                if (/^(?:TỔ\s+TOÁN|ĐỀ\s+THAM\s+KHẢO|Trang\s*\d+|TRANG\s*\d+)/i.test(lines[i].text) || lines[i].y > rec.canvas.height * 0.935) {
-                    safeMaxBottom = Math.min(safeMaxBottom, Math.floor(lines[i].y - (lines[i].maxFontH || 16) - 4));
-                }
-            }
-            rec.safeMaxBottom = safeMaxBottom;
-
-            const pageFullNorm = lines.map(l => l.text).join(" ");
-            const isSolutionPage = /Hướng\s*dẫn\s*giải|BẢNG\s*ĐÁP\s*ÁN|Trả\s*lời\s*:/i.test(pageFullNorm);
-            rec.isSolutionPage = isSolutionPage;
-
-            const blocks = [];
-
-            for (let i = 0; i < lines.length; i++) {
-                const mQ = lines[i].text.match(Q_HEADER_RE);
-                if (!mQ) continue;
-
-                const yTop = Math.max(0, lines[i].y - (lines[i].maxFontH || 20) - 6);
-                let yBottom = safeMaxBottom;
-                let yGuide = null;
-
-                for (let j = i + 1; j < lines.length; j++) {
-                    const t = lines[j].text;
-                    if (Q_HEADER_RE.test(t) || PART_STOP_RE.test(t)) {
-                        yBottom = Math.min(safeMaxBottom, Math.max(yTop + 20, lines[j].y - (lines[j].maxFontH || 20) - 6));
-                        break;
-                    }
-                    if (!yGuide && GUIDE_RE.test(t)) {
-                        yGuide = lines[j].y - (lines[j].maxFontH || 18) - 4;
-                    }
-                }
-                const effectiveGuide = yGuide && yGuide > yTop + 16 ? Math.min(yGuide, yBottom) : yBottom;
-
-                const stemText = lines.filter(l => l.y >= yTop && l.y <= effectiveGuide).map(l => l.text).join(" ");
-                const fullText = lines.filter(l => l.y >= yTop && l.y <= yBottom).map(l => l.text).join(" ");
-                blocks.push({
-                    pageNum: rec.pageNum,
-                    printedPage,
-                    qNum: parseInt(mQ[1], 10),
-                    yTop,
-                    yGuide: effectiveGuide,
-                    yBottom,
-                    isSolutionLike: isSolutionPage || /^\s*(?:Hướng\s*dẫn\s*giải|Lời\s*giải|Trả\s*lời\s*:)/i.test(stemText),
-                    textNorm: normalizeWords(stemText),
-                    fullTextNorm: normalizeWords(fullText),
-                    rec
-                });
-            }
-
-            rec.blocks = blocks;
-            return blocks;
-        }
-
-        function extractPdfQuestionBlocks(rec) {
-            return ensurePageLinesAndBlocks(rec);
-        }
-
-        function normalizeWords(str) {
-            return String(str || "")
-                .normalize("NFC")
-                .replace(/<[^>]+>/g, " ")
-                .replace(/\/\/[^\n]*/g, " ")
-                .replace(/\\[a-zA-Z]+/g, " ")
-                .toLowerCase()
-                .normalize("NFD")
-                .replace(/[\u0300-\u036f]/g, "")
-                .replace(/đ/g, "d")
-                .replace(/[^a-z0-9\s]/g, " ")
-                .split(/\s+/)
-                .filter(w => w.length >= 2);
-        }
-
-        function wordOverlapScore(wordsA, wordsB) {
-            if (!wordsA.length || !wordsB.length) return 0;
-            const setB = new Set(wordsB);
-            let hit = 0;
-            wordsA.forEach(w => { if (setB.has(w)) hit++; });
-            return hit / Math.max(1, Math.min(wordsA.length, 18));
-        }
-
-        function findQuestionBlockByTextLines(stemWords, allWords, pageHint, cauHint) {
-            if (!stemWords.length && !allWords.length) return null;
-            const searchWords = stemWords.length >= 3 ? stemWords : allWords;
-            let bestWin = null;
-            let bestScore = 0;
-
-            pageRecords.forEach(rec => {
-                ensurePageLinesAndBlocks(rec);
-                const lines = rec.lines || [];
-                const safeBottom = rec.safeMaxBottom || Math.floor(rec.canvas.height * 0.945);
-                for (let i = 0; i < lines.length; i++) {
-                    const winEnd = Math.min(lines.length, i + 12);
-                    const winWords = [];
-                    for (let k = i; k < winEnd; k++) {
-                        winWords.push(...lines[k].normWords);
-                    }
-                    const sim = wordOverlapScore(searchWords, winWords);
-                    if (sim < 0.48) continue;
-
-                    let score = sim;
-                    if (pageHint) {
-                        if (rec.pageNum === pageHint || rec.printedPage === pageHint) score += 0.45;
-                        else if (Math.abs(rec.pageNum - pageHint) <= 4) score += 0.18;
-                    }
-                    if (cauHint && new RegExp(`\\b${cauHint}\\b`).test(lines[i].text)) {
-                        score += 0.35;
-                    }
-                    if (rec.isSolutionPage) score -= 0.35;
-
-                    if (score > bestScore) {
-                        bestScore = score;
-                        const yTop = Math.max(0, lines[i].y - (lines[i].maxFontH || 20) - 6);
-                        let yBottom = Math.min(safeBottom, yTop + 620);
-                        let yGuide = yBottom;
-                        for (let j = i + 1; j < lines.length; j++) {
-                            if (Q_HEADER_RE.test(lines[j].text) || PART_STOP_RE.test(lines[j].text)) {
-                                yBottom = Math.min(safeBottom, Math.max(yTop + 40, lines[j].y - (lines[j].maxFontH || 20) - 6));
-                                break;
-                            }
-                            if (yGuide === yBottom && GUIDE_RE.test(lines[j].text)) {
-                                yGuide = Math.max(yTop + 40, lines[j].y - (lines[j].maxFontH || 18) - 4);
-                            }
-                        }
-                        bestWin = {
-                            pageNum: rec.pageNum,
-                            printedPage: rec.printedPage,
-                            qNum: cauHint || 0,
-                            yTop,
-                            yGuide: Math.min(yGuide, yBottom),
-                            yBottom,
-                            textNorm: winWords,
-                            fullTextNorm: winWords,
-                            rec,
-                            _score: score
-                        };
-                    }
-                }
-            });
-
-            return bestWin;
-        }
-
-        function chooseDiagramBoxForBlock(boxes, block) {
-            if (!boxes || boxes.length === 0) return null;
-            const rasters = boxes.filter(b => b.isRaster);
-            if (rasters.length > 0) {
-                rasters.sort((a, b) => ((b.maxX - b.minX) * (b.maxY - b.minY)) - ((a.maxX - a.minX) * (a.maxY - a.minY)));
-                return { box: rasters[0], isMultiOption: false };
-            }
-
-            if (boxes.length >= 2 && boxes.length <= 4) {
-                const uMinX = Math.min(...boxes.map(b => b.minX));
-                const uMinY = Math.min(...boxes.map(b => b.minY));
-                const uMaxX = Math.max(...boxes.map(b => b.maxX));
-                const uMaxY = Math.max(...boxes.map(b => b.maxY));
-                const uw = uMaxX - uMinX;
-                const uh = uMaxY - uMinY;
-                if (uw <= block.rec.canvas.width * 0.92 && uh <= 520) {
-                    return {
-                        box: { minX: uMinX, minY: uMinY, maxX: uMaxX, maxY: uMaxY, isRaster: false },
-                        isMultiOption: true
-                    };
-                }
-            }
-
-            const sorted = [...boxes].sort((a, b) => ((b.maxX - b.minX) * (b.maxY - b.minY)) - ((a.maxX - a.minX) * (a.maxY - a.minY)));
-            return { box: sorted[0], isMultiOption: false };
-        }
-
-        function isBoundedTableBox(box, rec) {
-            if (!box) return false;
-            if (box.isRaster) return true;
-            const segsInside = (rec.segments || []).filter(s => {
-                const cx = (s.minX + s.maxX) / 2;
-                const cy = (s.minY + s.maxY) / 2;
-                return cx >= box.minX - 2 && cx <= box.maxX + 2 && cy >= box.minY - 2 && cy <= box.maxY + 2;
-            });
-            const hasMultiWordCell = segsInside.some(s => s.text.split(/\s+/).filter(Boolean).length >= 2);
-            return segsInside.length >= 4 && hasMultiWordCell;
-        }
-
-        function isSegmentExternalToBox(seg, box) {
-            const segW = Math.max(1, seg.maxX - seg.minX);
-            const segH = Math.max(1, seg.maxY - seg.minY);
-            const ix1 = Math.max(seg.minX, box.minX);
-            const iy1 = Math.max(seg.minY, box.minY);
-            const ix2 = Math.min(seg.maxX, box.maxX);
-            const iy2 = Math.min(seg.maxY, box.maxY);
-            if (ix2 <= ix1 || iy2 <= iy1) return true;
-            const interArea = (ix2 - ix1) * (iy2 - iy1);
-            return interArea < (segW * segH * 0.35);
-        }
-
-        function computeProseGuards(rec, bestBlock, box, isMultiOption) {
-            const pageW = rec.canvas.width;
-            const pageH = rec.canvas.height;
-            const safeBottom = rec.safeMaxBottom || Math.floor(pageH * 0.945);
-
-            let guardMinX = 0;
-            let guardMaxX = pageW;
-            let guardMinY = Math.max(0, bestBlock.yTop - 16);
-            let guardMaxY = safeBottom;
-
-            (rec.segments || []).forEach(seg => {
-                if (!seg.isProse) return;
-                if (isMultiOption && seg.isOptionMarker) return;
-                if (!isSegmentExternalToBox(seg, box)) return;
-
-                const hOverlap = (seg.maxX > box.minX - 6) && (seg.minX < box.maxX + 6);
-                const vOverlap = (seg.maxY > box.minY - 6) && (seg.minY < box.maxY + 6);
-
-                if (hOverlap) {
-                    if (seg.maxY <= box.minY + 8) {
-                        guardMinY = Math.max(guardMinY, Math.ceil(seg.maxY + 3));
-                    } else if (seg.minY >= box.maxY - 8) {
-                        guardMaxY = Math.min(guardMaxY, Math.floor(seg.minY - 3));
-                    }
-                }
-                if (vOverlap) {
-                    if (seg.maxX <= box.minX + 8) {
-                        guardMinX = Math.max(guardMinX, Math.ceil(seg.maxX + 4));
-                    } else if (seg.minX >= box.maxX - 8) {
-                        guardMaxX = Math.min(guardMaxX, Math.floor(seg.minX - 4));
-                    }
-                }
-            });
-
-            if (guardMinX >= guardMaxX - 16) {
-                guardMinX = Math.max(0, Math.floor(box.minX - 6));
-                guardMaxX = Math.min(pageW, Math.ceil(box.maxX + 6));
-            }
-            if (guardMinY >= guardMaxY - 16) {
-                guardMinY = Math.max(0, Math.floor(box.minY - 6));
-                guardMaxY = Math.min(pageH, Math.ceil(box.maxY + 6));
-            }
-
-            return { guardMinX, guardMinY, guardMaxX, guardMaxY };
-        }
-
-        function tightenBoxToCanvasInk(canvas, sx1, sy1, sx2, sy2) {
-            const x1 = Math.max(0, Math.floor(sx1));
-            const y1 = Math.max(0, Math.floor(sy1));
-            const x2 = Math.min(canvas.width - 1, Math.ceil(sx2));
-            const y2 = Math.min(canvas.height - 1, Math.ceil(sy2));
-            const w = x2 - x1 + 1;
-            const h = y2 - y1 + 1;
-            if (w <= 2 || h <= 2) return null;
-
-            const ctx = canvas.getContext("2d", { willReadFrequently: true });
-            const data = ctx.getImageData(x1, y1, w, h).data;
-
-            let minX = w, minY = h, maxX = -1, maxY = -1;
-            for (let dy = 0; dy < h; dy++) {
-                const rowBase = dy * w * 4;
-                for (let dx = 0; dx < w; dx++) {
-                    const idx = rowBase + dx * 4;
-                    const a = data[idx + 3];
-                    if (a > 30 && (data[idx] < 240 || data[idx + 1] < 240 || data[idx + 2] < 240)) {
-                        if (dx < minX) minX = dx;
-                        if (dx > maxX) maxX = dx;
-                        if (dy < minY) minY = dy;
-                        if (dy > maxY) maxY = dy;
-                    }
-                }
-            }
-
-            if (maxX <= minX || maxY <= minY) return null;
-            return {
-                minX: x1 + minX,
-                minY: y1 + minY,
-                maxX: x1 + maxX + 1,
-                maxY: y1 + maxY + 1
-            };
-        }
-
-        function refineDiagramCropBox(rec, bestBlock, picked) {
-            const chosen = picked.box;
-            const isTableOrRaster = Boolean(chosen.isRaster || isBoundedTableBox(chosen, rec));
-            const guards = computeProseGuards(rec, bestBlock, chosen, picked.isMultiOption);
-
-            let rx1 = chosen.minX;
-            let ry1 = chosen.minY;
-            let rx2 = chosen.maxX;
-            let ry2 = chosen.maxY;
-
-            if (!isTableOrRaster) {
-                const labelRadius = 24;
-                (rec.segments || []).forEach(seg => {
-                    if (seg.isProse) return;
-                    if (!picked.isMultiOption && seg.isOptionMarker) return;
-                    if (seg.text.length > 10) return;
-                    if (seg.minX < guards.guardMinX || seg.maxX > guards.guardMaxX) return;
-                    if (seg.minY < guards.guardMinY || seg.maxY > guards.guardMaxY) return;
-                    if (seg.maxX >= chosen.minX - labelRadius && seg.minX <= chosen.maxX + labelRadius &&
-                        seg.maxY >= chosen.minY - labelRadius && seg.minY <= chosen.maxY + labelRadius) {
-                        rx1 = Math.min(rx1, seg.minX);
-                        ry1 = Math.min(ry1, seg.minY);
-                        rx2 = Math.max(rx2, seg.maxX);
-                        ry2 = Math.max(ry2, seg.maxY);
-                    }
-                });
-            }
-
-            const searchPadX = picked.isMultiOption ? 32 : (isTableOrRaster ? 5 : 10);
-            const searchPadY = isTableOrRaster ? 5 : 10;
-
-            const sx1 = Math.max(guards.guardMinX, Math.floor(rx1 - searchPadX));
-            const sy1 = Math.max(guards.guardMinY, Math.floor(ry1 - searchPadY));
-            const sx2 = Math.min(guards.guardMaxX, Math.ceil(rx2 + (isTableOrRaster ? 5 : 10)));
-            const sy2 = Math.min(guards.guardMaxY, Math.ceil(ry2 + searchPadY));
-
-            const inkBox = tightenBoxToCanvasInk(rec.canvas, sx1, sy1, sx2, sy2);
-            const padOut = isTableOrRaster ? 5 : 6;
-
-            let finalX1, finalY1, finalX2, finalY2;
-            if (inkBox) {
-                finalX1 = Math.max(guards.guardMinX, Math.floor(inkBox.minX - padOut));
-                finalY1 = Math.max(guards.guardMinY, Math.floor(inkBox.minY - padOut));
-                finalX2 = Math.min(guards.guardMaxX, Math.ceil(inkBox.maxX + padOut));
-                finalY2 = Math.min(guards.guardMaxY, Math.ceil(inkBox.maxY + padOut));
-            } else {
-                finalX1 = Math.max(guards.guardMinX, Math.floor(rx1 - padOut));
-                finalY1 = Math.max(guards.guardMinY, Math.floor(ry1 - padOut));
-                finalX2 = Math.min(guards.guardMaxX, Math.ceil(rx2 + padOut));
-                finalY2 = Math.min(guards.guardMaxY, Math.ceil(ry2 + padOut));
-            }
-
-            return {
-                x: finalX1,
-                y: finalY1,
-                w: Math.max(12, finalX2 - finalX1),
-                h: Math.max(12, finalY2 - finalY1)
-            };
-        }
-
-        function findBestPdfMatchForQuestion(q, imgKey) {
-            if (!pageRecords.length || !q) return null;
-            const addr = parseQuestionAddressInfo(q, imgKey);
-            const allBlocks = pageRecords.flatMap(rec => extractPdfQuestionBlocks(rec));
-
-            const stemText = addr.cleanMatchText;
-            const optText = Array.isArray(q.options) ? q.options.join(" ") : "";
-            const qStemWords = normalizeWords(stemText);
-            const qAllWords = normalizeWords(stemText + " " + optText);
-            const pageHint = addr.trangNum;
-            const cauHint = addr.cauNum;
-
-            let bestBlock = null;
-            let bestScore = -1;
-
-            allBlocks.forEach(b => {
-                const overlapStem = qStemWords.length ? wordOverlapScore(qStemWords, b.textNorm) : 0;
-                const overlapFull = qAllWords.length ? wordOverlapScore(qAllWords, b.fullTextNorm) : 0;
-                const textSim = Math.max(overlapStem, overlapFull * 0.9);
-
-                const sameCau = Boolean(cauHint && b.qNum === cauHint);
-                const samePage = Boolean(pageHint && (b.pageNum === pageHint || b.printedPage === pageHint));
-                if (qStemWords.length >= 4 && textSim < 0.25 && !(sameCau && samePage)) {
-                    return;
-                }
-                if (qStemWords.length >= 4 && !sameCau && textSim < 0.45) {
-                    return;
-                }
-
-                let score = textSim;
-                if (sameCau) score += 0.55;
-                if (samePage) score += 0.50;
-                else if (pageHint && Math.abs(b.pageNum - pageHint) <= 4) score += 0.15;
-                if (b.isSolutionLike) score -= 0.45;
-
-                if (score > bestScore) {
-                    bestScore = score;
-                    bestBlock = b;
-                }
-            });
-
-            if (!bestBlock || bestScore < 0.9 || (cauHint && bestBlock.qNum !== cauHint)) {
-                const directWin = findQuestionBlockByTextLines(qStemWords, qAllWords, pageHint, cauHint);
-                if (directWin && (!bestBlock || directWin._score > bestScore)) {
-                    bestBlock = directWin;
-                    bestScore = directWin._score;
-                }
-            }
-
-            if (!bestBlock || bestScore < 0.45) return null;
-            return bestBlock;
-        }
-
+        // =========================================================================
+        // CHẠY CẮT ẢNH TỰ ĐỘNG ĐA PDF
+        // =========================================================================
         function runOneClickAutoExtract() {
-            if (!examObj || pageRecords.length === 0) return 0;
+            if (!examObj || pdfDocs.length === 0) return 0;
             hideResultBanner();
             document.querySelectorAll(".auto-rect").forEach(el => el.remove());
             autoStatusNoteMap = {};
 
-            const targetKeys = new Set(Object.keys(examObj.images || {}));
-            examObj.questions.forEach(q => { if (q.imageKey) targetKeys.add(q.imageKey); });
+            const res = window.AutoPdfSmartEngine.runSmartMultiPdfAutoExtract({
+                pdfDocs,
+                examObj,
+                parseQuestionAddressInfo,
+                renderScale: RENDER_SCALE
+            });
 
             let matchedCount = 0;
             let skippedManual = 0;
+            let warningCount = 0;
 
-            targetKeys.forEach(imgKey => {
-                if (croppedBase64Map[imgKey] && croppedBase64Map[imgKey].isManual) {
+            examObj.questions.forEach((q, idx) => {
+                const slotKey = getQuestionSlotKey(q, idx);
+                if (croppedBase64Map[slotKey] && croppedBase64Map[slotKey].isManual) {
                     skippedManual++;
                     return;
                 }
 
-                const q = examObj.questions.find(x => x.imageKey === imgKey);
-                if (!q) return;
+                const r = res.resultsByQIdx[idx];
+                const warnMsg = res.warningsByQIdx[idx];
 
-                const addr = parseQuestionAddressInfo(q, imgKey);
-                const bestBlock = findBestPdfMatchForQuestion(q, imgKey);
-
-                if (!bestBlock) {
-                    autoStatusNoteMap[imgKey] = `⚠️ Không tìm thấy câu khớp trong PDF${addr.cauNum ? ` (Câu ${addr.cauNum})` : ''} — Bấm vào thẻ để tới Trang ${addr.trangNum || '?'} và khoanh tay`;
-                    return;
+                if (r && r.matched) {
+                    matchedPageMap[slotKey] = {
+                        pdfId: r.pdfId,
+                        pdfIndex: r.pdfIndex,
+                        pdfName: r.pdfName,
+                        pageNum: r.pageNum,
+                        yTop: r.anchorYTop || r.yTop || 0,
+                        qNum: r.qNum
+                    };
                 }
 
-                matchedPageMap[imgKey] = { pageNum: bestBlock.pageNum, yTop: bestBlock.yTop, qNum: bestBlock.qNum || addr.cauNum };
+                if (r && r.cropped && r.rect && r.rec) {
+                    const realKey = ensureQuestionRealImageKey(q, idx);
+                    cropAndSaveSlot(realKey, r.rec.canvas, r.rect.x, r.rect.y, r.rect.w, r.rect.h, {
+                        pdfId: r.pdfId,
+                        pdfIndex: r.pdfIndex,
+                        pdfName: r.pdfName,
+                        pageNum: r.pageNum,
+                        anchorPageNum: r.anchorPageNum,
+                        isCrossPage: r.isCrossPage,
+                        yTop: r.rect.y
+                    }, false);
 
-                let candBoxes = bestBlock.rec.visualBoxes.filter(vb => {
-                    const cy = (vb.minY + vb.maxY) / 2;
-                    return cy >= bestBlock.yTop - 10 && cy <= bestBlock.yGuide + 14;
-                });
+                    const rectDiv = document.createElement("div");
+                    rectDiv.className = "auto-rect" + (realKey === activeKey ? " is-highlighted" : "");
+                    rectDiv.dataset.key = realKey;
+                    rectDiv.style.left = r.rect.x + "px"; rectDiv.style.top = r.rect.y + "px";
+                    rectDiv.style.width = r.rect.w + "px"; rectDiv.style.height = r.rect.h + "px";
+                    rectDiv.innerHTML = `<span class="auto-rect-lbl">${escHtml(realKey)}${r.isCrossPage ? " (vắt trang)" : ""}</span>`;
+                    r.rec.wrap.appendChild(rectDiv);
 
-                let usedPixelFallback = false;
-                if (candBoxes.length === 0) {
-                    candBoxes = detectPixelVisualBoxesInBand(bestBlock.rec, bestBlock.yTop, bestBlock.yGuide);
-                    usedPixelFallback = true;
+                    matchedCount++;
+                } else if (warnMsg) {
+                    autoStatusNoteMap[slotKey] = warnMsg;
+                    if (!dismissedWarnKeys.has(slotKey)) warningCount++;
                 }
-
-                if (candBoxes.length === 0 && bestBlock.yBottom > bestBlock.yGuide + 10) {
-                    candBoxes = bestBlock.rec.visualBoxes.filter(vb => {
-                        const cy = (vb.minY + vb.maxY) / 2;
-                        return cy >= bestBlock.yTop - 10 && cy <= bestBlock.yBottom + 14;
-                    });
-                    if (candBoxes.length === 0) {
-                        candBoxes = detectPixelVisualBoxesInBand(bestBlock.rec, bestBlock.yGuide, bestBlock.yBottom);
-                        usedPixelFallback = true;
-                    }
-                }
-
-                const picked = chooseDiagramBoxForBlock(candBoxes, bestBlock);
-                if (!picked || !picked.box) {
-                    autoStatusNoteMap[imgKey] = `⚠️ Đã khớp Câu ${bestBlock.qNum || addr.cauNum || ''} (Trang PDF ${bestBlock.pageNum}) nhưng chưa thấy khung hình — Bấm [Khoanh lại]`;
-                    return;
-                }
-
-                if (usedPixelFallback && !picked.isMultiOption) {
-                    picked.box = extendSidePixelBoxDownward(bestBlock.rec, picked.box, bestBlock.yGuide);
-                }
-
-                const refined = refineDiagramCropBox(bestBlock.rec, bestBlock, picked);
-                cropAndSaveSlot(imgKey, bestBlock.rec.canvas, refined.x, refined.y, refined.w, refined.h, bestBlock.pageNum, false);
-
-                const rectDiv = document.createElement("div");
-                rectDiv.className = "auto-rect" + (imgKey === activeKey ? " is-highlighted" : "");
-                rectDiv.dataset.key = imgKey;
-                rectDiv.style.left = refined.x + "px"; rectDiv.style.top = refined.y + "px";
-                rectDiv.style.width = refined.w + "px"; rectDiv.style.height = refined.h + "px";
-                rectDiv.innerHTML = `<span class="auto-rect-lbl">${escHtml(imgKey)}</span>`;
-                bestBlock.rec.wrap.appendChild(rectDiv);
-
-                matchedCount++;
             });
 
+            refreshPdfDocCardStats();
             renderSlots();
             checkReadyButtons();
+
             const totalDone = matchedCount + skippedManual;
-            if (matchedCount > 0 || skippedManual > 0) {
-                setGlobalStatus(`✂️ Đã cắt tự động ${matchedCount}/${targetKeys.size} ảnh${skippedManual ? ` (giữ ${skippedManual} ảnh đã khoanh tay)` : ''} ➔ Bấm [Up Cloudinary+Drive] để tải ảnh lên!`);
+            if (warningCount > 0) {
+                setGlobalStatus(`✂️ Đã cắt tự động ${matchedCount} ảnh (${skippedManual ? `giữ ${skippedManual} cắt tay, ` : ""}⚠️ ${warningCount} câu cảnh báo thiếu ảnh — bấm thẻ ⚠️ Cảnh báo để kiểm tra)!`);
+            } else if (totalDone > 0) {
+                setGlobalStatus(`🎉 Đã cắt tự động chuẩn xác ${matchedCount} ảnh${skippedManual ? ` (giữ ${skippedManual} cắt tay)` : ""} trên ${pdfDocs.length} PDF ➔ Bấm [Up Cloudinary+Drive]!`);
             } else {
-                setGlobalStatus(`⚠️ Cắt tự động 0/${targetKeys.size} ảnh — Bấm vào câu hỏi bên trái để nhảy sang trang PDF và [Khoanh lại]!`);
+                setGlobalStatus(`⚠️ Không phát hiện câu nào cần cắt ảnh tự động trên ${pdfDocs.length} PDF — Thầy có thể bấm ✂️ Khoanh tay trên từng câu!`);
             }
             return totalDone;
         }
 
-        function cropAndSaveSlot(imgKey, sourceCanvas, x, y, w, h, pageNum, isManual = false) {
+        function cropAndSaveSlot(slotKey, sourceCanvas, x, y, w, h, meta = {}, isManual = false) {
             const cw = Math.max(1, Math.round(w));
             const ch = Math.max(1, Math.round(h));
             const c = document.createElement("canvas");
             c.width = cw; c.height = ch;
             c.getContext("2d").drawImage(sourceCanvas, x, y, w, h, 0, 0, cw, ch);
             const dataUrl = c.toDataURL("image/png");
-            croppedBase64Map[imgKey] = {
+            croppedBase64Map[slotKey] = {
                 base64: dataUrl.split(",")[1],
                 dataUrl,
-                pageNum,
+                pdfId: meta.pdfId || "",
+                pdfIndex: meta.pdfIndex ?? 0,
+                pdfName: meta.pdfName || "",
+                pageNum: meta.pageNum || 1,
+                anchorPageNum: meta.anchorPageNum || meta.pageNum || 1,
+                isCrossPage: Boolean(meta.isCrossPage),
+                yTop: meta.yTop ?? y,
                 width: cw,
                 height: ch,
                 uploaded: false,
@@ -2121,191 +1736,373 @@
                 cloudErr: "",
                 isManual
             };
-            delete autoStatusNoteMap[imgKey];
+            delete autoStatusNoteMap[slotKey];
+            dismissedWarnKeys.delete(slotKey);
         }
 
-        function attachManualCrop(wrap, canvas, box, pageNum) {
-            wrap.addEventListener("mousedown", (e) => {
-                if (!activeKey) return;
-                const r = wrap.getBoundingClientRect();
-                const sx = e.clientX - r.left;
-                const sy = e.clientY - r.top;
-                activeCropDrag = { wrap, canvas, box, pageNum, sx, sy };
-                box.style.display = "block";
-                box.style.left = sx + "px";
-                box.style.top = sy + "px";
-                box.style.width = "0px";
-                box.style.height = "0px";
-            });
+        // =========================================================================
+        // RENDER CỘT TRÁI GIỐNG HỆT NGÂN HÀNG CÂU HỎI + CẢNH BÁO + BỘ LỌC
+        // =========================================================================
+        function getQuestionPartNum(q) {
+            if (!q) return 1;
+            if (q.part === 4 || q.isPart4 === true || q.type === "essay" || q.type === "part4") return 4;
+            if (q.part === 2 || q.type === "true_false" || Array.isArray(q.statements)) return 2;
+            if (q.part === 3 || q.type === "short_answer") return 3;
+            return parseInt(q.part, 10) || 1;
         }
 
-        function formatOptionsHtml(q) {
-            if (!q || !Array.isArray(q.options) || q.options.length === 0) return "";
-            const labels = q.part === 2 ? ["a)", "b)", "c)", "d)"] : ["A.", "B.", "C.", "D."];
-            const items = q.options.map((opt, idx) => {
-                const txt = (typeof opt === "object" && opt !== null) ? (opt.text || opt.content || JSON.stringify(opt)) : String(opt || "");
-                return `<div><b>${labels[idx] || `${idx + 1}.`}</b> ${escHtml(txt)}</div>`;
-            }).join("");
-            return `<div class="slot-qopts">${items}</div>`;
+        function getQuestionLevelLabel(lvl) {
+            const s = String(lvl || "nb").toLowerCase();
+            if (s === "th") return "Thông hiểu";
+            if (s === "vd" || s === "vdt") return "Vận dụng";
+            if (s === "vdc") return "Vận dụng cao";
+            return "Nhận biết";
+        }
+
+        function formatAnswersSectionHtml(q) {
+            if (!q) return "";
+            const p = getQuestionPartNum(q);
+            const letters = ["A", "B", "C", "D"];
+
+            if (p === 1 && Array.isArray(q.options) && q.options.length > 0) {
+                let rawCorrect = q.correct !== undefined ? q.correct : (q.answer !== undefined ? q.answer : q.dapan);
+                let correctIdx = -1;
+                if (typeof rawCorrect === "number") correctIdx = rawCorrect;
+                else if (typeof rawCorrect === "string") {
+                    const u = rawCorrect.trim().toUpperCase();
+                    const li = letters.indexOf(u);
+                    correctIdx = li !== -1 ? li : (parseInt(u, 10) >= 0 && parseInt(u, 10) <= 3 ? parseInt(u, 10) : -1);
+                }
+                const optsHtml = q.options.map((opt, oIdx) => {
+                    const txt = (typeof opt === "object" && opt !== null) ? (opt.text || opt.content || JSON.stringify(opt)) : String(opt || "");
+                    const isRight = oIdx === correctIdx;
+                    return `<div class="qbank-opt-item ${isRight ? "is-correct" : ""}"><span class="qbank-opt-circle">${letters[oIdx] || (oIdx + 1)}</span><span>${escHtml(txt)} ${isRight ? "<b>✓</b>" : ""}</span></div>`;
+                }).join("");
+                return `<div class="qbank-options-preview">${optsHtml}</div>`;
+            }
+
+            if (p === 2 && Array.isArray(q.statements) && q.statements.length > 0) {
+                const rows = q.statements.map((st, sIdx) => {
+                    const idLbl = st.id || ["a", "b", "c", "d"][sIdx] || String(sIdx + 1);
+                    const val = st.correct !== undefined ? st.correct : (st.answer !== undefined ? st.answer : st.dapan);
+                    const isTrue = (val === true || String(val).toLowerCase() === "đúng" || String(val).toLowerCase() === "true");
+                    return `<div class="qbank-tf-row"><span><b>${escHtml(idLbl)})</b> ${escHtml(st.statement || st.text || "")}</span><b style="color:${isTrue ? "#16a34a" : "#dc2626"}; white-space:nowrap;">${isTrue ? "🟢 Đúng" : "🔴 Sai"}</b></div>`;
+                }).join("");
+                return `<div class="qbank-tf-box">${rows}</div>`;
+            }
+
+            const ans = q.correctAnswer !== undefined ? q.correctAnswer : (q.correct_answer !== undefined ? q.correct_answer : (q.correct !== undefined ? q.correct : (q.answer !== undefined ? q.answer : q.dapan)));
+            if (ans !== undefined && ans !== null && String(ans).trim() !== "") {
+                return `<div class="qbank-short-box">🎯 Đáp số: <span style="color:#0f172a;">${escHtml(String(ans))}</span></div>`;
+            }
+            return "";
+        }
+
+        function setSidebarFilter(mode) {
+            sidebarFilterMode = mode;
+            renderSlots();
+        }
+
+        function onSidebarSearchChange(val) {
+            sidebarSearchQuery = String(val || "").trim().toLowerCase();
+            renderSlots();
+        }
+
+        function dismissWarningForQuestion(idx, event) {
+            if (event) { event.preventDefault(); event.stopPropagation(); }
+            if (!examObj || !examObj.questions[idx]) return;
+            const slotKey = getQuestionSlotKey(examObj.questions[idx], idx);
+            dismissedWarnKeys.add(slotKey);
+            delete autoStatusNoteMap[slotKey];
+            renderSlots();
+        }
+
+        function startManualCropForQuestion(idx, event) {
+            if (event) { event.preventDefault(); event.stopPropagation(); }
+            if (!examObj || !examObj.questions[idx]) return;
+            const q = examObj.questions[idx];
+            const realKey = ensureQuestionRealImageKey(q, idx);
+            selectSlot(realKey, idx, true);
+            setGlobalStatus(`🖱️ Đang chọn [Câu ${idx + 1}]: Hãy kéo chuột trên bất kỳ trang PDF nào bên phải để cắt ảnh!`);
+        }
+
+        function clearActiveCropKey() {
+            activeKey = null;
+            updateActiveCropHintUI();
+            renderSlots();
+        }
+
+        function updateActiveCropHintUI() {
+            const hint = document.getElementById("active-crop-hint");
+            const txt = document.getElementById("active-crop-hint-text");
+            if (!hint || !txt) return;
+            if (!activeKey || !examObj) {
+                hint.classList.remove("show");
+                return;
+            }
+            const idx = examObj.questions.findIndex((q, i) => getQuestionSlotKey(q, i) === activeKey);
+            txt.textContent = idx !== -1
+                ? `🖱️ Đang chọn Câu ${idx + 1} (${activeKey}) — Kéo chuột lên PDF để khoanh`
+                : `🖱️ Đang chọn ${activeKey} — Kéo chuột lên PDF để khoanh`;
+            hint.classList.add("show");
+        }
+
+        function deleteSlotCropOrUrl(idx, event) {
+            if (event) { event.preventDefault(); event.stopPropagation(); }
+            if (!examObj || !examObj.questions[idx]) return;
+            const q = examObj.questions[idx];
+            const k = getQuestionSlotKey(q, idx);
+            if (!confirm(`🗑️ Xóa ảnh của Câu ${idx + 1}?`)) return;
+            delete croppedBase64Map[k];
+            delete autoStatusNoteMap[k];
+            if (examObj.images && examObj.images[k]) delete examObj.images[k];
+            if (backupMeta && backupMeta[k]) delete backupMeta[k];
+            q.imageUrl = "";
+            delete q.imageCloudinaryUrl;
+            delete q.imageBackupUrl;
+            delete q.imageDriveFileId;
+            delete q.imageDriveUrl;
+            delete q.imageDrivePath;
+            delete q.imageDriveFilename;
+            document.querySelectorAll(`.auto-rect[data-key="${CSS.escape(k)}"]`).forEach(el => el.remove());
+            refreshPdfDocCardStats();
+            renderSlots();
+            checkReadyButtons();
         }
 
         function renderSlots() {
             const box = document.getElementById("slots-container");
-            const prevScrollTop = box ? box.scrollTop : 0;
-            const keys = new Set(Object.keys(examObj.images || {}));
-            examObj.questions.forEach(q => { if (q.imageKey) keys.add(q.imageKey); });
-            const keyArr = Array.from(keys);
-            if (!activeKey && keyArr.length > 0) activeKey = keyArr[0];
+            const filterBar = document.getElementById("sidebar-filter-bar");
+            if (!examObj || !Array.isArray(examObj.questions)) return;
 
-            if (keyArr.length === 0) {
-                box.innerHTML = `<div style="color:#475569; font-size:12.5px; padding:8px; line-height:1.5;">✅ Đã nạp đề <b>${escHtml(examObj.title || "")}</b> (${examObj.questions.length} câu).<br>Đề này không có <code>imageKey</code> nào cần cắt ảnh (các bảng số liệu đã được tự dựng bảng đẹp). Bạn có thể chọn Kho/Lớp và bấm <b>[Nạp vào Kho-Lớp]</b> ngay!</div>`;
+            const prevScrollTop = box ? box.scrollTop : 0;
+            const allQ = examObj.questions;
+
+            let totalCropped = 0, totalUploaded = 0, totalWarnings = 0, totalNeedOrHas = 0;
+
+            const enriched = allQ.map((q, idx) => {
+                const slotKey = getQuestionSlotKey(q, idx);
+                const addr = parseQuestionAddressInfo(q, slotKey);
+                const url = (examObj.images && examObj.images[slotKey]) || q.imageUrl || "";
+                const isPlaceholder = Boolean(url && url.includes("placeholder"));
+                const isUploadedUrl = Boolean(url && !isPlaceholder);
+                const crop = croppedBase64Map[slotKey] || null;
+                const needsImg = window.AutoPdfSmartEngine.detectQuestionNeedsImage(q, addr);
+                const noteMsg = autoStatusNoteMap[slotKey] || "";
+                const hasWarning = Boolean(
+                    !crop &&
+                    !isUploadedUrl &&
+                    !dismissedWarnKeys.has(slotKey) &&
+                    (noteMsg || (needsImg && pdfDocs.length > 0 && matchedPageMap[slotKey]))
+                );
+                const hasWarnMsg = Boolean(!crop && !isUploadedUrl && !dismissedWarnKeys.has(slotKey) && noteMsg);
+
+                if (crop) totalCropped++;
+                if (isUploadedUrl && (!crop || crop.uploaded)) totalUploaded++;
+                if (hasWarnMsg) totalWarnings++;
+                if (crop || isUploadedUrl || needsImg || hasWarnMsg) totalNeedOrHas++;
+
+                return { q, idx, slotKey, addr, url, isPlaceholder, isUploadedUrl, crop, needsImg, noteMsg, hasWarnMsg };
+            });
+
+            if (filterBar) {
+                filterBar.style.display = "flex";
+                document.getElementById("sidebar-summary-text").innerHTML =
+                    `📘 <b>${escHtml(examObj.title || "Đề thi")}</b> (${allQ.length} câu • ✂️ ${totalCropped} cắt • ☁️ ${totalUploaded} up${totalWarnings ? ` • <span style="color:#dc2626;">⚠️ ${totalWarnings} lỗi</span>` : ""})`;
+
+                document.getElementById("sidebar-filter-pills").innerHTML = `
+                    <button type="button" class="filter-pill-btn ${sidebarFilterMode === "all" ? "active" : ""}" onclick="setSidebarFilter('all')">Tất cả (${allQ.length})</button>
+                    <button type="button" class="filter-pill-btn ${sidebarFilterMode === "need_or_has" ? "active" : ""}" onclick="setSidebarFilter('need_or_has')">🖼️ Cần/Có ảnh (${totalNeedOrHas})</button>
+                    <button type="button" class="filter-pill-btn ${sidebarFilterMode === "cropped" ? "active" : ""}" onclick="setSidebarFilter('cropped')">✅ Đã cắt (${totalCropped})</button>
+                    <button type="button" class="filter-pill-btn is-warn ${totalWarnings > 0 ? "has-warn" : ""} ${sidebarFilterMode === "warning" ? "active" : ""}" onclick="setSidebarFilter('warning')">⚠️ Cảnh báo (${totalWarnings})</button>
+                `;
+            }
+
+            const filtered = enriched.filter(item => {
+                if (sidebarFilterMode === "need_or_has" && !(item.crop || item.isUploadedUrl || item.needsImg || item.hasWarnMsg)) return false;
+                if (sidebarFilterMode === "cropped" && !item.crop) return false;
+                if (sidebarFilterMode === "warning" && !item.hasWarnMsg) return false;
+                if (sidebarSearchQuery) {
+                    const hay = [
+                        `câu ${item.idx + 1}`,
+                        item.slotKey,
+                        item.q.question,
+                        item.q.explanation,
+                        Array.isArray(item.q.options) ? item.q.options.join(" ") : "",
+                        Array.isArray(item.q.statements) ? item.q.statements.map(s => s && s.statement).join(" ") : ""
+                    ].join(" ").toLowerCase();
+                    if (!hay.includes(sidebarSearchQuery)) return false;
+                }
+                return true;
+            });
+
+            if (filtered.length === 0) {
+                box.innerHTML = `<div style="text-align:center; padding:32px 12px; color:#64748b; background:#fff; border-radius:10px; border:1px dashed #cbd5e1; font-size:12.5px;">🔍 Không có câu hỏi nào khớp với bộ lọc hiện tại.<br><button type="button" class="mini-btn" style="margin-top:8px;" onclick="setSidebarFilter('all')">Hiện tất cả câu hỏi</button></div>`;
                 return;
             }
 
-            box.innerHTML = keyArr.map(k => {
-                const q = examObj.questions.find(x => x.imageKey === k);
-                const addr = parseQuestionAddressInfo(q, k);
-                const url = examObj.images[k] || "";
-                const isPlaceholder = Boolean(url && url.includes("placeholder"));
-                const isUploaded = Boolean(url && !isPlaceholder);
-                const crop = croppedBase64Map[k];
-                const bk = backupMeta[k] || {};
+            const html = filtered.map(item => {
+                const { q, idx, slotKey, addr, url, isPlaceholder, isUploadedUrl, crop, noteMsg, hasWarnMsg } = item;
+                const bk = backupMeta[slotKey] || {};
+                const matchInfo = matchedPageMap[slotKey] || null;
 
                 const isDriveUrl = url.includes("googleusercontent.com") || url.includes("drive.google.com");
                 const isImgbbUrl = url.includes("ibb.co") || url.includes("imgbb.com");
-                const realCloudUrl = bk.cloudinaryUrl || (isUploaded && !isDriveUrl && !isImgbbUrl ? url : "");
-                const realImgbbUrl = bk.imgbbUrl || (isUploaded && isImgbbUrl ? url : "");
-                const realDriveUrl = bk.driveDirectUrl || (isUploaded && isDriveUrl ? url : "");
+                const realCloudUrl = bk.cloudinaryUrl || (isUploadedUrl && !isDriveUrl && !isImgbbUrl ? url : "");
+                const realImgbbUrl = bk.imgbbUrl || (isUploadedUrl && isImgbbUrl ? url : "");
+                const realDriveUrl = bk.driveDirectUrl || (isUploadedUrl && isDriveUrl ? url : "");
                 const cloudErrMsg = (crop && crop.cloudErr) || bk.cloudErr || "";
 
                 let cls = "";
                 if (crop && crop.errMsg) cls = "error";
-                else if (isUploaded && (!crop || crop.uploaded)) cls = (realCloudUrl || realImgbbUrl) ? "done" : "warn-drive";
+                else if (hasWarnMsg) cls = "warn-missing";
+                else if (isUploadedUrl && (!crop || crop.uploaded)) cls = (realCloudUrl || realImgbbUrl) ? "done" : "warn-drive";
                 else if (crop) cls = "cropped";
 
-                const previewSrc = crop ? crop.dataUrl : (isUploaded ? url : "");
+                const previewSrc = crop ? crop.dataUrl : (isUploadedUrl ? url : "");
                 const dimTxt = (crop && crop.width && crop.height) ? ` • ${crop.width}×${crop.height}px` : "";
-                const safeKJs = escAttr(escJsArg(k));
+                const safeKJs = escAttr(escJsArg(slotKey));
+                const partNum = getQuestionPartNum(q);
+                const levelLbl = getQuestionLevelLabel(q.level);
 
-                let stHtml = autoStatusNoteMap[k]
-                    ? escHtml(autoStatusNoteMap[k])
-                    : (q && q._hasAutoTable && (isPlaceholder || !url)
-                        ? "📊 Đã tự dựng bảng đẹp từ văn bản (chỉ cần cắt ảnh nếu muốn lấy hình biểu đồ gốc)"
-                        : "⏳ Chưa có ảnh (nhấn vào thẻ để tới trang PDF)");
+                let sourceJumpHtml = "";
+                if (crop && crop.pdfId) {
+                    const pdfTag = `PDF #${(crop.pdfIndex ?? 0) + 1}`;
+                    const crossTxt = crop.isCrossPage ? ` (vắt từ Trang ${crop.anchorPageNum})` : "";
+                    sourceJumpHtml = `<button type="button" class="slot-source-jump-btn" onclick="event.stopPropagation(); jumpToPdfPage('${escJsArg(crop.pdfId)}', ${crop.pageNum}, ${crop.yTop || 0}, true)" title="Bấm để mở đúng trang PDF vừa cắt ảnh">📍 Nguồn cắt: ${pdfTag} (${escHtml(crop.pdfName)}) - Trang ${crop.pageNum}${crossTxt}</button>`;
+                } else if (matchInfo && matchInfo.pdfId) {
+                    sourceJumpHtml = `<button type="button" class="slot-source-jump-btn" onclick="event.stopPropagation(); jumpToPdfPage('${escJsArg(matchInfo.pdfId)}', ${matchInfo.pageNum}, ${matchInfo.yTop || 0}, true)" title="Bấm để nhảy tới vị trí câu này trong PDF">📍 Khớp tại: PDF #${(matchInfo.pdfIndex ?? 0) + 1} (${escHtml(matchInfo.pdfName)}) - Trang ${matchInfo.pageNum}</button>`;
+                }
 
+                let warnHtml = "";
+                if (hasWarnMsg) {
+                    warnHtml = `
+                        <div class="slot-missing-alert" onclick="event.stopPropagation()">
+                            <div>⚠️ <b>Cảnh báo:</b> ${escHtml(noteMsg)}</div>
+                            <div class="slot-missing-actions">
+                                <button type="button" class="mini-btn is-crop" onclick="startManualCropForQuestion(${idx}, event)">✂️ Cắt tay cho câu này</button>
+                                <button type="button" class="mini-btn" onclick="dismissWarningForQuestion(${idx}, event)">✕ Bỏ qua cảnh báo</button>
+                            </div>
+                        </div>`;
+                }
+
+                let stHtml = "";
                 if (crop && crop.errMsg) {
                     stHtml = `❌ ${escHtml(crop.errMsg)}`;
-                } else if (isUploaded && (!crop || crop.uploaded)) {
+                } else if (isUploadedUrl && (!crop || crop.uploaded)) {
                     const lines = [];
                     if (realCloudUrl) {
-                        lines.push(
-                            `<div class="slot-link-row">` +
-                                `<span style="color:#15803d; white-space:nowrap;">✅ Cloudinary:</span>` +
-                                `<a href="${escAttr(realCloudUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="slot-url-link is-cloud" title="Nhấn để mở ảnh Cloudinary trong tab mới">${escHtml(realCloudUrl)}</a>` +
-                            `</div>`
-                        );
+                        lines.push(`<div class="slot-link-row"><span style="color:#15803d; white-space:nowrap;">✅ Cloudinary:</span><a href="${escAttr(realCloudUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="slot-url-link is-cloud">${escHtml(realCloudUrl)}</a></div>`);
                     } else if (realImgbbUrl) {
-                        lines.push(
-                            `<div class="slot-link-row">` +
-                                `<span style="color:#b45309; white-space:nowrap;">🟠 ImgBB:</span>` +
-                                `<a href="${escAttr(realImgbbUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="slot-url-link" title="Nhấn để mở ảnh ImgBB trong tab mới">${escHtml(realImgbbUrl)}</a>` +
-                            `</div>`
-                        );
+                        lines.push(`<div class="slot-link-row"><span style="color:#b45309; white-space:nowrap;">🟠 ImgBB:</span><a href="${escAttr(realImgbbUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="slot-url-link">${escHtml(realImgbbUrl)}</a></div>`);
                     } else {
                         const reason = cloudErrMsg ? ` (${escHtml(cloudErrMsg)})` : "";
-                        lines.push(`<div><span style="color:#b45309;">⚠️ Cloudinary chưa up được${reason} — Đang dùng link Drive dự phòng</span></div>`);
+                        lines.push(`<div><span style="color:#b45309;">⚠️ Cloudinary chưa up được${reason} — Đang dùng link Drive</span></div>`);
                     }
                     if (realDriveUrl) {
-                        lines.push(
-                            `<div class="slot-link-row">` +
-                                `<span style="color:#0369a1; white-space:nowrap;">☁️ Drive:</span>` +
-                                `<a href="${escAttr(realDriveUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="slot-url-link" title="Nhấn để mở ảnh dự phòng Google Drive trong tab mới">${escHtml(realDriveUrl)}</a>` +
-                            `</div>`
-                        );
+                        lines.push(`<div class="slot-link-row"><span style="color:#0369a1; white-space:nowrap;">☁️ Drive:</span><a href="${escAttr(realDriveUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="slot-url-link">${escHtml(realDriveUrl)}</a></div>`);
                     }
                     stHtml = lines.join("");
                 } else if (crop) {
-                    stHtml = `🟡 Đã cắt (Trang PDF ${crop.pageNum}${dimTxt}) - Bấm ảnh để phóng to hoặc [Up Cloudinary+Drive]`;
+                    stHtml = `🟡 Đã cắt (${crop.isManual ? "cắt tay" : "tự động"}${dimTxt}) — Bấm ảnh để phóng to hoặc bấm [Up Cloudinary+Drive]`;
+                } else if (q._hasAutoTable && (isPlaceholder || !url)) {
+                    stHtml = `📊 Đã tự dựng bảng đẹp từ văn bản`;
                 }
 
+                const explainHtml = q.explanation
+                    ? `<div class="qbank-explain-box">💡 <b>Lời giải:</b> ${formatSlotBodyHtml(q.explanation)}</div>`
+                    : "";
+
+                const hasImgOrCrop = Boolean(crop || isUploadedUrl);
+
                 return `
-                    <div class="slot-card ${k === activeKey ? 'active' : ''} ${cls}" onclick="selectSlot('${safeKJs}')">
+                    <div class="slot-card ${slotKey === activeKey ? "active" : ""} ${cls}" onclick="selectSlot('${safeKJs}', ${idx}, false)">
                         <div class="slot-head">
-                            <span class="slot-key">🖼️ ${escHtml(k)} ${q ? `(Câu ID ${escHtml(q.id)})` : ''}</span>
-                            <button class="mini-btn" onclick="event.stopPropagation(); focusCropPage('${safeKJs}')">✂️ Khoanh lại</button>
+                            <div class="slot-badges-left">
+                                <span class="slot-q-badge">Câu ${idx + 1}</span>
+                                <span class="slot-part-badge">Phần ${partNum} • ${escHtml(levelLbl)}</span>
+                                ${q.imageKey ? `<span class="slot-key">🖼️ ${escHtml(q.imageKey)}</span>` : ""}
+                            </div>
+                            <div style="display:flex; gap:4px; align-items:center;">
+                                <button type="button" class="mini-btn is-crop" onclick="startManualCropForQuestion(${idx}, event)" title="Chọn câu này và kéo chuột trên PDF bên phải để khoanh ảnh">✂️ Khoanh tay</button>
+                                ${hasImgOrCrop ? `<button type="button" class="mini-btn is-del" onclick="deleteSlotCropOrUrl(${idx}, event)" title="Xóa ảnh của câu này">🗑️</button>` : ""}
+                            </div>
                         </div>
-                        ${addr.addressText ? `<div class="slot-address-badge">📍 ${escHtml(addr.addressText)}</div>` : ''}
-                        <div class="slot-qfull">${formatSlotBodyHtml(addr.bodyText)}${formatOptionsHtml(q)}</div>
-                        <div class="slot-status" id="st-${escAttr(k)}">${stHtml}</div>
-                        <img class="slot-thumb" src="${escAttr(previewSrc)}" style="display:${previewSrc ? 'block' : 'none'};" title="Bấm để phóng to kiểm tra viền ảnh" onclick="event.stopPropagation(); openSlotLightbox('${safeKJs}')">
+                        ${addr.addressText ? `<div class="slot-address-badge">📍 ${escHtml(addr.addressText)}</div>` : ""}
+                        <div class="slot-qbody-qbank">${formatSlotBodyHtml(addr.bodyText)}</div>
+                        ${formatAnswersSectionHtml(q)}
+                        ${explainHtml}
+                        ${sourceJumpHtml}
+                        ${warnHtml}
+                        ${stHtml ? `<div class="slot-status" id="st-${escAttr(slotKey)}">${stHtml}</div>` : ""}
+                        <div class="slot-thumb-wrap" style="display:${previewSrc ? "block" : "none"};">
+                            <img class="slot-thumb" src="${escAttr(previewSrc)}" style="display:${previewSrc ? "block" : "none"};" title="Bấm để phóng to kiểm tra viền ảnh" onclick="event.stopPropagation(); openSlotLightbox('${safeKJs}')">
+                        </div>
                     </div>`;
             }).join("");
 
-            if (box && prevScrollTop > 0) box.scrollTop = prevScrollTop;
+            const renderToken = ++_slotsRenderToken;
+            if (window.MathJax && MathJax.typesetClear) {
+                try { MathJax.typesetClear([box]); } catch (e) {}
+            }
+            box.innerHTML = html;
+            if (prevScrollTop > 0) box.scrollTop = prevScrollTop;
+
+            if (window.MathJax && MathJax.typesetPromise) {
+                requestAnimationFrame(() => {
+                    if (renderToken !== _slotsRenderToken) return;
+                    try { MathJax.typesetPromise([box]).catch(() => {}); } catch (e) {}
+                });
+            }
         }
 
-        function resolveTargetPageForSlot(k) {
-            if (!pageRecords.length) return null;
-            const crop = croppedBase64Map[k];
-            if (crop && crop.pageNum) {
-                return { pageNum: crop.pageNum, yTop: matchedPageMap[k] ? matchedPageMap[k].yTop : null };
+        function resolveTargetPageForSlot(slotKey, qIdx) {
+            if (!pdfDocs.length) return null;
+            const crop = croppedBase64Map[slotKey];
+            if (crop && crop.pdfId && crop.pageNum) {
+                return { pdfId: crop.pdfId, pageNum: crop.pageNum, yTop: crop.yTop };
             }
-            if (matchedPageMap[k] && matchedPageMap[k].pageNum) {
-                return { pageNum: matchedPageMap[k].pageNum, yTop: matchedPageMap[k].yTop };
+            if (matchedPageMap[slotKey] && matchedPageMap[slotKey].pdfId) {
+                return matchedPageMap[slotKey];
             }
 
-            const q = examObj && examObj.questions.find(x => x.imageKey === k);
-            if (!q) return null;
-
-            const addr = parseQuestionAddressInfo(q, k);
-            const matched = findBestPdfMatchForQuestion(q, k);
-            if (matched) {
-                if (addr.trangNum && matched.isSolutionLike && Math.abs(matched.pageNum - addr.trangNum) > 12) {
-                    return { pageNum: Math.max(1, Math.min(pageRecords.length, addr.trangNum)), yTop: null };
+            const q = examObj && (qIdx !== undefined ? examObj.questions[qIdx] : examObj.questions.find((x, i) => getQuestionSlotKey(x, i) === slotKey));
+            if (q) {
+                const addr = parseQuestionAddressInfo(q, slotKey);
+                if (addr.trangNum && pdfDocs[0]) {
+                    const targetDoc = pdfDocs[0];
+                    const byPrinted = targetDoc.pages.find(r => r.printedPage === addr.trangNum);
+                    if (byPrinted) return { pdfId: targetDoc.pdfId, pageNum: byPrinted.pageNum, yTop: null };
+                    return { pdfId: targetDoc.pdfId, pageNum: Math.max(1, Math.min(targetDoc.numPages, addr.trangNum)), yTop: null };
                 }
-                matchedPageMap[k] = { pageNum: matched.pageNum, yTop: matched.yTop, qNum: matched.qNum };
-                return { pageNum: matched.pageNum, yTop: matched.yTop };
-            }
-
-            if (addr.trangNum) {
-                const byPrinted = pageRecords.find(r => {
-                    ensurePageLinesAndBlocks(r);
-                    return r.printedPage === addr.trangNum;
-                });
-                if (byPrinted) return { pageNum: byPrinted.pageNum, yTop: null };
-                return { pageNum: Math.max(1, Math.min(pageRecords.length, addr.trangNum)), yTop: null };
             }
             return null;
         }
 
-        function selectSlot(k) {
-            activeKey = k;
-            const prevScroll = document.getElementById("slots-container").scrollTop;
+        function selectSlot(slotKey, qIdx, skipScrollJump = false) {
+            activeKey = slotKey;
+            updateActiveCropHintUI();
             renderSlots();
-            document.getElementById("slots-container").scrollTop = prevScroll;
 
             document.querySelectorAll(".auto-rect").forEach(el => {
-                el.classList.toggle("is-highlighted", el.dataset.key === k);
+                el.classList.toggle("is-highlighted", el.dataset.key === slotKey);
             });
 
-            const target = resolveTargetPageForSlot(k);
-            if (target && target.pageNum) {
-                jumpToPdfPage(target.pageNum, target.yTop, true);
+            const target = resolveTargetPageForSlot(slotKey, qIdx);
+            if (target && target.pdfId && target.pageNum) {
+                jumpToPdfPage(target.pdfId, target.pageNum, target.yTop, true);
+            } else if (!skipScrollJump && pdfDocs.length > 0 && !currentVisiblePdfId) {
+                jumpToPdfPage(pdfDocs[0].pdfId, 1, null, true);
             }
         }
 
-        function focusCropPage(k) {
-            selectSlot(k);
-        }
-
         // =========================================================================
-        // UPLOAD SONG SONG CLOUDINARY + GOOGLE DRIVE (BẮT LỖI CHÍNH XÁC & TỰ THỬ LẠI)
+        // UPLOAD SONG SONG CLOUDINARY + GOOGLE DRIVE (GIỮ NGUYÊN 100%)
         // =========================================================================
         function base64ToPngBlob(base64Data) {
             const bin = atob(base64Data);
-            const len = bin.length;
-            const arr = new Uint8Array(len);
-            for (let i = 0; i < len; i++) arr[i] = bin.charCodeAt(i);
+            const arr = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
             return new Blob([arr], { type: "image/png" });
         }
 
@@ -2322,11 +2119,9 @@
                 try {
                     const fd = new FormData();
                     fd.append("upload_preset", uploadPreset);
-                    if (attempt === 1) {
-                        fd.append("file", pngBlob, `${imgKey}.png`);
-                    } else {
-                        fd.append("file", fullDataUri);
-                    }
+                    if (attempt === 1) fd.append("file", pngBlob, `${imgKey}.png`);
+                    else fd.append("file", fullDataUri);
+
                     const res = await fetch(endpoint, { method: "POST", body: fd, signal: controller.signal });
                     clearTimeout(timer);
                     const rawText = await res.text();
@@ -2334,8 +2129,7 @@
                     try { json = JSON.parse(rawText); } catch (parseErr) {}
 
                     if (res.ok && json && (json.secure_url || json.url)) {
-                        const outUrl = json.secure_url || json.url;
-                        return { url: outUrl, error: "" };
+                        return { url: json.secure_url || json.url, error: "" };
                     }
                     lastErr = (json && json.error && json.error.message)
                         ? `HTTP ${res.status}: ${json.error.message}`
@@ -2349,14 +2143,19 @@
             return { url: "", error: lastErr || "Cloudinary từ chối" };
         }
 
-        async function uploadSingleToCloudAndDrive(imgKey, base64Data, skipDriveIfExists = false) {
-            const cloudRes = await uploadToCloudinaryWithRetry(imgKey, base64Data);
+       async function uploadSingleToCloudAndDrive(slotKey, base64Data, skipDriveIfExists = false) {
+            let realKey = slotKey;
+            const qIdx = examObj.questions.findIndex((q, i) => getQuestionSlotKey(q, i) === slotKey || q.imageKey === slotKey);
+            if (qIdx !== -1) {
+                realKey = ensureQuestionRealImageKey(examObj.questions[qIdx], qIdx);
+            }
+
+            const cloudRes = await uploadToCloudinaryWithRetry(realKey, base64Data);
             const cloudUrl = cloudRes.url;
             const cloudErr = cloudRes.error;
 
-            let driveRes = null;
-            let driveErr = "";
-            const oldBk = backupMeta[imgKey];
+            let driveRes = null, driveErr = "";
+            const oldBk = backupMeta[realKey];
 
             if (skipDriveIfExists && oldBk && oldBk.driveDirectUrl) {
                 driveRes = {
@@ -2364,7 +2163,7 @@
                     directUrl: oldBk.driveDirectUrl,
                     fileUrl: oldBk.driveFileUrl || "",
                     folderPath: oldBk.drivePath || "",
-                    filename: `${imgKey}.png`
+                    filename: `${realKey}.png`
                 };
             } else {
                 const folderSlug = (examObj.maDe || examObj.title || "De_Thi").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 60);
@@ -2376,10 +2175,10 @@
                             body: JSON.stringify({
                                 action: "uploadQuestionImageBackup",
                                 path: `KHO_TAI_LIEU_PDF_WORD_ANH_VIDEO/Kho_anh_de_thi/${folderSlug}`,
-                                filename: `${imgKey}.png`,
+                                filename: `${realKey}.png`,
                                 mimeType: "image/png",
                                 base64: base64Data,
-                                description: `Auto ${imgKey} - ${examObj.title || ""}`
+                                description: `Auto ${realKey} - ${examObj.title || ""}`
                             })
                         });
                         const json = await res.json();
@@ -2388,18 +2187,20 @@
                             break;
                         }
                         driveErr = (json && json.message) || "GAS busy";
-                    } catch (e) { driveErr = e.message; }
+                    } catch (e) {
+                        driveErr = e.message;
+                    }
                     await new Promise(r => setTimeout(r, 900 * attempt));
                 }
             }
 
             const primaryUrl = cloudUrl || (driveRes && driveRes.directUrl) || "";
             if (!primaryUrl) {
-                return { ok: false, cloudUrl: "", cloudErr, error: `Cloudinary(${cloudErr}) | Drive(${driveErr})` };
+                return { ok: false, finalKey: realKey, cloudUrl: "", cloudErr, error: `Cloudinary(${cloudErr}) | Drive(${driveErr})` };
             }
 
-            examObj.images[imgKey] = primaryUrl;
-            backupMeta[imgKey] = {
+            examObj.images[realKey] = primaryUrl;
+            backupMeta[realKey] = {
                 cloudinaryUrl: cloudUrl,
                 cloudErr: cloudUrl ? "" : cloudErr,
                 driveFileId: driveRes ? driveRes.fileId : "",
@@ -2410,7 +2211,7 @@
             examObj.imagesBackup = backupMeta;
 
             examObj.questions.forEach(q => {
-                if (q.imageKey === imgKey) {
+                if (q.imageKey === realKey) {
                     q.imageUrl = primaryUrl;
                     if (cloudUrl) q.imageCloudinaryUrl = cloudUrl;
                     else delete q.imageCloudinaryUrl;
@@ -2424,7 +2225,7 @@
                 }
             });
 
-            return { ok: true, cloudUrl, cloudErr, driveRes };
+            return { ok: true, finalKey: realKey, cloudUrl, cloudErr, driveRes };
         }
 
         async function handleUploadAllClick() {
@@ -2462,15 +2263,21 @@
 
             for (let i = 0; i < keys.length; i++) {
                 const k = keys[i];
+                const cropItem = croppedBase64Map[k];
+                if (!cropItem) continue;
+
                 setGlobalStatus(`⏳ Đang upload ${i + 1}/${keys.length}: ${k} (Cloudinary + Drive)...`);
                 const stEl = document.getElementById(`st-${k}`);
                 if (stEl) stEl.textContent = "⏳ Đang upload Cloudinary & Google Drive...";
 
-                const res = await uploadSingleToCloudAndDrive(k, croppedBase64Map[k].base64, skipDriveIfExists);
+                const res = await uploadSingleToCloudAndDrive(k, cropItem.base64, skipDriveIfExists);
+                const finalKey = res.finalKey || k;
+                const targetCrop = croppedBase64Map[finalKey] || cropItem;
+
                 if (res.ok) {
-                    croppedBase64Map[k].uploaded = true;
-                    croppedBase64Map[k].errMsg = "";
-                    croppedBase64Map[k].cloudErr = res.cloudUrl ? "" : res.cloudErr;
+                    targetCrop.uploaded = true;
+                    targetCrop.errMsg = "";
+                    targetCrop.cloudErr = res.cloudUrl ? "" : res.cloudErr;
                     okCount++;
                     if (res.cloudUrl) cloudOk++;
                     else {
@@ -2478,9 +2285,9 @@
                         if (!firstCloudErr && res.cloudErr) firstCloudErr = res.cloudErr;
                     }
                 } else {
-                    croppedBase64Map[k].uploaded = false;
-                    croppedBase64Map[k].errMsg = res.error;
-                    croppedBase64Map[k].cloudErr = res.cloudErr || "";
+                    targetCrop.uploaded = false;
+                    targetCrop.errMsg = res.error;
+                    targetCrop.cloudErr = res.cloudErr || "";
                     failCount++;
                     cloudFail++;
                     if (!firstCloudErr && res.cloudErr) firstCloudErr = res.cloudErr;
@@ -2521,6 +2328,7 @@
             const cleanQuestions = (examObj.questions || []).map(q => {
                 const copy = JSON.parse(JSON.stringify(q));
                 delete copy._hasAutoTable;
+                delete copy._autoSlotKey;
                 normalizeExamQuestionTables(copy);
                 delete copy._hasAutoTable;
                 if (copy.imageUrl && copy.imageUrl.includes("placeholder")) copy.imageUrl = "";
@@ -2559,6 +2367,28 @@
             a.click();
             setGlobalStatus(`💾 Đã tải file ${(outObj.maDe || "de_thi")}_hoan_chinh.js có đủ ${Object.keys(outObj.images).length} link ảnh thật & bảng đẹp!`);
         }
+
+        window.addEventListener("message", (ev) => {
+            const msg = ev && ev.data;
+            if (!msg || msg.type !== "QBANK_AUTOPDF_IMPORT_ACK") return;
+            if (pendingAckTimer) {
+                clearTimeout(pendingAckTimer);
+                pendingAckTimer = null;
+            }
+            isBusyWorking = false;
+            checkReadyButtons();
+            if (msg.ok) {
+                setGlobalStatus("🎉 " + (msg.message || "Đã nạp đề vào Kho thành công!"));
+                showResultBanner(`<span>🎉 ${escHtml(msg.message || "Đã nạp đề có ảnh thật vào Kho chờ xếp thành công!")}</span>`, false);
+            } else {
+                setGlobalStatus("❌ " + (msg.message || "Không nạp được tự động vào Kho"));
+                showResultBanner(
+                    `<span>❌ ${escHtml(msg.message || "Không kết nối được với nút Upload Kho.")}</span>
+                     <button type="button" class="btn btn-green" onclick="exportUpdatedJs()">💾 Bấm tải .js (có link ảnh) để nạp tay</button>`,
+                    true
+                );
+            }
+        });
 
         async function pushDirectlyToWeb() {
             if (!(await ensureAllCropsUploadedBeforeAction())) return;
