@@ -98,26 +98,33 @@
         }
         .sidebar-search-inp:focus { border-color: #0284c7; background: #ffffff; }
 
-        .sidebar { flex: 1; padding: 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+        .sidebar { flex: 1; padding: 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-anchor: none; }
 
-        /* THẺ CÂU HỎI CHUẨN NGÂN HÀNG ĐỀ */
+        /* THẺ CÂU HỎI CHUẨN NGÂN HÀNG ĐỀ (gỡ content-visibility: auto để không bao giờ nhảy scroll cột trái) */
         .slot-card {
             border: 1.5px solid #cbd5e1;
             border-radius: 10px;
             padding: 9px 10px;
             cursor: pointer;
             background: #ffffff;
-            transition: border-color 0.12s ease, background-color 0.12s ease;
-            content-visibility: auto;
-            contain-intrinsic-size: auto 210px;
+            transition: border-color 0.12s ease, background-color 0.12s ease, box-shadow 0.12s ease;
         }
         .slot-card:hover { border-color: #94a3b8; }
-        .slot-card.active { border-color: #0284c7; background: #f0f9ff; box-shadow: 0 0 0 2px rgba(2,132,199,0.22); }
         .slot-card.cropped { border-color: #f59e0b; border-left: 4px solid #f59e0b; background: #fffbeb; }
         .slot-card.done { border-color: #22c55e; border-left: 4px solid #16a34a; background: #f0fdf4; }
         .slot-card.warn-drive { border-color: #f59e0b; border-left: 4px solid #d97706; background: #fffbeb; }
         .slot-card.warn-missing { border-color: #ef4444; border-left: 4px solid #dc2626; background: #fef2f2; }
         .slot-card.error { border-color: #ef4444; border-left: 4px solid #b91c1c; background: #fef2f2; }
+        .slot-card.active {
+            border-color: #0284c7 !important;
+            background: #f0f9ff;
+            box-shadow: 0 0 0 2.5px rgba(2,132,199,0.28), 0 4px 12px rgba(2,132,199,0.14);
+        }
+        .slot-card.active.cropped,
+        .slot-card.active.warn-drive { background: #fef9c3; }
+        .slot-card.active.done { background: #dcfce7; }
+        .slot-card.active.warn-missing,
+        .slot-card.active.error { background: #fee2e2; }
 
         .slot-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; border-bottom: 1px dashed #e2e8f0; padding-bottom: 5px; }
         .slot-badges-left { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
@@ -359,7 +366,7 @@
         }
         .active-crop-hint.show { display: inline-flex; }
 
-        .viewer { flex: 1; overflow: auto; padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 16px; background: #334155; }
+        .viewer { flex: 1; overflow: auto; padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 16px; background: #334155; position: relative; }
 
         /* THẺ MỖI ĐỀ PDF BÊN CỘT PHẢI */
         .pdf-doc-card {
@@ -455,7 +462,12 @@
         }
         .crop-box { position: absolute; border: 2.5px dashed #ef4444; background: rgba(239, 68, 68, 0.16); pointer-events: none; display: none; z-index: 5; }
         .auto-rect { position: absolute; border: 2px solid #10b981; background: rgba(16, 185, 129, 0.12); pointer-events: none; z-index: 3; transition: box-shadow 0.2s, border-color 0.2s; }
-        .auto-rect.is-highlighted { border-color: #ef4444; background: rgba(239, 68, 68, 0.14); box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.3); z-index: 4; }
+        .auto-rect.is-highlighted { border-color: #ef4444; background: rgba(239, 68, 68, 0.14); box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.35); z-index: 4; }
+        .auto-rect.is-pulsing { animation: rectPulseHighlight 0.9s ease-out 1; }
+        @keyframes rectPulseHighlight {
+            0% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0.55); }
+            100% { box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.35); }
+        }
         .auto-rect-lbl { position: absolute; top: -18px; left: 0; background: #10b981; color: #fff; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
         .auto-rect.is-highlighted .auto-rect-lbl { background: #ef4444; }
         .result-banner { display: none; background: #dcfce7; border-bottom: 2px solid #16a34a; color: #14532d; padding: 8px 14px; font-size: 13px; font-weight: 800; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
@@ -592,7 +604,7 @@
         }
 
         // Trạng thái Đa Đề PDF
-        let pdfDocs = []; // [{ pdfId, pdfIndex, fileName, fileSize, numPages, collapsed, cardEl, pages: [...] }]
+        let pdfDocs = [];
         let nextPdfUid = 1;
         let currentVisiblePdfId = null;
         let currentVisiblePdfPage = 1;
@@ -600,13 +612,13 @@
         // Trạng thái Đề JSON & Cắt ảnh
         let examObj = null;
         let rawFooterComment = "";
-        let activeKey = null;          // slotKey đang được chọn để xem/khoanh tay
-        let croppedBase64Map = {};     // slotKey -> { base64, dataUrl, pdfId, pdfIndex, pdfName, pageNum, anchorPageNum, isCrossPage, yTop, width, height, uploaded, errMsg, cloudErr, isManual }
-        let matchedPageMap = {};       // slotKey -> { pdfId, pdfIndex, pdfName, pageNum, yTop, qNum }
-        let autoStatusNoteMap = {};    // slotKey -> ghi chú chẩn đoán
+        let activeKey = null;
+        let croppedBase64Map = {};
+        let matchedPageMap = {};
+        let autoStatusNoteMap = {};
         let dismissedWarnKeys = new Set();
         let backupMeta = {};
-        let sidebarFilterMode = "all"; // all | need_or_has | cropped | warning
+        let sidebarFilterMode = "all";
         let sidebarSearchQuery = "";
         let _slotsRenderToken = 0;
 
@@ -1083,7 +1095,6 @@
             btnPrev.disabled = currentVisiblePdfPage <= 1;
             btnNext.disabled = currentVisiblePdfPage >= total;
 
-            // Highlight thẻ đang active
             pdfDocs.forEach(d => {
                 if (d.cardEl) d.cardEl.classList.toggle("is-active-doc", d.pdfId === activeDoc.pdfId);
             });
@@ -1177,9 +1188,17 @@
             currentVisiblePdfPage = targetPage;
             updatePdfNavControls();
 
-            let topPos = pageEl.offsetTop - viewer.offsetTop - 52;
+            // Tính chính xác theo getBoundingClientRect (miễn nhiễm sticky header & offsetParent)
+            const viewerRect = viewer.getBoundingClientRect();
+            const pageRect = pageEl.getBoundingClientRect();
+            const canvas = pageEl.querySelector("canvas");
+            const scaleRatio = (canvas && canvas.height > 0 && pageEl.clientHeight > 0)
+                ? (pageEl.clientHeight / canvas.height)
+                : 1;
+
+            let topPos = viewer.scrollTop + (pageRect.top - viewerRect.top) - 56;
             if (yOffsetInPage !== null && isFinite(yOffsetInPage)) {
-                topPos += Math.max(0, yOffsetInPage - 45);
+                topPos += Math.max(0, yOffsetInPage * scaleRatio - 68);
             }
             viewer.scrollTo({ top: Math.max(0, topPos), behavior: smooth ? "smooth" : "auto" });
         }
@@ -1207,7 +1226,8 @@
         document.getElementById("pdf-viewer").addEventListener("scroll", () => {
             if (!pdfDocs.length) return;
             const viewer = document.getElementById("pdf-viewer");
-            const viewCenter = viewer.scrollTop + viewer.clientHeight * 0.28;
+            const viewerRect = viewer.getBoundingClientRect();
+            const viewCenterY = viewerRect.top + viewer.clientHeight * 0.28;
             let bestDocId = currentVisiblePdfId;
             let bestPage = currentVisiblePdfPage;
             let bestDist = Infinity;
@@ -1217,16 +1237,14 @@
                 if (doc.collapsed) continue;
                 for (let i = 0; i < doc.pages.length; i++) {
                     const rec = doc.pages[i];
-                    const el = rec.wrap;
-                    const elTop = el.offsetTop - viewer.offsetTop;
-                    const elBottom = elTop + el.offsetHeight;
-                    if (viewCenter >= elTop && viewCenter <= elBottom) {
+                    const r = rec.wrap.getBoundingClientRect();
+                    if (viewCenterY >= r.top && viewCenterY <= r.bottom) {
                         bestDocId = doc.pdfId;
                         bestPage = rec.pageNum;
                         bestDist = -1;
                         break;
                     }
-                    const dist = Math.abs((elTop + elBottom) / 2 - viewCenter);
+                    const dist = Math.abs((r.top + r.bottom) / 2 - viewCenterY);
                     if (dist < bestDist) {
                         bestDist = dist;
                         bestDocId = doc.pdfId;
@@ -1319,7 +1337,7 @@
                     }
                     updatePdfNavControls();
 
-                    for (let p = 1; p <= pdfDocRef.numPages; p++) {
+                   for (let p = 1; p <= pdfDocRef.numPages; p++) {
                         setGlobalStatus(`⏳ Đang nạp PDF #${pdfIndex + 1} (${file.name}): Trang ${p}/${pdfDocRef.numPages}...`);
                         const page = await pdfDocRef.getPage(p);
                         const viewport = page.getViewport({ scale: RENDER_SCALE });
@@ -1366,11 +1384,9 @@
                         pages.push(rec);
                         attachManualCrop(wrap, canvas, box, docEntry, p);
 
-                        // Nhả event loop nhẹ mỗi trang để UI mượt tuyệt đối
                         await new Promise(r => setTimeout(r, 0));
                     }
 
-                    // Phân tích sẵn cấu trúc liên trang & Header/Footer của đề PDF này
                     setGlobalStatus(`🧠 Đang phân tích cấu trúc câu hỏi & khuôn trang PDF #${pdfIndex + 1}...`);
                     window.AutoPdfSmartEngine.analyzePdfDocument(docEntry, RENDER_SCALE);
                 }
@@ -1441,6 +1457,7 @@
             const rectDiv = document.createElement("div");
             rectDiv.className = "auto-rect is-highlighted";
             rectDiv.dataset.key = activeKey;
+            rectDiv.dataset.manual = "1";
             rectDiv.style.left = x + "px"; rectDiv.style.top = y + "px";
             rectDiv.style.width = w + "px"; rectDiv.style.height = h + "px";
             rectDiv.innerHTML = `<span class="auto-rect-lbl">${escHtml(activeKey)} (tay)</span>`;
@@ -1510,7 +1527,10 @@
                 candidate = `img_q_auto_${idx + 1}_${n++}`;
             }
             const oldSlotKey = getQuestionSlotKey(q, idx);
-            if (q) q.imageKey = candidate;
+            if (q) {
+                q.imageKey = candidate;
+                q._wasAutoGeneratedKey = true;
+            }
             if (oldSlotKey !== candidate) {
                 if (croppedBase64Map[oldSlotKey]) { croppedBase64Map[candidate] = croppedBase64Map[oldSlotKey]; delete croppedBase64Map[oldSlotKey]; }
                 if (matchedPageMap[oldSlotKey]) { matchedPageMap[candidate] = matchedPageMap[oldSlotKey]; delete matchedPageMap[oldSlotKey]; }
@@ -1635,8 +1655,23 @@
         function runOneClickAutoExtract() {
             if (!examObj || pdfDocs.length === 0) return 0;
             hideResultBanner();
-            document.querySelectorAll(".auto-rect").forEach(el => el.remove());
+
+            // Giữ lại khung cắt tay, dọn sạch khung tự động cũ trước khi quét lại
+            document.querySelectorAll('.auto-rect:not([data-manual="1"])').forEach(el => el.remove());
             autoStatusNoteMap = {};
+
+            examObj.questions.forEach((q, idx) => {
+                const k = getQuestionSlotKey(q, idx);
+                const c = croppedBase64Map[k];
+                if (c && !c.isManual && !c.uploaded) {
+                    delete croppedBase64Map[k];
+                    if (q._wasAutoGeneratedKey) {
+                        q.imageKey = "";
+                        delete q._wasAutoGeneratedKey;
+                        if (activeKey === k) activeKey = getQuestionSlotKey(q, idx);
+                    }
+                }
+            });
 
             const res = window.AutoPdfSmartEngine.runSmartMultiPdfAutoExtract({
                 pdfDocs,
@@ -1651,7 +1686,7 @@
 
             examObj.questions.forEach((q, idx) => {
                 const slotKey = getQuestionSlotKey(q, idx);
-                if (croppedBase64Map[slotKey] && croppedBase64Map[slotKey].isManual) {
+                if (croppedBase64Map[slotKey] && (croppedBase64Map[slotKey].isManual || croppedBase64Map[slotKey].uploaded)) {
                     skippedManual++;
                     return;
                 }
@@ -1741,7 +1776,7 @@
         }
 
         // =========================================================================
-        // RENDER CỘT TRÁI GIỐNG HỆT NGÂN HÀNG CÂU HỎI + CẢNH BÁO + BỘ LỌC
+        // RENDER CỘT TRÁI GIỐNG HỆT NGÂN HÀNG CÂU HỎI + CHỐNG NHẢY CUỘN TUYỆT ĐỐI
         // =========================================================================
         function getQuestionPartNum(q) {
             if (!q) return 1;
@@ -1817,11 +1852,46 @@
             renderSlots();
         }
 
+        function updateSlotActiveClassesInDom(slotKey, qIdx) {
+            const box = document.getElementById("slots-container");
+            if (!box) return;
+            box.querySelectorAll(".slot-card.active").forEach(el => el.classList.remove("active"));
+            if (!slotKey && (qIdx === undefined || qIdx === null || qIdx < 0)) return;
+            const cards = box.querySelectorAll(".slot-card");
+            for (let i = 0; i < cards.length; i++) {
+                const c = cards[i];
+                if ((slotKey && c.dataset.slotKey === slotKey) || (qIdx !== undefined && qIdx !== null && qIdx >= 0 && Number(c.dataset.qIdx) === qIdx)) {
+                    c.classList.add("active");
+                    if (slotKey && c.dataset.slotKey !== slotKey) {
+                        c.dataset.slotKey = slotKey;
+                    }
+                    break;
+                }
+            }
+        }
+
         function startManualCropForQuestion(idx, event) {
             if (event) { event.preventDefault(); event.stopPropagation(); }
             if (!examObj || !examObj.questions[idx]) return;
             const q = examObj.questions[idx];
+            const oldKey = getQuestionSlotKey(q, idx);
             const realKey = ensureQuestionRealImageKey(q, idx);
+
+            if (oldKey !== realKey) {
+                const box = document.getElementById("slots-container");
+                const card = box ? box.querySelector(`.slot-card[data-q-idx="${idx}"]`) : null;
+                if (card) {
+                    card.dataset.slotKey = realKey;
+                    const badges = card.querySelector(".slot-badges-left");
+                    if (badges && !badges.querySelector(".slot-key")) {
+                        const sp = document.createElement("span");
+                        sp.className = "slot-key";
+                        sp.textContent = `🖼️ ${realKey}`;
+                        badges.appendChild(sp);
+                    }
+                }
+            }
+
             selectSlot(realKey, idx, true);
             setGlobalStatus(`🖱️ Đang chọn [Câu ${idx + 1}]: Hãy kéo chuột trên bất kỳ trang PDF nào bên phải để cắt ảnh!`);
         }
@@ -1829,7 +1899,10 @@
         function clearActiveCropKey() {
             activeKey = null;
             updateActiveCropHintUI();
-            renderSlots();
+            updateSlotActiveClassesInDom(null, -1);
+            document.querySelectorAll(".auto-rect.is-highlighted").forEach(el => {
+                el.classList.remove("is-highlighted", "is-pulsing");
+            });
         }
 
         function updateActiveCropHintUI() {
@@ -1864,10 +1937,55 @@
             delete q.imageDriveUrl;
             delete q.imageDrivePath;
             delete q.imageDriveFilename;
+
+            // Nếu imageKey này là key do Auto PDF tự sinh ra, xóa luôn để câu không bị kẹt ở mục "Cần/Có ảnh"
+            if (q._wasAutoGeneratedKey || /^img_q_auto_\d+/.test(String(q.imageKey || ""))) {
+                q.imageKey = "";
+                delete q._wasAutoGeneratedKey;
+                if (activeKey === k) {
+                    activeKey = getQuestionSlotKey(q, idx);
+                    updateActiveCropHintUI();
+                }
+            }
+
             document.querySelectorAll(`.auto-rect[data-key="${CSS.escape(k)}"]`).forEach(el => el.remove());
             refreshPdfDocCardStats();
             renderSlots();
             checkReadyButtons();
+        }
+
+        function captureSidebarScrollAnchor(box) {
+            if (!box || box.scrollTop <= 0) return null;
+            const boxRect = box.getBoundingClientRect();
+            const cards = box.querySelectorAll(".slot-card");
+            for (let i = 0; i < cards.length; i++) {
+                const c = cards[i];
+                const r = c.getBoundingClientRect();
+                if (r.bottom >= boxRect.top + 8) {
+                    return {
+                        qIdx: c.dataset.qIdx,
+                        offsetFromTop: r.top - boxRect.top
+                    };
+                }
+            }
+            return null;
+        }
+
+        function restoreSidebarScrollAnchor(box, anchor, fallbackScrollTop) {
+            if (!box) return;
+            if (anchor && anchor.qIdx !== undefined) {
+                const target = box.querySelector(`.slot-card[data-q-idx="${CSS.escape(String(anchor.qIdx))}"]`);
+                if (target) {
+                    const boxRect = box.getBoundingClientRect();
+                    const tRect = target.getBoundingClientRect();
+                    const delta = (tRect.top - boxRect.top) - anchor.offsetFromTop;
+                    if (Math.abs(delta) > 0.5) {
+                        box.scrollTop = Math.max(0, box.scrollTop + delta);
+                    }
+                    return;
+                }
+            }
+            if (fallbackScrollTop > 0) box.scrollTop = fallbackScrollTop;
         }
 
         function renderSlots() {
@@ -1876,6 +1994,7 @@
             if (!examObj || !Array.isArray(examObj.questions)) return;
 
             const prevScrollTop = box ? box.scrollTop : 0;
+            const scrollAnchor = captureSidebarScrollAnchor(box);
             const allQ = examObj.questions;
 
             let totalCropped = 0, totalUploaded = 0, totalWarnings = 0, totalNeedOrHas = 0;
@@ -1889,12 +2008,6 @@
                 const crop = croppedBase64Map[slotKey] || null;
                 const needsImg = window.AutoPdfSmartEngine.detectQuestionNeedsImage(q, addr);
                 const noteMsg = autoStatusNoteMap[slotKey] || "";
-                const hasWarning = Boolean(
-                    !crop &&
-                    !isUploadedUrl &&
-                    !dismissedWarnKeys.has(slotKey) &&
-                    (noteMsg || (needsImg && pdfDocs.length > 0 && matchedPageMap[slotKey]))
-                );
                 const hasWarnMsg = Boolean(!crop && !isUploadedUrl && !dismissedWarnKeys.has(slotKey) && noteMsg);
 
                 if (crop) totalCropped++;
@@ -1969,9 +2082,9 @@
                 if (crop && crop.pdfId) {
                     const pdfTag = `PDF #${(crop.pdfIndex ?? 0) + 1}`;
                     const crossTxt = crop.isCrossPage ? ` (vắt từ Trang ${crop.anchorPageNum})` : "";
-                    sourceJumpHtml = `<button type="button" class="slot-source-jump-btn" onclick="event.stopPropagation(); jumpToPdfPage('${escJsArg(crop.pdfId)}', ${crop.pageNum}, ${crop.yTop || 0}, true)" title="Bấm để mở đúng trang PDF vừa cắt ảnh">📍 Nguồn cắt: ${pdfTag} (${escHtml(crop.pdfName)}) - Trang ${crop.pageNum}${crossTxt}</button>`;
+                    sourceJumpHtml = `<button type="button" class="slot-source-jump-btn" onclick="event.stopPropagation(); selectSlotByCard(this.closest('.slot-card'), ${idx});" title="Bấm để mở đúng trang PDF vừa cắt ảnh">📍 Nguồn cắt: ${pdfTag} (${escHtml(crop.pdfName)}) - Trang ${crop.pageNum}${crossTxt}</button>`;
                 } else if (matchInfo && matchInfo.pdfId) {
-                    sourceJumpHtml = `<button type="button" class="slot-source-jump-btn" onclick="event.stopPropagation(); jumpToPdfPage('${escJsArg(matchInfo.pdfId)}', ${matchInfo.pageNum}, ${matchInfo.yTop || 0}, true)" title="Bấm để nhảy tới vị trí câu này trong PDF">📍 Khớp tại: PDF #${(matchInfo.pdfIndex ?? 0) + 1} (${escHtml(matchInfo.pdfName)}) - Trang ${matchInfo.pageNum}</button>`;
+                    sourceJumpHtml = `<button type="button" class="slot-source-jump-btn" onclick="event.stopPropagation(); selectSlotByCard(this.closest('.slot-card'), ${idx});" title="Bấm để nhảy tới vị trí câu này trong PDF">📍 Khớp tại: PDF #${(matchInfo.pdfIndex ?? 0) + 1} (${escHtml(matchInfo.pdfName)}) - Trang ${matchInfo.pageNum}</button>`;
                 }
 
                 let warnHtml = "";
@@ -2016,7 +2129,7 @@
                 const hasImgOrCrop = Boolean(crop || isUploadedUrl);
 
                 return `
-                    <div class="slot-card ${slotKey === activeKey ? "active" : ""} ${cls}" onclick="selectSlot('${safeKJs}', ${idx}, false)">
+                    <div class="slot-card ${slotKey === activeKey ? "active" : ""} ${cls}" data-slot-key="${escAttr(slotKey)}" data-q-idx="${idx}" onclick="selectSlotByCard(this, ${idx})">
                         <div class="slot-head">
                             <div class="slot-badges-left">
                                 <span class="slot-q-badge">Câu ${idx + 1}</span>
@@ -2046,12 +2159,20 @@
                 try { MathJax.typesetClear([box]); } catch (e) {}
             }
             box.innerHTML = html;
-            if (prevScrollTop > 0) box.scrollTop = prevScrollTop;
+            restoreSidebarScrollAnchor(box, scrollAnchor, prevScrollTop);
+            const scrollAfterHtml = box.scrollTop;
 
             if (window.MathJax && MathJax.typesetPromise) {
                 requestAnimationFrame(() => {
                     if (renderToken !== _slotsRenderToken) return;
-                    try { MathJax.typesetPromise([box]).catch(() => {}); } catch (e) {}
+                    try {
+                        MathJax.typesetPromise([box]).then(() => {
+                            if (renderToken !== _slotsRenderToken) return;
+                            if (Math.abs(box.scrollTop - scrollAfterHtml) < 6) {
+                                restoreSidebarScrollAnchor(box, scrollAnchor, scrollAfterHtml);
+                            }
+                        }).catch(() => {});
+                    } catch (e) {}
                 });
             }
         }
@@ -2066,7 +2187,7 @@
                 return matchedPageMap[slotKey];
             }
 
-            const q = examObj && (qIdx !== undefined ? examObj.questions[qIdx] : examObj.questions.find((x, i) => getQuestionSlotKey(x, i) === slotKey));
+            const q = examObj && (qIdx !== undefined && qIdx >= 0 ? examObj.questions[qIdx] : examObj.questions.find((x, i) => getQuestionSlotKey(x, i) === slotKey));
             if (q) {
                 const addr = parseQuestionAddressInfo(q, slotKey);
                 if (addr.trangNum && pdfDocs[0]) {
@@ -2079,13 +2200,29 @@
             return null;
         }
 
+        function selectSlotByCard(cardEl, qIdx) {
+            let slotKey = (cardEl && cardEl.dataset && cardEl.dataset.slotKey) ? cardEl.dataset.slotKey : "";
+            if (!slotKey && examObj && examObj.questions[qIdx]) {
+                slotKey = getQuestionSlotKey(examObj.questions[qIdx], qIdx);
+            }
+            selectSlot(slotKey, qIdx, false);
+        }
+
         function selectSlot(slotKey, qIdx, skipScrollJump = false) {
             activeKey = slotKey;
             updateActiveCropHintUI();
-            renderSlots();
+
+            // CHỈ cập nhật class .active trực tiếp trên DOM, KHÔNG vẽ lại danh sách -> Cột trái đứng im 100%!
+            updateSlotActiveClassesInDom(slotKey, qIdx);
 
             document.querySelectorAll(".auto-rect").forEach(el => {
-                el.classList.toggle("is-highlighted", el.dataset.key === slotKey);
+                const match = el.dataset.key === slotKey;
+                el.classList.toggle("is-highlighted", match);
+                el.classList.remove("is-pulsing");
+                if (match) {
+                    void el.offsetWidth;
+                    el.classList.add("is-pulsing");
+                }
             });
 
             const target = resolveTargetPageForSlot(slotKey, qIdx);
@@ -2143,7 +2280,7 @@
             return { url: "", error: lastErr || "Cloudinary từ chối" };
         }
 
-       async function uploadSingleToCloudAndDrive(slotKey, base64Data, skipDriveIfExists = false) {
+        async function uploadSingleToCloudAndDrive(slotKey, base64Data, skipDriveIfExists = false) {
             let realKey = slotKey;
             const qIdx = examObj.questions.findIndex((q, i) => getQuestionSlotKey(q, i) === slotKey || q.imageKey === slotKey);
             if (qIdx !== -1) {
@@ -2329,6 +2466,7 @@
                 const copy = JSON.parse(JSON.stringify(q));
                 delete copy._hasAutoTable;
                 delete copy._autoSlotKey;
+                delete copy._wasAutoGeneratedKey;
                 normalizeExamQuestionTables(copy);
                 delete copy._hasAutoTable;
                 if (copy.imageUrl && copy.imageUrl.includes("placeholder")) copy.imageUrl = "";
