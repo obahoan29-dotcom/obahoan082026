@@ -1,0 +1,1347 @@
+// =========================================================
+// FILE: question-image-helper.js
+// MODULE ĐỘC LẬP QUẢN LÝ ẢNH THÔNG MINH CHO CẢ PHÒNG THI & NGÂN HÀNG ĐỀ:
+// 1. KHÓA CỨNG ẢNH THEO TỪNG CÂU HỎI (imageLockId + imageSources + _imgLocked)
+// 2. TỰ ĐỘNG CHUYỂN NGUỒN (ƯU TIÊN IMGBB / CLOUDINARY -> LỖI/CHẬM TỰ SANG GOOGLE DRIVE)
+// 3. NÚT CHỌN NGUỒN ẢNH CỐ ĐỊNH HOẶC TỰ ĐỘNG (POPOVER DANH SÁCH LINK)
+// 4. NÚT ZOOM HÌNH TỪNG CÂU (30% - 200%) TỰ ĐỘNG LƯU KHÔNG CẦN BẤM LƯU
+// 5. TỐI ƯU CHỐNG NHẤP NHÁY & HOOK AN TOÀN CHO QBANK / PREVIEW
+// =========================================================
+
+(function initQuestionImageHelperModule() {
+    if (typeof window === "undefined") return;
+
+    const FAILOVER_TIMEOUT_MS = 4500;
+    const ZOOM_MIN = 30;
+    const ZOOM_MAX = 200;
+    const _zoomSaveTimers = new Map();
+    const _sourceSaveTimers = new Map();
+    let _activePopoverCtx = null;
+
+    function injectHelperStyles() {
+        if (typeof document === "undefined" || !document.head) return;
+        if (document.getElementById("qimg-helper-styles")) return;
+        const style = document.createElement("style");
+        style.id = "qimg-helper-styles";
+        style.textContent = `
+            /* Chống nhấp nháy 1 phát khi cuộn hoặc MathJax đổi chiều cao thẻ */
+            .qbank-q-card,
+            .qb-preview-qcard,
+            .saved-exam-item,
+            .qbank-pending-exam-card,
+            .soide-editor-qcard,
+            .soide-preview-card {
+                content-visibility: visible !important;
+                contain: style !important;
+            }
+
+            .qimg-tools-inline-bar {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 6px;
+                flex-wrap: wrap;
+                margin-top: 6px;
+                padding: 4px 8px;
+                background: #f8fafc;
+                border: 1px solid #cbd5e1;
+                border-radius: 9px;
+            }
+            .qimg-action-btn {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                padding: 4px 9px;
+                border-radius: 7px;
+                font-size: 11.5px;
+                font-weight: 800;
+                cursor: pointer;
+                border: 1.2px solid #93c5fd;
+                background: #eff6ff;
+                color: #1d4ed8;
+                font-family: inherit;
+                line-height: 1.2;
+                user-select: none;
+                transition: background-color 0.12s ease, border-color 0.12s ease;
+            }
+            .qimg-action-btn:hover {
+                background: #dbeafe;
+                border-color: #3b82f6;
+            }
+            .qimg-action-btn.is-zoom {
+                background: #f0fdf4;
+                color: #15803d;
+                border-color: #86efac;
+            }
+            .qimg-action-btn.is-zoom:hover {
+                background: #dcfce7;
+                border-color: #22c55e;
+            }
+            .qimg-action-btn.is-fixed-source {
+                background: #fef3c7;
+                color: #92400e;
+                border-color: #f59e0b;
+            }
+
+            .qimg-floating-popover {
+                display: none;
+                position: fixed !important;
+                width: 390px;
+                max-width: 94vw;
+                background: #ffffff;
+                border: 1.8px solid #0284c7;
+                border-radius: 13px;
+                box-shadow: 0 18px 46px rgba(15, 23, 42, 0.36);
+                padding: 10px 12px;
+                z-index: 10000250 !important;
+                font-family: 'Be Vietnam Pro', 'Inter', sans-serif;
+                color: #0f172a;
+                box-sizing: border-box;
+            }
+            .qimg-floating-popover.show {
+                display: block !important;
+            }
+            .qimg-pop-head {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                padding-bottom: 6px;
+                margin-bottom: 8px;
+                border-bottom: 1.5px solid #e2e8f0;
+                font-size: 12.5px;
+                font-weight: 900;
+                color: #0369a1;
+            }
+            .qimg-pop-close {
+                border: none;
+                background: #f1f5f9;
+                color: #64748b;
+                width: 24px;
+                height: 24px;
+                border-radius: 50%;
+                font-size: 12px;
+                font-weight: 900;
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+            }
+            .qimg-pop-close:hover {
+                background: #ef4444;
+                color: #ffffff;
+            }
+
+            .qimg-src-list {
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+            }
+            .qimg-src-option {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                padding: 7px 9px;
+                border-radius: 9px;
+                border: 1.4px solid #cbd5e1;
+                background: #f8fafc;
+                cursor: pointer;
+                text-align: left;
+                transition: border-color 0.12s ease, background-color 0.12s ease;
+            }
+            .qimg-src-option:hover:not(.is-disabled) {
+                border-color: #0284c7;
+                background: #f0f9ff;
+            }
+            .qimg-src-option.is-active {
+                border-color: #16a34a;
+                background: #f0fdf4;
+                box-shadow: 0 0 0 1px rgba(22, 163, 74, 0.25);
+            }
+            .qimg-src-option.is-disabled {
+                opacity: 0.5;
+                cursor: not-allowed;
+            }
+            .qimg-src-main {
+                min-width: 0;
+                flex: 1;
+            }
+            .qimg-src-title {
+                font-size: 12px;
+                font-weight: 900;
+                color: #0f172a;
+                display: flex;
+                align-items: center;
+                gap: 5px;
+            }
+            .qimg-src-url {
+                font-size: 10.5px;
+                font-weight: 600;
+                color: #475569;
+                font-family: 'Consolas', monospace;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                margin-top: 2px;
+            }
+            .qimg-src-ext {
+                padding: 3px 7px;
+                border-radius: 6px;
+                background: #ffffff;
+                border: 1px solid #cbd5e1;
+                color: #0284c7;
+                font-size: 11px;
+                font-weight: 800;
+                text-decoration: none;
+                flex-shrink: 0;
+            }
+            .qimg-src-ext:hover {
+                background: #0284c7;
+                color: #ffffff;
+            }
+
+            .qimg-zoom-row {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                margin: 8px 0;
+            }
+            .qimg-zoom-step {
+                width: 30px;
+                height: 30px;
+                border-radius: 8px;
+                border: 1.4px solid #cbd5e1;
+                background: #f8fafc;
+                font-size: 16px;
+                font-weight: 900;
+                color: #0f172a;
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+            }
+            .qimg-zoom-step:hover {
+                background: #e0f2fe;
+                border-color: #38bdf8;
+                color: #0369a1;
+            }
+            .qimg-zoom-slider {
+                flex: 1;
+                accent-color: #0284c7;
+                cursor: pointer;
+            }
+            .qimg-zoom-presets {
+                display: flex;
+                gap: 5px;
+                flex-wrap: wrap;
+                margin-top: 6px;
+            }
+            .qimg-zoom-preset {
+                flex: 1;
+                min-width: 48px;
+                padding: 5px 6px;
+                border-radius: 7px;
+                border: 1.2px solid #cbd5e1;
+                background: #f8fafc;
+                font-size: 11px;
+                font-weight: 800;
+                color: #334155;
+                cursor: pointer;
+            }
+            .qimg-zoom-preset.is-active {
+                background: #0284c7;
+                color: #ffffff;
+                border-color: #0369a1;
+            }
+            .qimg-autosave-note {
+                margin-top: 8px;
+                font-size: 11px;
+                font-weight: 800;
+                color: #15803d;
+                background: #f0fdf4;
+                border: 1px solid #bbf7d0;
+                border-radius: 7px;
+                padding: 4px 8px;
+                text-align: center;
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    function escHtml(str) {
+        return String(str ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+    }
+
+    function escJs(str) {
+        return String(str ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+    }
+
+    function isValidImageUrl(url) {
+        if (!url || typeof url !== "string") return false;
+        const s = url.trim();
+        if (!s || /^data:/i.test(s)) return false;
+        if (typeof window.isPlaceholderImageUrl === "function" && window.isPlaceholderImageUrl(s)) return false;
+        if (/^(?:\.?\/)?(?:placeholder|no[-_]?image|empty)/i.test(s)) return false;
+        return /^https?:\/\/|^blob:/i.test(s);
+    }
+
+    function toDirectDrive(url) {
+        if (!url || typeof url !== "string") return "";
+        const clean = url.trim();
+        if (typeof window.toDirectGoogleDriveImageUrl === "function") {
+            return window.toDirectGoogleDriveImageUrl(clean);
+        }
+        const m = clean.match(/(?:file\/d\/|id=|open\?id=|\/d\/)([a-zA-Z0-9_-]{25,})/);
+        if (m && m[1] && /(?:drive\.google\.com|googleusercontent\.com)/i.test(clean)) {
+            return `https://lh3.googleusercontent.com/d/${m[1]}`;
+        }
+        return clean;
+    }
+
+    function extractDriveId(url) {
+        if (!url || typeof url !== "string") return "";
+        const m = url.match(/(?:file\/d\/|id=|open\?id=|\/d\/)([a-zA-Z0-9_-]{25,})/);
+        return (m && m[1]) ? m[1] : "";
+    }
+
+    function classifyUrl(url) {
+        if (!url || typeof url !== "string") return "other";
+        const u = url.toLowerCase();
+        if (u.includes("ibb.co") || u.includes("imgbb")) return "imgbb";
+        if (u.includes("cloudinary.com") || u.includes("res.cloudinary")) return "cloudinary";
+        if (u.includes("drive.google") || u.includes("googleusercontent") || u.includes("script.google")) return "drive";
+        return "other";
+    }
+
+    function buildDriveMirrorUrls(driveId, rawDriveUrl = "") {
+        const list = [];
+        const add = (u) => {
+            if (u && isValidImageUrl(u) && !list.includes(u)) list.push(u);
+        };
+        if (rawDriveUrl) add(toDirectDrive(rawDriveUrl));
+        if (driveId) {
+            add(`https://lh3.googleusercontent.com/d/${driveId}`);
+            add(`https://drive.google.com/thumbnail?id=${driveId}&sz=w1400`);
+            add(`https://lh3.googleusercontent.com/u/0/d/${driveId}`);
+            add(`https://drive.google.com/uc?export=view&id=${driveId}`);
+        }
+        if (rawDriveUrl) add(rawDriveUrl);
+        return list;
+    }
+
+    function collectSources(q, imageMap = null) {
+        const out = {
+            imgbb: "",
+            cloudinary: "",
+            drive: "",
+            driveMirrors: [],
+            other: "",
+            hasDriveRef: false
+        };
+        if (!q || typeof q !== "object") return out;
+
+        const mapObj = (imageMap && typeof imageMap === "object") ? imageMap : {};
+        const backupMap = (typeof qbankState !== "undefined" && qbankState && qbankState.imagesBackupMap)
+            ? qbankState.imagesBackupMap : {};
+
+        const explicitKey = (q.imageKey && String(q.imageKey).trim()) ? String(q.imageKey).trim() : "";
+        const bm = (explicitKey && backupMap[explicitKey]) ? backupMap[explicitKey] : {};
+        const srcObj = (q.imageSources && typeof q.imageSources === "object") ? q.imageSources : {};
+
+        // Nếu câu đã khóa cứng ảnh thì chỉ đọc đúng khóa của chính nó, không mò key của câu khác
+        const mappedByOwnKey = (explicitKey && mapObj[explicitKey]) ? String(mapObj[explicitKey]).trim() : "";
+
+        const candidates = [
+            srcObj.imgbb,
+            q.imageImgbbUrl,
+            bm.imgbbUrl,
+            srcObj.cloudinary,
+            q.imageCloudinaryUrl,
+            bm.cloudinaryUrl,
+            q.imageUrl,
+            mappedByOwnKey,
+            bm.primaryUrl,
+            srcObj.drive,
+            q.imageBackupUrl,
+            bm.backupUrl,
+            q.imageDriveUrl
+        ];
+
+        const driveId = String(q.imageDriveFileId || srcObj.driveFileId || bm.driveFileId || "").trim() ||
+            extractDriveId(q.imageBackupUrl || q.imageDriveUrl || srcObj.drive || q.imageUrl || mappedByOwnKey || "");
+
+        candidates.forEach(raw => {
+            if (!isValidImageUrl(raw)) return;
+            const clean = String(raw).trim();
+            const kind = classifyUrl(clean);
+            if (kind === "imgbb") {
+                if (!out.imgbb) out.imgbb = clean;
+            } else if (kind === "cloudinary") {
+                if (!out.cloudinary) out.cloudinary = clean;
+            } else if (kind === "drive") {
+                const direct = toDirectDrive(clean);
+                if (!out.drive) out.drive = direct;
+                if (!out.driveMirrors.includes(direct)) out.driveMirrors.push(direct);
+            } else {
+                if (!out.other) out.other = clean;
+            }
+        });
+
+        if (driveId) {
+            buildDriveMirrorUrls(driveId, out.drive).forEach(u => {
+                if (!out.driveMirrors.includes(u)) out.driveMirrors.push(u);
+            });
+            if (!out.drive && out.driveMirrors.length > 0) out.drive = out.driveMirrors[0];
+        }
+
+        out.hasDriveRef = Boolean(
+            driveId ||
+            out.driveMirrors.length > 0 ||
+            (q.imageDrivePath && q.imageDriveFilename)
+        );
+
+        return out;
+    }
+
+    function generateLockId(q, fallbackIdx = 0) {
+        if (q && q.imageLockId && String(q.imageLockId).trim() !== "") {
+            return String(q.imageLockId).trim();
+        }
+        const base = (q && (q.sourceBankQId || q.id)) ? String(q.sourceBankQId || q.id).replace(/[^a-zA-Z0-9_-]/g, "") : String(fallbackIdx);
+        return `qlock_${base}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    }
+
+    function clampZoom(val) {
+        const n = parseInt(val, 10);
+        if (!Number.isFinite(n) || n <= 0) return 100;
+        return Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, n));
+    }
+
+    function syncQuestionSourcesFields(q, imageMap = null) {
+        if (!q || typeof q !== "object") return null;
+        const sources = collectSources(q, imageMap);
+        const hasAny = Boolean(sources.imgbb || sources.cloudinary || sources.drive || sources.other || sources.hasDriveRef);
+        if (!hasAny) return null;
+
+        if (!q.imageLockId) q.imageLockId = generateLockId(q);
+        q._imgLocked = true;
+
+        if (sources.imgbb && !q.imageImgbbUrl) q.imageImgbbUrl = sources.imgbb;
+        if (sources.cloudinary && !q.imageCloudinaryUrl) q.imageCloudinaryUrl = sources.cloudinary;
+        if (sources.drive && !q.imageBackupUrl) q.imageBackupUrl = sources.drive;
+
+        q.imageSources = {
+            imgbb: sources.imgbb || "",
+            cloudinary: sources.cloudinary || "",
+            drive: sources.drive || "",
+            driveFileId: String(q.imageDriveFileId || extractDriveId(sources.drive) || "").trim(),
+            other: sources.other || ""
+        };
+
+        if (!q.preferredImageSource) q.preferredImageSource = "auto";
+        q.imageZoom = clampZoom(q.imageZoom);
+
+        if (!isValidImageUrl(q.imageUrl)) {
+            q.imageUrl = sources.cloudinary || sources.imgbb || sources.other || sources.drive || "";
+        }
+        return sources;
+    }
+
+    // Dùng khi xuất đề / lưu đề / chuyển lớp: KHÓA CỨNG ẢNH THEO TỪNG CÂU, CÂU KHÔNG CÓ ẢNH XÓA SẠCH KEY
+    function ensureQuestionImageLock(rawQ, targetQ, idx, sourceImagesMap = null, outputImagesMap = null) {
+        const sources = collectSources(rawQ, sourceImagesMap);
+        const hasAny = Boolean(sources.imgbb || sources.cloudinary || sources.drive || sources.other || sources.hasDriveRef);
+
+        if (!hasAny) {
+            targetQ.imageUrl = "";
+            targetQ.imageKey = "";
+            targetQ.imageLockId = "";
+            targetQ._imgLocked = true;
+            delete targetQ.imageImgbbUrl;
+            delete targetQ.imageCloudinaryUrl;
+            delete targetQ.imageBackupUrl;
+            delete targetQ.imageDriveFileId;
+            delete targetQ.imageDriveUrl;
+            delete targetQ.imageDriveFolderUrl;
+            delete targetQ.imageDrivePath;
+            delete targetQ.imageDriveFilename;
+            delete targetQ.imageSources;
+            delete targetQ.preferredImageSource;
+            delete targetQ.imageZoom;
+            return "";
+        }
+
+        const lockId = (rawQ && rawQ.imageLockId) ? String(rawQ.imageLockId) : generateLockId(rawQ, idx + 1);
+        const lockedKey = `img_lock_${lockId}`;
+        const primaryUrl = (isValidImageUrl(rawQ.imageUrl) ? String(rawQ.imageUrl).trim() : "") ||
+            sources.cloudinary || sources.imgbb || sources.other || sources.drive || "";
+
+        targetQ.imageLockId = lockId;
+        targetQ._imgLocked = true;
+        targetQ.imageKey = lockedKey;
+        targetQ.imageUrl = primaryUrl;
+        targetQ.imageImgbbUrl = sources.imgbb || "";
+        targetQ.imageCloudinaryUrl = sources.cloudinary || "";
+        targetQ.imageBackupUrl = sources.drive || rawQ.imageBackupUrl || "";
+        targetQ.imageDriveFileId = String(rawQ.imageDriveFileId || extractDriveId(sources.drive) || "").trim();
+        if (rawQ.imageDriveUrl) targetQ.imageDriveUrl = rawQ.imageDriveUrl;
+        if (rawQ.imageDriveFolderUrl) targetQ.imageDriveFolderUrl = rawQ.imageDriveFolderUrl;
+        if (rawQ.imageDrivePath) targetQ.imageDrivePath = rawQ.imageDrivePath;
+        if (rawQ.imageDriveFilename) targetQ.imageDriveFilename = rawQ.imageDriveFilename;
+
+        targetQ.imageSources = {
+            imgbb: targetQ.imageImgbbUrl,
+            cloudinary: targetQ.imageCloudinaryUrl,
+            drive: targetQ.imageBackupUrl,
+            driveFileId: targetQ.imageDriveFileId,
+            other: sources.other || ""
+        };
+        targetQ.preferredImageSource = rawQ.preferredImageSource || "auto";
+        targetQ.imageZoom = clampZoom(rawQ.imageZoom);
+
+        if (outputImagesMap && typeof outputImagesMap === "object" && primaryUrl) {
+            outputImagesMap[lockedKey] = primaryUrl;
+        }
+        return primaryUrl;
+    }
+
+    function clearQuestionImageLock(q, imagesMap = null) {
+        if (!q || typeof q !== "object") return;
+        const oldKey = q.imageKey;
+        if (imagesMap && typeof imagesMap === "object") {
+            if (oldKey) delete imagesMap[oldKey];
+            if (q.imageLockId) delete imagesMap[`img_lock_${q.imageLockId}`];
+        }
+        q.imageUrl = "";
+        q.imageKey = "";
+        q.imageLockId = "";
+        q._imgLocked = true;
+        q.imageImgbbUrl = "";
+        q.imageCloudinaryUrl = "";
+        q.imageBackupUrl = "";
+        q.imageDriveFileId = "";
+        q.imageDriveUrl = "";
+        q.imageDriveFolderUrl = "";
+        q.imageDrivePath = "";
+        q.imageDriveFilename = "";
+        delete q.imageSources;
+        delete q.preferredImageSource;
+        delete q.imageZoom;
+    }
+
+    function resolveDisplayPlan(q, imageMap = null) {
+        const sources = collectSources(q, imageMap);
+        const pref = (q && q.preferredImageSource) ? String(q.preferredImageSource).trim() : "auto";
+        const chain = [];
+        const addEntry = (url, sourceType) => {
+            if (!isValidImageUrl(url)) return;
+            const clean = String(url).trim();
+            if (!chain.some(x => x.url === clean)) {
+                chain.push({ url: clean, sourceType });
+            }
+        };
+
+        if (pref === "imgbb" && sources.imgbb) {
+            addEntry(sources.imgbb, "imgbb");
+        } else if (pref === "cloudinary" && sources.cloudinary) {
+            addEntry(sources.cloudinary, "cloudinary");
+        } else if (pref === "drive" && (sources.driveMirrors.length > 0 || sources.hasDriveRef)) {
+            sources.driveMirrors.forEach(u => addEntry(u, "drive"));
+        } else if (/^https?:\/\//i.test(pref)) {
+            addEntry(pref, classifyUrl(pref));
+        } else {
+            // Chế độ TỰ ĐỘNG: ưu tiên ImgBB cũ / Cloudinary (nhanh) -> Google Drive (vĩnh cửu)
+            const curKind = classifyUrl(q && q.imageUrl);
+            if (curKind === "imgbb" && sources.imgbb) {
+                addEntry(sources.imgbb, "imgbb");
+                addEntry(sources.cloudinary, "cloudinary");
+            } else if (curKind === "cloudinary" && sources.cloudinary) {
+                addEntry(sources.cloudinary, "cloudinary");
+                addEntry(sources.imgbb, "imgbb");
+            } else {
+                addEntry(sources.imgbb, "imgbb");
+                addEntry(sources.cloudinary, "cloudinary");
+            }
+            addEntry(sources.other, "other");
+            sources.driveMirrors.forEach(u => addEntry(u, "drive"));
+        }
+
+        const primary = chain[0] || { url: "", sourceType: "" };
+        return {
+            primaryUrl: primary.url,
+            primarySource: primary.sourceType,
+            chain,
+            sources,
+            preferredSource: pref,
+            isFixed: (pref !== "auto" && pref !== "")
+        };
+    }
+
+    function applyZoomToImg(imgEl, zoomPct) {
+        if (!imgEl) return;
+        const z = clampZoom(zoomPct);
+        imgEl.dataset.imgZoom = String(z);
+
+        if (z === 100) {
+            imgEl.style.width = "";
+            imgEl.style.maxHeight = "";
+            imgEl.style.height = "";
+            return;
+        }
+
+        let baseW = parseFloat(imgEl.dataset.baseZoomWidth || "0");
+        if (!baseW || baseW <= 0) {
+            if (imgEl.naturalWidth > 0) {
+                const parentW = (imgEl.closest(".question-card, .qbank-q-card, .qb-preview-qcard")?.clientWidth || 620) - 48;
+                baseW = Math.min(imgEl.naturalWidth, Math.max(220, Math.min(parentW, 560)));
+                imgEl.dataset.baseZoomWidth = String(Math.round(baseW));
+            } else {
+                baseW = 420;
+            }
+        }
+        const targetW = Math.round((baseW * z) / 100);
+        imgEl.style.width = `${targetW}px`;
+        imgEl.style.maxWidth = "100%";
+        imgEl.style.height = "auto";
+        imgEl.style.maxHeight = "none";
+    }
+
+    function clearImgTimer(imgEl) {
+        if (imgEl && imgEl._qimgFailoverTimer) {
+            clearTimeout(imgEl._qimgFailoverTimer);
+            imgEl._qimgFailoverTimer = null;
+        }
+    }
+
+    function syncBadgeAfterSrcChange(imgEl, qId, ctx) {
+        if (ctx === "exam" && typeof window.syncQuizImgSourceBadge === "function") {
+            window.syncQuizImgSourceBadge(imgEl, qId);
+        }
+    }
+
+    function showFixedOrFinalErrorBox(imgEl, qObj, opts = {}) {
+        clearImgTimer(imgEl);
+        imgEl.style.display = "none";
+        const ctx = opts.ctx || "exam";
+        const qId = opts.qId || (qObj && qObj.id) || "";
+        const badgeEl = ctx === "exam" ? document.getElementById(`img-source-${qId}`) : null;
+        if (badgeEl) badgeEl.style.display = "none";
+
+        const parent = imgEl.parentElement;
+        if (!parent || parent.querySelector(".img-recovery-box")) return;
+
+        const plan = resolveDisplayPlan(qObj, opts.imageMap);
+        const box = document.createElement("div");
+        box.className = "img-recovery-box";
+        box.style.cssText = "padding:8px 10px; background:#fff1f2; border:1.5px dashed #fda4af; border-radius:8px; color:#be123c; font-size:11.5px; font-weight:700; text-align:center; margin:4px 0; display:flex; align-items:center; justify-content:center; gap:7px; flex-wrap:wrap;";
+
+        const safeQId = escJs(qId);
+        const safeCtx = escJs(ctx);
+        const canSwitchDrive = Boolean(plan.sources.hasDriveRef && plan.isFixed && plan.preferredSource !== "drive");
+
+        box.innerHTML = `
+            <span>⚠️ Link ảnh ${plan.isFixed ? "đã chọn cố định " : ""}hiện không tải được.</span>
+            <button type="button" onclick="window.QImgHelper.retryCurrentSource('${safeQId}', '${safeCtx}')" style="background:#0284c7; color:#fff; border:none; border-radius:6px; padding:4px 9px; font-size:11px; font-weight:800; cursor:pointer;">🔄 Thử lại</button>
+            ${canSwitchDrive ? `<button type="button" onclick="window.QImgHelper.selectQuestionImageSource('${safeQId}', 'drive', '${safeCtx}')" style="background:#16a34a; color:#fff; border:none; border-radius:6px; padding:4px 9px; font-size:11px; font-weight:800; cursor:pointer;">☁️ Chuyển sang Google Drive</button>` : ""}
+        `;
+        parent.appendChild(box);
+    }
+
+    async function advanceToNextSource(imgEl, qObj, opts = {}) {
+        if (!imgEl || !qObj) return;
+        clearImgTimer(imgEl);
+        const plan = resolveDisplayPlan(qObj, opts.imageMap);
+        const chain = plan.chain || [];
+        const currentUrl = imgEl.getAttribute("src") || "";
+
+        if (!imgEl.dataset.qimgTriedUrls) {
+            imgEl.dataset.qimgTriedUrls = JSON.stringify(currentUrl ? [currentUrl] : []);
+        }
+        let tried = [];
+        try { tried = JSON.parse(imgEl.dataset.qimgTriedUrls || "[]"); } catch (e) { tried = []; }
+
+        // Nếu đang ở chế độ chọn CỐ ĐỊNH link ImgBB/Cloudinary mà không phải Drive -> giữ đúng yêu cầu cố định, không tự nhảy sang link khác
+        if (plan.isFixed && plan.preferredSource !== "drive") {
+            showFixedOrFinalErrorBox(imgEl, qObj, opts);
+            return;
+        }
+
+        const nextCandidate = chain.find(item => item && item.url && !tried.includes(item.url));
+        if (nextCandidate) {
+            tried.push(nextCandidate.url);
+            imgEl.dataset.qimgTriedUrls = JSON.stringify(tried);
+            if (nextCandidate.sourceType === "drive") {
+                imgEl.dataset.imgSourceOverride = "D";
+            }
+            imgEl.src = nextCandidate.url;
+            syncBadgeAfterSrcChange(imgEl, opts.qId || qObj.id, opts.ctx || "exam");
+            armFailoverWatchdog(imgEl, qObj, opts);
+            return;
+        }
+
+        // Hết link trực tiếp -> thử kéo Base64 vĩnh cửu qua Google Apps Script (GAS) nếu có bản sao Drive
+        if (plan.sources.hasDriveRef && imgEl.dataset.gasTried !== "1" && typeof window.fetchDriveImageViaGAS === "function") {
+            imgEl.dataset.gasTried = "1";
+            try {
+                const gasData = await window.fetchDriveImageViaGAS(qObj);
+                if (gasData && gasData.dataUrl) {
+                    imgEl.dataset.imgSourceOverride = "D";
+                    imgEl.style.display = "inline-block";
+                    imgEl.src = gasData.dataUrl;
+                    syncBadgeAfterSrcChange(imgEl, opts.qId || qObj.id, opts.ctx || "exam");
+                    return;
+                }
+            } catch (e) {}
+        }
+
+        showFixedOrFinalErrorBox(imgEl, qObj, opts);
+    }
+
+    function armFailoverWatchdog(imgEl, qObj, opts = {}) {
+        if (!imgEl || !qObj) return;
+        clearImgTimer(imgEl);
+        const plan = resolveDisplayPlan(qObj, opts.imageMap);
+        if (plan.isFixed && plan.preferredSource !== "drive") return;
+
+        const curSrc = imgEl.getAttribute("src") || "";
+        if (!curSrc || /^data:/i.test(curSrc)) return;
+        const kind = classifyUrl(curSrc);
+        const hasFallback = plan.chain.length > 1 || plan.sources.hasDriveRef;
+        if (!hasFallback || kind === "drive") return;
+
+        imgEl._qimgFailoverTimer = setTimeout(() => {
+            if (!imgEl.isConnected) return;
+            if (!imgEl.complete || imgEl.naturalWidth === 0) {
+                advanceToNextSource(imgEl, qObj, opts);
+            }
+        }, FAILOVER_TIMEOUT_MS);
+    }
+
+    function onImgLoaded(imgEl, rawQId, ctx = "exam") {
+        if (!imgEl) return;
+        clearImgTimer(imgEl);
+        const qObj = findQuestionByContext(rawQId, ctx);
+        if (qObj && qObj.imageZoom && qObj.imageZoom !== 100) {
+            applyZoomToImg(imgEl, qObj.imageZoom);
+        }
+        if (ctx === "exam" && typeof window.syncQuizImgSourceBadge === "function") {
+            window.syncQuizImgSourceBadge(imgEl, rawQId);
+        }
+    }
+
+    function handleImgError(imgEl, qObj, opts = {}) {
+        if (!imgEl) return;
+        if (!qObj) {
+            qObj = findQuestionByContext(opts.qId || imgEl.dataset.qid || "", opts.ctx || "exam");
+        }
+        if (!qObj) return;
+        advanceToNextSource(imgEl, qObj, opts);
+    }
+
+    function findQuestionByContext(rawQId, ctx = "exam") {
+        const cleanId = String(rawQId || "").replace(/^(?:rev_|orig_|img-display-)/, "");
+        if (!cleanId) return null;
+
+        if (ctx === "exam") {
+            if (typeof examData !== "undefined" && examData && Array.isArray(examData.questions)) {
+                return examData.questions.find(q => q && String(q.id) === cleanId) || null;
+            }
+            return null;
+        }
+        if (typeof qbankState !== "undefined" && Array.isArray(qbankState.rawQuestions)) {
+            const found = qbankState.rawQuestions.find(q => q && String(q.id) === cleanId);
+            if (found) return found;
+            if (qbankState.editingSavedExam && Array.isArray(qbankState.editingSavedExam.orphanQuestions)) {
+                return qbankState.editingSavedExam.orphanQuestions.find(q => q && String(q.id) === cleanId) || null;
+            }
+        }
+        return null;
+    }
+
+    function getContextImageMap(ctx) {
+        if (ctx === "exam") {
+            return (typeof examData !== "undefined" && examData && examData.images) ? examData.images : {};
+        }
+        return (typeof qbankState !== "undefined" && qbankState && qbankState.imagesMap) ? qbankState.imagesMap : {};
+    }
+
+    function isReviewOnlyId(rawQId) {
+        return /^(?:rev_|orig_)/.test(String(rawQId || ""));
+    }
+
+    function isAdminInCurrentContext(ctx) {
+        if (ctx === "exam") {
+            return typeof window.checkIsAdminPreviewMode === "function" && window.checkIsAdminPreviewMode();
+        }
+        return true;
+    }
+
+    function getSourceButtonLabel(q, imageMap) {
+        const plan = resolveDisplayPlan(q, imageMap);
+        if (plan.preferredSource === "imgbb") return "🌐 Nguồn: ImgBB";
+        if (plan.preferredSource === "cloudinary") return "🌐 Nguồn: Cloud";
+        if (plan.preferredSource === "drive") return "🌐 Nguồn: Drive";
+        if (plan.isFixed) return "🌐 Nguồn: Cố định";
+        return "🌐 Nguồn: Tự động";
+    }
+
+    function buildToolButtonsHtml(q, rawQId, ctx = "exam", imageMap = null) {
+        if (!q || isReviewOnlyId(rawQId) || !isAdminInCurrentContext(ctx)) return "";
+        const mapObj = imageMap || getContextImageMap(ctx);
+        const plan = resolveDisplayPlan(q, mapObj);
+        if (!plan.primaryUrl && !plan.sources.hasDriveRef) return "";
+
+        const zoomPct = clampZoom(q.imageZoom);
+        const srcLabel = getSourceButtonLabel(q, mapObj);
+        const safeQId = escJs(rawQId);
+        const safeCtx = escJs(ctx);
+        const attrQId = escHtml(rawQId);
+
+        return `
+            <div class="qimg-tools-inline-bar" id="qimg-tools-${safeCtx}-${attrQId}" onclick="event.stopPropagation()">
+                <button type="button" class="qimg-action-btn ${plan.isFixed ? "is-fixed-source" : ""}"
+                        id="btn-qimg-source-${safeCtx}-${attrQId}"
+                        onclick="window.QImgHelper.toggleSourcePicker(this, '${safeQId}', '${safeCtx}', event)"
+                        title="Chọn cố định link ảnh (ImgBB / Cloudinary / Google Drive) hoặc bật Tự động chuyển sang Drive khi lỗi">
+                    ${escHtml(srcLabel)} ▾
+                </button>
+                <button type="button" class="qimg-action-btn is-zoom"
+                        id="btn-qimg-zoom-${safeCtx}-${attrQId}"
+                        onclick="window.QImgHelper.toggleZoomPopover(this, '${safeQId}', '${safeCtx}', event)"
+                        title="Điều chỉnh độ to nhỏ của hình cho riêng câu này (tự động lưu)">
+                    🔍 Zoom: <span id="lbl-qimg-zoom-${safeCtx}-${attrQId}">${zoomPct}%</span>
+                </button>
+            </div>
+        `;
+    }
+
+    function ensureFloatingPopover() {
+        injectHelperStyles();
+        let pop = document.getElementById("qimg-floating-popover");
+        if (!pop) {
+            pop = document.createElement("div");
+            pop.id = "qimg-floating-popover";
+            pop.className = "qimg-floating-popover";
+            pop.onclick = (e) => e.stopPropagation();
+            document.body.appendChild(pop);
+        }
+        return pop;
+    }
+
+    function closePopover() {
+        const pop = document.getElementById("qimg-floating-popover");
+        if (pop) pop.classList.remove("show");
+        _activePopoverCtx = null;
+    }
+
+    function positionPopoverNearAnchor(pop, anchorEl) {
+        if (!pop || !anchorEl || !anchorEl.getBoundingClientRect) return;
+        const rect = anchorEl.getBoundingClientRect();
+        const popW = Math.min(390, window.innerWidth - 16);
+        const popH = pop.offsetHeight || 250;
+        let left = Math.max(8, Math.min(rect.left, window.innerWidth - popW - 8));
+        let top = rect.bottom + 6;
+        if (top + popH > window.innerHeight - 8 && rect.top > popH + 10) {
+            top = rect.top - popH - 6;
+        }
+        pop.style.left = `${Math.round(left)}px`;
+        pop.style.top = `${Math.round(top)}px`;
+    }
+
+    function toggleSourcePicker(anchorEl, rawQId, ctx = "exam", event = null) {
+        if (event) { event.preventDefault(); event.stopPropagation(); }
+        const q = findQuestionByContext(rawQId, ctx);
+        if (!q) return;
+
+        const pop = ensureFloatingPopover();
+        if (pop.classList.contains("show") && _activePopoverCtx &&
+            _activePopoverCtx.type === "source" && _activePopoverCtx.qId === String(rawQId) && _activePopoverCtx.ctx === ctx) {
+            closePopover();
+            return;
+        }
+
+        const mapObj = getContextImageMap(ctx);
+        const plan = resolveDisplayPlan(q, mapObj);
+        const s = plan.sources;
+        const pref = plan.preferredSource || "auto";
+        const safeQId = escJs(rawQId);
+        const safeCtx = escJs(ctx);
+
+        const rows = [
+            {
+                key: "auto",
+                icon: "⚡",
+                title: "Tự động (Ưu tiên nhanh ➔ Google Drive)",
+                urlText: "Mặc định lấy ImgBB / Cloudinary, nếu hỏng tự chuyển ngay qua Drive",
+                url: "",
+                available: true
+            },
+            {
+                key: "imgbb",
+                icon: "🟠",
+                title: "ImgBB cũ (Cố định link này)",
+                urlText: s.imgbb || "Câu này chưa có link ImgBB",
+                url: s.imgbb,
+                available: Boolean(s.imgbb)
+            },
+            {
+                key: "cloudinary",
+                icon: "☁️",
+                title: "Cloudinary (Cố định link này)",
+                urlText: s.cloudinary || "Câu này chưa có link Cloudinary",
+                url: s.cloudinary,
+                available: Boolean(s.cloudinary)
+            },
+            {
+                key: "drive",
+                icon: "🟢",
+                title: "Google Drive vĩnh cửu (Cố định link này)",
+                urlText: s.drive || (s.hasDriveRef ? "Đã lưu trên Google Drive 5TB" : "Câu này chưa lưu bản sao Google Drive"),
+                url: s.drive || q.imageDriveUrl || "",
+                available: Boolean(s.drive || s.hasDriveRef)
+            }
+        ];
+
+        if (s.other) {
+            rows.push({
+                key: s.other,
+                icon: "🔗",
+                title: "Link gốc khác (Cố định link này)",
+                urlText: s.other,
+                url: s.other,
+                available: true
+            });
+        }
+
+        const rowsHtml = rows.map(r => {
+            const isAct = (pref === r.key);
+            const disCls = r.available ? "" : " is-disabled";
+            const actCls = isAct ? " is-active" : "";
+            const clickAttr = r.available
+                ? `onclick="window.QImgHelper.selectQuestionImageSource('${safeQId}', '${escJs(r.key)}', '${safeCtx}')"`
+                : "";
+            const extHtml = (r.available && r.url)
+                ? `<a href="${escHtml(r.url)}" target="_blank" rel="noopener noreferrer" class="qimg-src-ext" onclick="event.stopPropagation()" title="Mở ảnh ở tab mới">↗</a>`
+                : "";
+            return `
+                <div class="qimg-src-option${actCls}${disCls}" ${clickAttr}>
+                    <div class="qimg-src-main">
+                        <div class="qimg-src-title">${r.icon} <span>${escHtml(r.title)}</span> ${isAct ? '<b style="color:#16a34a;">✓</b>' : ""}</div>
+                        <div class="qimg-src-url" title="${escHtml(r.urlText)}">${escHtml(r.urlText)}</div>
+                    </div>
+                    ${extHtml}
+                </div>
+            `;
+        }).join("");
+
+        pop.innerHTML = `
+            <div class="qimg-pop-head">
+                <span>🌐 CHỌN NGUỒN LẤY ẢNH CHO CÂU HỎI</span>
+                <button type="button" class="qimg-pop-close" onclick="window.QImgHelper.closePopover()">✕</button>
+            </div>
+            <div class="qimg-src-list">${rowsHtml}</div>
+            <div class="qimg-autosave-note">💡 Chọn xong tự động lưu ngay vào đề thi!</div>
+        `;
+        pop.classList.add("show");
+        _activePopoverCtx = { type: "source", qId: String(rawQId), ctx };
+        positionPopoverNearAnchor(pop, anchorEl);
+    }
+
+    function getImgElementByContext(rawQId, ctx) {
+        if (ctx === "exam") return document.getElementById(`img-display-${rawQId}`);
+        if (ctx === "qbpreview") {
+            const card = document.getElementById(`qb-preview-qcard-${rawQId}`);
+            return card ? card.querySelector("img") : null;
+        }
+        return document.getElementById(`qbank-img-el-${rawQId}`);
+    }
+
+    function selectQuestionImageSource(rawQId, sourceKey, ctx = "exam") {
+        const q = findQuestionByContext(rawQId, ctx);
+        if (!q) return;
+
+        syncQuestionSourcesFields(q, getContextImageMap(ctx));
+        q.preferredImageSource = sourceKey || "auto";
+
+        const mapObj = getContextImageMap(ctx);
+        const plan = resolveDisplayPlan(q, mapObj);
+        const newUrl = plan.primaryUrl;
+
+        if (newUrl) {
+            q.imageUrl = newUrl;
+            if (q.imageKey && mapObj) mapObj[q.imageKey] = newUrl;
+        }
+
+        const imgEl = getImgElementByContext(rawQId, ctx);
+        if (imgEl && newUrl) {
+            const box = imgEl.parentElement && imgEl.parentElement.querySelector(".img-recovery-box");
+            if (box) box.remove();
+            delete imgEl.dataset.qimgTriedUrls;
+            delete imgEl.dataset.gasTried;
+            if (sourceKey === "drive") imgEl.dataset.imgSourceOverride = "D";
+            else delete imgEl.dataset.imgSourceOverride;
+
+            imgEl.style.display = "inline-block";
+            imgEl.src = newUrl;
+            syncBadgeAfterSrcChange(imgEl, rawQId, ctx);
+            armFailoverWatchdog(imgEl, q, { ctx, qId: rawQId, imageMap: mapObj });
+        }
+
+        const btnEl = document.getElementById(`btn-qimg-source-${ctx}-${rawQId}`);
+        if (btnEl) {
+            btnEl.classList.toggle("is-fixed-source", plan.isFixed);
+            btnEl.innerHTML = `${escHtml(getSourceButtonLabel(q, mapObj))} ▾`;
+        }
+
+        closePopover();
+        scheduleAutoPersistQuestionSettings(q, ctx, "source");
+    }
+
+    function toggleZoomPopover(anchorEl, rawQId, ctx = "exam", event = null) {
+        if (event) { event.preventDefault(); event.stopPropagation(); }
+        const q = findQuestionByContext(rawQId, ctx);
+        if (!q) return;
+
+        const pop = ensureFloatingPopover();
+        if (pop.classList.contains("show") && _activePopoverCtx &&
+            _activePopoverCtx.type === "zoom" && _activePopoverCtx.qId === String(rawQId) && _activePopoverCtx.ctx === ctx) {
+            closePopover();
+            return;
+        }
+
+        const curZoom = clampZoom(q.imageZoom);
+        const safeQId = escJs(rawQId);
+        const safeCtx = escJs(ctx);
+        const presets = [50, 75, 100, 125, 150];
+
+        pop.innerHTML = `
+            <div class="qimg-pop-head">
+                <span>🔍 CHỈNH KÍCH THƯỚC HÌNH (${curZoom}%)</span>
+                <button type="button" class="qimg-pop-close" onclick="window.QImgHelper.closePopover()">✕</button>
+            </div>
+            <div class="qimg-zoom-row">
+                <button type="button" class="qimg-zoom-step" onclick="window.QImgHelper.adjustZoom('${safeQId}', -10, '${safeCtx}')">−</button>
+                <input type="range" class="qimg-zoom-slider" id="qimg-zoom-slider-active" min="${ZOOM_MIN}" max="${ZOOM_MAX}" step="5" value="${curZoom}"
+                       oninput="window.QImgHelper.setQuestionZoom('${safeQId}', this.value, '${safeCtx}')">
+                <button type="button" class="qimg-zoom-step" onclick="window.QImgHelper.adjustZoom('${safeQId}', 10, '${safeCtx}')">+</button>
+            </div>
+            <div class="qimg-zoom-presets">
+                ${presets.map(p => `<button type="button" class="qimg-zoom-preset ${curZoom === p ? "is-active" : ""}" data-preset="${p}" onclick="window.QImgHelper.setQuestionZoom('${safeQId}', ${p}, '${safeCtx}')">${p}%</button>`).join("")}
+            </div>
+            <div class="qimg-autosave-note" id="qimg-zoom-save-status">✅ Đã tự động lưu ở mức ${curZoom}%</div>
+        `;
+        pop.classList.add("show");
+        _activePopoverCtx = { type: "zoom", qId: String(rawQId), ctx };
+        positionPopoverNearAnchor(pop, anchorEl);
+    }
+
+    function adjustZoom(rawQId, delta, ctx = "exam") {
+        const q = findQuestionByContext(rawQId, ctx);
+        if (!q) return;
+        const next = clampZoom(clampZoom(q.imageZoom) + delta);
+        setQuestionZoom(rawQId, next, ctx);
+    }
+
+    function setQuestionZoom(rawQId, rawVal, ctx = "exam") {
+        const q = findQuestionByContext(rawQId, ctx);
+        if (!q) return;
+        const z = clampZoom(rawVal);
+        q.imageZoom = z;
+
+        const imgEl = getImgElementByContext(rawQId, ctx);
+        if (imgEl) applyZoomToImg(imgEl, z);
+
+        const lbl = document.getElementById(`lbl-qimg-zoom-${ctx}-${rawQId}`);
+        if (lbl) lbl.textContent = `${z}%`;
+
+        const slider = document.getElementById("qimg-zoom-slider-active");
+        if (slider && String(slider.value) !== String(z)) slider.value = String(z);
+
+        const pop = document.getElementById("qimg-floating-popover");
+        if (pop && pop.classList.contains("show")) {
+            const headSpan = pop.querySelector(".qimg-pop-head span");
+            if (headSpan) headSpan.textContent = `🔍 CHỈNH KÍCH THƯỚC HÌNH (${z}%)`;
+            pop.querySelectorAll(".qimg-zoom-preset").forEach(b => {
+                b.classList.toggle("is-active", parseInt(b.dataset.preset, 10) === z);
+            });
+            const statusNote = document.getElementById("qimg-zoom-save-status");
+            if (statusNote) statusNote.textContent = `⏳ Đang tự động lưu mức ${z}%...`;
+        }
+
+        scheduleAutoPersistQuestionSettings(q, ctx, "zoom");
+    }
+
+    function scheduleAutoPersistQuestionSettings(q, ctx, kind) {
+        const key = `${ctx}_${q.id}_${kind}`;
+        const timerMap = kind === "zoom" ? _zoomSaveTimers : _sourceSaveTimers;
+        if (timerMap.has(key)) clearTimeout(timerMap.get(key));
+
+        const delayMs = kind === "zoom" ? 380 : 60;
+        const t = setTimeout(async () => {
+            timerMap.delete(key);
+            await persistQuestionSettingsNow(q, ctx);
+            const statusNote = document.getElementById("qimg-zoom-save-status");
+            if (statusNote) statusNote.textContent = `✅ Đã tự động lưu mức ${clampZoom(q.imageZoom)}%`;
+        }, delayMs);
+        timerMap.set(key, t);
+    }
+
+    async function persistQuestionSettingsNow(q, ctx) {
+        if (!q) return;
+        if (ctx === "exam") {
+            const urlParams = new URLSearchParams(window.location.search);
+            const quizId = urlParams.get("id") || (typeof examData !== "undefined" && examData && examData.id);
+
+            // Đồng bộ sang ORIGINAL_EXAM_DATA + cache local
+            if (window.ORIGINAL_EXAM_DATA && Array.isArray(window.ORIGINAL_EXAM_DATA.questions)) {
+                const origQ = window.ORIGINAL_EXAM_DATA.questions.find(x => x && String(x.id) === String(q.id));
+                if (origQ) {
+                    origQ.preferredImageSource = q.preferredImageSource;
+                    origQ.imageZoom = q.imageZoom;
+                    origQ.imageUrl = q.imageUrl;
+                    if (q.imageSources) origQ.imageSources = { ...q.imageSources };
+                }
+            }
+            if (quizId && typeof safeLocal !== "undefined") {
+                safeLocal.removeItem(`exam_quiz_cache_${quizId}`);
+            }
+
+            if (quizId && isAdminInCurrentContext("exam")) {
+                const client = (typeof getSupabaseClient === "function") ? getSupabaseClient() : (window.supabaseClient || null);
+                if (client) {
+                    try {
+                        const { data: cur } = await client.from("quizzes").select("questions, images").eq("id", quizId).single();
+                        if (cur && Array.isArray(cur.questions)) {
+                            const updatedQ = [...cur.questions];
+                            const updatedImgs = { ...(cur.images || {}) };
+                            const idx = updatedQ.findIndex(x => x && String(x.id) === String(q.id));
+                            if (idx !== -1) {
+                                updatedQ[idx].preferredImageSource = q.preferredImageSource || "auto";
+                                updatedQ[idx].imageZoom = clampZoom(q.imageZoom);
+                                if (q.imageUrl) updatedQ[idx].imageUrl = q.imageUrl;
+                                if (q.imageSources) updatedQ[idx].imageSources = { ...q.imageSources };
+                                if (q.imageLockId) updatedQ[idx].imageLockId = q.imageLockId;
+                                updatedQ[idx]._imgLocked = true;
+                                if (updatedQ[idx].imageKey && q.imageUrl) {
+                                    updatedImgs[updatedQ[idx].imageKey] = q.imageUrl;
+                                }
+                                await client.from("quizzes").update({ questions: updatedQ, images: updatedImgs }).eq("id", quizId);
+                            }
+                        }
+                    } catch (e) {
+                        console.warn("Lỗi tự lưu cài đặt ảnh câu hỏi:", e);
+                    }
+                }
+            }
+            return;
+        }
+
+        // Context QBank / Preview
+        if (typeof qbankState !== "undefined") {
+            if (typeof syncDriveMetadataToAllActiveStores === "function") {
+                syncDriveMetadataToAllActiveStores(q.id, q);
+            }
+            if (typeof saveQbankDraftState === "function") {
+                saveQbankDraftState(false);
+            }
+        }
+    }
+
+    function retryCurrentSource(rawQId, ctx = "exam") {
+        const q = findQuestionByContext(rawQId, ctx);
+        const imgEl = getImgElementByContext(rawQId, ctx);
+        if (!q || !imgEl) return;
+        const box = imgEl.parentElement && imgEl.parentElement.querySelector(".img-recovery-box");
+        if (box) box.remove();
+        delete imgEl.dataset.qimgTriedUrls;
+        delete imgEl.dataset.gasTried;
+        const plan = resolveDisplayPlan(q, getContextImageMap(ctx));
+        if (plan.primaryUrl) {
+            imgEl.style.display = "inline-block";
+            const sep = plan.primaryUrl.includes("?") ? "&" : "?";
+            imgEl.src = `${plan.primaryUrl}${sep}_r=${Date.now()}`;
+            armFailoverWatchdog(imgEl, q, { ctx, qId: rawQId, imageMap: getContextImageMap(ctx) });
+        }
+    }
+
+    // Tăng cường tự động cho QBank cột giữa & Modal Xem thử đề (không cần sửa qbank-tree-questions.js / qbank-preview-pagination.js)
+    function enhanceQbankRenderedContainer(container, ctx = "qbank") {
+        if (!container || typeof qbankState === "undefined") return;
+        const prefix = ctx === "qbpreview" ? "qb-preview-qcard-" : "qbank-card-";
+        const cards = container.querySelectorAll(`[id^="${prefix}"]`);
+
+        cards.forEach(card => {
+            const rawQId = card.id.slice(prefix.length);
+            const q = findQuestionByContext(rawQId, ctx);
+            if (!q) return;
+
+            const sources = syncQuestionSourcesFields(q, qbankState.imagesMap);
+            const imgEl = card.querySelector(ctx === "qbpreview" ? "img" : `#qbank-img-el-${CSS.escape(rawQId)}`);
+            if (!imgEl || !sources) return;
+
+            const plan = resolveDisplayPlan(q, qbankState.imagesMap);
+            if (plan.primaryUrl && imgEl.getAttribute("src") !== plan.primaryUrl && !/^data:/i.test(imgEl.getAttribute("src") || "")) {
+                imgEl.src = plan.primaryUrl;
+            }
+            applyZoomToImg(imgEl, q.imageZoom || 100);
+            imgEl.onload = () => onImgLoaded(imgEl, rawQId, ctx);
+            imgEl.onerror = () => handleImgError(imgEl, q, { ctx, qId: rawQId, imageMap: qbankState.imagesMap });
+            armFailoverWatchdog(imgEl, q, { ctx, qId: rawQId, imageMap: qbankState.imagesMap });
+
+            // Gắn nút Nguồn ảnh & Zoom ngay trong thẻ QBank nếu chưa có
+            const zoneId = `${ctx === "qbpreview" ? "zone-qbpreview-" : "zone-qbank-"}${rawQId}`;
+            const zone = document.getElementById(zoneId);
+            if (zone && !document.getElementById(`btn-qimg-source-${ctx}-${rawQId}`)) {
+                const zoomPct = clampZoom(q.imageZoom);
+                const safeQId = escJs(rawQId);
+                const safeCtx = escJs(ctx);
+
+                const srcBtn = document.createElement("button");
+                srcBtn.type = "button";
+                srcBtn.id = `btn-qimg-source-${ctx}-${rawQId}`;
+                srcBtn.className = `btn-qbank-img ${plan.isFixed ? "is-fixed-source" : ""}`;
+                srcBtn.style.cssText = plan.isFixed
+                    ? "background:#fef3c7; color:#92400e; border:1px solid #f59e0b;"
+                    : "background:#eff6ff; color:#1d4ed8; border:1px solid #93c5fd;";
+                srcBtn.innerHTML = `${escHtml(getSourceButtonLabel(q, qbankState.imagesMap))} ▾`;
+                srcBtn.onclick = (ev) => toggleSourcePicker(srcBtn, rawQId, ctx, ev);
+
+                const zoomBtn = document.createElement("button");
+                zoomBtn.type = "button";
+                zoomBtn.id = `btn-qimg-zoom-${ctx}-${rawQId}`;
+                zoomBtn.className = "btn-qbank-img";
+                zoomBtn.style.cssText = "background:#f0fdf4; color:#15803d; border:1px solid #86efac;";
+                zoomBtn.innerHTML = `🔍 Zoom: <span id="lbl-qimg-zoom-${safeCtx}-${escHtml(rawQId)}">${zoomPct}%</span>`;
+                zoomBtn.onclick = (ev) => toggleZoomPopover(zoomBtn, rawQId, ctx, ev);
+
+                const statusSpan = document.getElementById(`status-${ctx}-${rawQId}`);
+                if (statusSpan && statusSpan.parentNode === zone) {
+                    zone.insertBefore(srcBtn, statusSpan);
+                    zone.insertBefore(zoomBtn, statusSpan);
+                } else {
+                    zone.appendChild(srcBtn);
+                    zone.appendChild(zoomBtn);
+                }
+            }
+        });
+    }
+
+    function installQbankSafetyHooks() {
+        injectHelperStyles();
+
+        if (typeof window.renderQbankQuestions === "function" && !window.renderQbankQuestions._hasQImgHelperHook) {
+            const origRender = window.renderQbankQuestions;
+            const wrapped = function(...args) {
+                const res = origRender.apply(this, args);
+                const listEl = document.getElementById("qbank-questions-list");
+                if (listEl) enhanceQbankRenderedContainer(listEl, "qbank");
+                return res;
+            };
+            wrapped._hasQImgHelperHook = true;
+            window.renderQbankQuestions = wrapped;
+        }
+
+        if (typeof window.openQbankExamPreviewModal === "function" && !window.openQbankExamPreviewModal._hasQImgHelperHook) {
+            const origOpen = window.openQbankExamPreviewModal;
+            const wrapped = function(...args) {
+                const res = origOpen.apply(this, args);
+                const body = document.getElementById("qb-preview-modal-body");
+                if (body) enhanceQbankRenderedContainer(body, "qbpreview");
+                return res;
+            };
+            wrapped._hasQImgHelperHook = true;
+            window.openQbankExamPreviewModal = wrapped;
+        }
+
+        if (typeof window.refreshQbankExamPreviewModalIfOpen === "function" && !window.refreshQbankExamPreviewModalIfOpen._hasQImgHelperHook) {
+            const origRef = window.refreshQbankExamPreviewModalIfOpen;
+            const wrapped = function(...args) {
+                const res = origRef.apply(this, args);
+                const body = document.getElementById("qb-preview-modal-body");
+                if (body) enhanceQbankRenderedContainer(body, "qbpreview");
+                return res;
+            };
+            wrapped._hasQImgHelperHook = true;
+            window.refreshQbankExamPreviewModalIfOpen = wrapped;
+        }
+
+        if (typeof window.deleteQBankImg === "function" && !window.deleteQBankImg._hasQImgHelperHook) {
+            const origDel = window.deleteQBankImg;
+            const wrapped = function(qId, imgKey) {
+                const q = (typeof qbankState !== "undefined" && Array.isArray(qbankState.rawQuestions))
+                    ? qbankState.rawQuestions.find(x => x && String(x.id) === String(qId))
+                    : null;
+                const res = origDel.apply(this, arguments);
+                if (q && !q.imageUrl) {
+                    clearQuestionImageLock(q, typeof qbankState !== "undefined" ? qbankState.imagesMap : null);
+                    if (typeof saveQbankDraftState === "function") saveQbankDraftState(false);
+                }
+                return res;
+            };
+            wrapped._hasQImgHelperHook = true;
+            window.deleteQBankImg = wrapped;
+        }
+
+        if (typeof window.applyBackupMetadataToQuestion === "function" && !window.applyBackupMetadataToQuestion._hasQImgHelperHook) {
+            const origApplyBk = window.applyBackupMetadataToQuestion;
+            const wrapped = function(q, imgKey, primaryUrl, driveRes, driveMeta) {
+                const prevImgbb = q ? (q.imageImgbbUrl || q.imageSources?.imgbb || "") : "";
+                const prevCloud = q ? (q.imageCloudinaryUrl || q.imageSources?.cloudinary || "") : "";
+                const res = origApplyBk.apply(this, arguments);
+                if (q) {
+                    if (prevImgbb && !q.imageImgbbUrl && (!primaryUrl || isValidImageUrl(primaryUrl))) q.imageImgbbUrl = prevImgbb;
+                    if (prevCloud && !q.imageCloudinaryUrl) q.imageCloudinaryUrl = prevCloud;
+                    syncQuestionSourcesFields(q, typeof qbankState !== "undefined" ? qbankState.imagesMap : null);
+                }
+                return res;
+            };
+            wrapped._hasQImgHelperHook = true;
+            window.applyBackupMetadataToQuestion = wrapped;
+        }
+    }
+
+    document.addEventListener("click", (e) => {
+        const pop = document.getElementById("qimg-floating-popover");
+        if (pop && pop.classList.contains("show")) {
+            if (!pop.contains(e.target) && !e.target.closest(".qimg-action-btn") && !e.target.closest('[id^="btn-qimg-"]')) {
+                closePopover();
+            }
+        }
+    });
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", () => setTimeout(installQbankSafetyHooks, 80));
+    } else {
+        setTimeout(installQbankSafetyHooks, 80);
+    }
+
+    window.QImgHelper = {
+        isValidImageUrl,
+        classifyUrl,
+        extractDriveId,
+        collectSources,
+        syncQuestionSourcesFields,
+        ensureQuestionImageLock,
+        clearQuestionImageLock,
+        resolveDisplayPlan,
+        applyZoomToImg,
+        armFailoverWatchdog,
+        onImgLoaded,
+        handleImgError,
+        buildToolButtonsHtml,
+        toggleSourcePicker,
+        selectQuestionImageSource,
+        toggleZoomPopover,
+        adjustZoom,
+        setQuestionZoom,
+        retryCurrentSource,
+        closePopover,
+        enhanceQbankRenderedContainer,
+        clampZoom
+    };
+})();
