@@ -1,5 +1,5 @@
 // =========================================================
-// FILE: portal-ui-core.js (BẢN SUPABASE TỐI ƯU HIỂN THỊ TỨC THÌ 0s & GIẢM BĂNG THÔNG)
+// FILE: portal-ui-core.js (BẢN SUPABASE TỐI ƯU HIỂN THỊ TỨC THÌ 0s & CHỐNG NHẤP NHÁY)
 // =========================================================
 
 let activeDayThemCatId = null;
@@ -78,7 +78,7 @@ document.addEventListener("DOMContentLoaded", async function() {
     loadDataFromCache();
     refreshAllViews();
 
-    // 2. NẠP DỮ LIỆU TỪ SUPABASE (CÓ CACHE TTL 45s CHO HỌC SINH ĐỂ TIẾT KIỆM BĂNG THÔNG)
+    // 2. NẠP DỮ LIỆU TỪ SUPABASE (CHỈ VẼ LẠI DOM NẾU DỮ LIỆU THỰC SỰ THAY ĐỔI -> HẾT NHẤP NHÁY 1 PHÁT)
     await loadDataFromSupabase();
     
     if (typeof initSiteVisitTracker === "function") initSiteVisitTracker();
@@ -164,6 +164,16 @@ function processLinksData(links) {
             cat.links = grouped[cat.id] ? sortLinksNewestFirst(grouped[cat.id]) : [];
         }
     });
+}
+
+function buildLinksSnapshotSignature(links) {
+    if (!Array.isArray(links)) return "";
+    try {
+        const normalized = [...links].sort((a, b) => String(a && a.id || "").localeCompare(String(b && b.id || "")));
+        return JSON.stringify(normalized);
+    } catch (e) {
+        return "";
+    }
 }
 
 function loadDataFromCache() {
@@ -263,10 +273,17 @@ async function loadDataFromSupabase() {
                 try { await window.__siteRedirectPromise; } catch(e) {}
             }
             if (typeof updateRedirectUIElements === 'function') updateRedirectUIElements();
-            refreshAllViews();
             return;
         }
     } catch(e) {}
+
+    let prevSig = "";
+    let prevTitle = "";
+    try {
+        const oldRaw = safeLocal.getItem("cached_custom_links");
+        if (oldRaw) prevSig = buildLinksSnapshotSignature(JSON.parse(oldRaw));
+        prevTitle = safeLocal.getItem("cached_reminder_title") || "";
+    } catch (e) {}
 
     try {
         const [{ data: links, error: lErr }, metaRes] = await Promise.all([
@@ -279,17 +296,29 @@ async function loadDataFromSupabase() {
             return;
         }
 
+        let hasDataChange = false;
+
         if (Array.isArray(links)) {
+            const newSig = buildLinksSnapshotSignature(links);
+            if (!prevSig || newSig !== prevSig) {
+                hasDataChange = true;
+            }
             try {
                 safeLocal.setItem("cached_custom_links", JSON.stringify(links));
                 safeSession.setItem("portal_links_synced_at", String(Date.now()));
             } catch(e) {}
-            processLinksData(links);
+            if (hasDataChange) {
+                processLinksData(links);
+            }
         }
 
         if (metaRes && metaRes.data && metaRes.data.value && metaRes.data.value.reminderTitle) {
-            REMINDER_SECTION_TITLE = metaRes.data.value.reminderTitle;
-            safeLocal.setItem("cached_reminder_title", REMINDER_SECTION_TITLE);
+            const incomingTitle = metaRes.data.value.reminderTitle;
+            if (incomingTitle !== prevTitle || incomingTitle !== REMINDER_SECTION_TITLE) {
+                REMINDER_SECTION_TITLE = incomingTitle;
+                safeLocal.setItem("cached_reminder_title", REMINDER_SECTION_TITLE);
+                hasDataChange = true;
+            }
         }
 
         // Tái sử dụng kết quả site_redirect_config đã fetch trong app-config.js (không query lần 2)
@@ -301,7 +330,9 @@ async function loadDataFromSupabase() {
             updateRedirectUIElements();
         }
 
-        refreshAllViews();
+        if (hasDataChange) {
+            refreshAllViews();
+        }
         handleAutoOpenLoginExamFromUrl();
     } catch(e) {
         console.warn("Lỗi nạp dữ liệu Supabase:", e);
