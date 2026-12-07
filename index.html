@@ -272,6 +272,9 @@
     <script src="soide-editor-preview.js"></script>
     <script src="soide-actions-cloud.js"></script>
 
+    <!-- JS QUẢN LÝ ẢNH THÔNG MINH & KHÓA CỨNG ẢNH THEO TỪNG CÂU -->
+    <script src="question-image-helper.js"></script>
+
     <!-- JS NGÂN HÀNG ĐỀ & BIÊN SOẠN MA TRẬN 3 CỘT (4 MODULE CON + MODULE NÂNG CẤP) -->
     <script src="qbank-image-backup.js"></script>
     <script src="qbank-core-sync.js"></script>
@@ -1497,6 +1500,10 @@
 
                 <button class="btn-qbank btn-qbank-warning" id="btn-save-extracted-exam" onclick="saveExtractedExamToBank()" style="padding:12px; font-size:13.5px; width:100%; justify-content:center;">
                     💾 Lưu đề vào Ngân hàng
+                </button>
+
+                <button type="button" class="btn-qbank btn-qbank-primary" id="btn-open-saved-exams-from-col3" onclick="openSavedExamsFromCreatorCol3(event)" style="padding:10px 12px; font-size:13px; width:100%; justify-content:center; margin-top:8px; background:linear-gradient(135deg, #059669 0%, #047857 100%); border:1.2px solid #6ee7b7;" title="Mở nhanh danh sách Ngân hàng đề (Đã lưu)">
+                    🏦 Ngân hàng đề (Đã lưu)
                 </button>
             </div>
         </div>
