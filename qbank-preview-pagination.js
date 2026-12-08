@@ -1322,7 +1322,12 @@
         const displayIdText = isOrphan
             ? (q.sourceMatrixId || q.matrixId || `Câu ${displayNum} • Câu riêng của đề`)
             : (isAssigned ? q.matrixId : `ID gốc: ${q.origIndex || displayNum} • Chưa xếp`);
-        const imgKey = String(q.imageKey || `img_q_${q.id}`).replace(/'/g, "");
+
+        if (window.QImgHelper && typeof window.QImgHelper.lockQuestionImageIdentity === "function") {
+            window.QImgHelper.lockQuestionImageIdentity(q, qbankState.imagesMap);
+        }
+
+        const imgKey = String(q.imageKey || (q.imageLockId ? `img_lock_${q.imageLockId}` : `img_q_${q.id}`)).replace(/'/g, "");
         const imgUrl = resolveQbankImageUrl(q, qbankState.imagesMap);
         const safeQId = safeQbankJsArg(q.id);
         const attrQId = escapeQbankAttr(q.id);
@@ -1723,12 +1728,19 @@
         const exportTitle = (titleInp && titleInp.value.trim()) ? titleInp.value.trim() : `ĐỀ TRÍCH XUẤT (${ordered.length} CÂU)`;
         const includeKey = confirm(`Xuất "${exportTitle}" ra ${format === "pdf" ? "PDF" : "Word"}:\n\n• Bấm [OK] để xuất KÈM ĐÁP ÁN & LỜI GIẢI\n• Bấm [Cancel] để xuất CHỈ ĐỀ THI (không đáp án)`);
 
-        const exportImagesMap = { ...(qbankState.imagesMap || {}) };
-        const normalizedQuestions = ordered.map((rawQ, idx) =>
-            typeof normalizeQuestionForExamOutput === "function"
+        // Dựng từ điển images sạch hoàn toàn & khóa cứng ảnh theo từng câu
+        const exportImagesMap = {};
+        const usedLockIds = new Set();
+        const normalizedQuestions = ordered.map((rawQ, idx) => {
+            const normQ = (typeof normalizeQuestionForExamOutput === "function")
                 ? normalizeQuestionForExamOutput(rawQ, idx, exportImagesMap)
-                : rawQ
-        );
+                : JSON.parse(JSON.stringify(rawQ));
+            if (window.QImgHelper && typeof window.QImgHelper.ensureQuestionImageLock === "function") {
+                window.QImgHelper.ensureQuestionImageLock(rawQ, normQ, idx, qbankState.imagesMap, exportImagesMap, usedLockIds);
+            }
+            return normQ;
+        });
+
         const exportData = { title: exportTitle, maDe: "101", timeLimitMinutes: 90, questions: normalizedQuestions, images: exportImagesMap };
 
         if (format === "pdf") {
