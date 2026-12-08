@@ -3,6 +3,7 @@
 // MODULE 1/4 CỦA HỆ THỐNG NGÂN HÀNG ĐỀ:
 // - LƯU MỖI CÂU HỎI = 1 DÒNG TRONG BẢNG RIÊNG qbank_questions (TẢI SONG SONG + DIFF SYNC)
 // - ĐỒNG BỘ & BẢO LƯU METADATA LINK CLOUDINARY / IMGBB CŨ / GOOGLE DRIVE (imagesBackupMap)
+// - KHÓA CỨNG ẢNH THEO TỪNG CÂU (imageLockId + imageBoundQId + imageBoundMatrixId), CHẶN MÒ KEY CHÉO
 // - CHẶN TRIỆT ĐỂ ẢNH BASE64 LỌT VÀO SUPABASE & LỌC BỎ LINK PLACEHOLDER ẢO
 // - TỰ ĐỘNG DỰNG BẢNG ĐẸP (LaTeX tabular, Markdown |...|, Mẫu số liệu gạch đầu dòng)
 // - NHẬN DIỆN CHÍNH XÁC PHẦN 1, 2, 3, 4 (CHỐNG LỖI COI TẤT CẢ LÀ PHẦN 3 KHI CHUYỂN ĐỀ VỀ KHO)
@@ -170,6 +171,22 @@ function isPlaceholderImageUrl(val) {
     return s.includes("i.ibb.co/placeholder/") || s.includes("/placeholder/");
 }
 
+function isGenericShortQbankImgKey(key) {
+    if (!key || typeof key !== "string") return false;
+    return /^(?:img_q_|q|cau_?)?\d{1,4}$/i.test(key.trim());
+}
+
+function isMultiExamQbankObj(q) {
+    if (!q || typeof q !== "object") return false;
+    return Boolean(
+        /^qb_/i.test(String(q.id || "")) ||
+        q.pendingExamId ||
+        q.folderId ||
+        q.imageLockId ||
+        q.sourceBankQId
+    );
+}
+
 function sanitizeImagesMapNoBase64(map) {
     const clean = {};
     let removedCount = 0;
@@ -212,6 +229,7 @@ function rebuildQbankImagesBackupMap() {
     const prev = (qbankState.imagesBackupMap && typeof qbankState.imagesBackupMap === "object") ? qbankState.imagesBackupMap : {};
     const isCloud = (u) => typeof u === "string" && /(?:res\.cloudinary\.com|cloudinary\.com)/i.test(u);
     const isImgbb = (u) => typeof u === "string" && /(?:ibb\.co|imgbb\.com)/i.test(u) && !isPlaceholderImageUrl(u);
+    const validExt = (u) => Boolean(u && typeof u === "string" && u.trim() !== "" && !isBase64DataUrl(u) && !isPlaceholderImageUrl(u));
 
     const rawQ = qbankState.rawQuestions || [];
     const imgMap = qbankState.imagesMap || {};
@@ -219,17 +237,40 @@ function rebuildQbankImagesBackupMap() {
     for (let idx = 0; idx < rawQ.length; idx++) {
         const q = rawQ[idx];
         if (!q) continue;
-        const imgKey = q.imageKey || `img_q_${q.id}`;
-        const rawP = (q.imageUrl && !isBase64DataUrl(q.imageUrl) && !isPlaceholderImageUrl(q.imageUrl)) ? q.imageUrl : (imgMap[imgKey] || "");
+
+        if (window.QImgHelper && typeof window.QImgHelper.lockQuestionImageIdentity === "function") {
+            window.QImgHelper.lockQuestionImageIdentity(q, imgMap);
+        }
+
+        const lockKey = q.imageLockId ? `img_lock_${q.imageLockId}` : "";
+        const rawKey = q.imageKey || `img_q_${q.id}`;
+        const canLookupImgMap = Boolean(
+            lockKey ||
+            (rawKey && (!isMultiExamQbankObj(q) || !isGenericShortQbankImgKey(rawKey)))
+        );
+
+        const rawP = validExt(q.imageUrl)
+            ? q.imageUrl
+            : (lockKey && validExt(imgMap[lockKey])
+                ? imgMap[lockKey]
+                : (canLookupImgMap && validExt(imgMap[rawKey]) ? imgMap[rawKey] : ""));
         const primaryUrl = isPlaceholderImageUrl(rawP) ? "" : rawP;
-        const prevMeta = prev[imgKey] || {};
-        const cloudinaryUrl = (q.imageCloudinaryUrl && !isBase64DataUrl(q.imageCloudinaryUrl))
+
+        const imgKey = lockKey || rawKey;
+        let prevMeta = {};
+        if (prev[imgKey] && (!prev[imgKey].questionId || String(prev[imgKey].questionId) === String(q.id))) {
+            prevMeta = prev[imgKey];
+        } else if (rawKey && rawKey !== imgKey && prev[rawKey] && String(prev[rawKey].questionId || "") === String(q.id)) {
+            prevMeta = prev[rawKey];
+        }
+
+        const cloudinaryUrl = validExt(q.imageCloudinaryUrl)
             ? q.imageCloudinaryUrl
             : (prevMeta.cloudinaryUrl || (isCloud(primaryUrl) ? primaryUrl : (isCloud(prevMeta.primaryUrl) ? prevMeta.primaryUrl : "")));
-        const imgbbUrl = (q.imageImgbbUrl && !isBase64DataUrl(q.imageImgbbUrl) && !isPlaceholderImageUrl(q.imageImgbbUrl))
+        const imgbbUrl = validExt(q.imageImgbbUrl)
             ? q.imageImgbbUrl
             : (prevMeta.imgbbUrl || (isImgbb(primaryUrl) ? primaryUrl : (isImgbb(prevMeta.primaryUrl) ? prevMeta.primaryUrl : "")));
-        const backupUrl = q.imageBackupUrl || prevMeta.backupUrl || "";
+        const backupUrl = validExt(q.imageBackupUrl) ? q.imageBackupUrl : (prevMeta.backupUrl || "");
         const driveFileId = q.imageDriveFileId || prevMeta.driveFileId || "";
         const driveUrl = q.imageDriveUrl || prevMeta.driveUrl || "";
         const driveFolderUrl = q.imageDriveFolderUrl || prevMeta.driveFolderUrl || "";
@@ -246,10 +287,15 @@ function rebuildQbankImagesBackupMap() {
             if (!q.imageDrivePath && drivePath) q.imageDrivePath = drivePath;
             if (!q.imageDriveFilename && driveFilename) q.imageDriveFilename = driveFilename;
 
+            if (primaryUrl && imgKey) {
+                imgMap[imgKey] = primaryUrl;
+            }
+
             map[imgKey] = {
                 questionId: String(q.id),
                 questionNum: q.matrixSeq || q.origIndex || (idx + 1),
                 matrixId: q.matrixId || "",
+                imageLockId: q.imageLockId || "",
                 folderName: q.folderName || q.sourceExam || "",
                 primaryUrl,
                 cloudinaryUrl,
@@ -1015,57 +1061,78 @@ function resolveQbankImageUrl(q, imageMap) {
     const map = (imageMap && typeof imageMap === "object") ? imageMap : {};
     const validExt = (u) => Boolean(u && String(u).trim() !== "" && !isBase64DataUrl(u) && !isPlaceholderImageUrl(u));
 
-    if (validExt(q.imageUrl)) return normalizeDriveImageLinkIfNeeded(q.imageUrl);
-    if (q.imageKey && validExt(map[q.imageKey])) return normalizeDriveImageLinkIfNeeded(map[q.imageKey]);
+    const hasOwnImgFields = Boolean(
+        validExt(q.imageUrl) ||
+        validExt(q.imageCloudinaryUrl) ||
+        validExt(q.imageImgbbUrl) ||
+        validExt(q.imageBackupUrl) ||
+        validExt(q.imageDriveUrl) ||
+        (q.imageDriveFileId && String(q.imageDriveFileId).trim() !== "") ||
+        (q.imageSources && typeof q.imageSources === "object" && (
+            validExt(q.imageSources.cloudinary) ||
+            validExt(q.imageSources.imgbb) ||
+            validExt(q.imageSources.drive) ||
+            validExt(q.imageSources.other) ||
+            (q.imageSources.driveFileId && String(q.imageSources.driveFileId).trim() !== "")
+        ))
+    );
 
-    if (validExt(q.imageCloudinaryUrl)) {
-        return normalizeDriveImageLinkIfNeeded(q.imageCloudinaryUrl);
+    const lockKey = q.imageLockId ? `img_lock_${String(q.imageLockId).trim()}` : "";
+
+    // Nếu câu đã được khóa cứng là KHÔNG CÓ ẢNH -> tuyệt đối không dò tìm chéo từ từ điển chung
+    if (q._imgLocked === true && !hasOwnImgFields) {
+        if (lockKey && validExt(map[lockKey])) return normalizeDriveImageLinkIfNeeded(map[lockKey]);
+        return "";
     }
-    if (validExt(q.imageBackupUrl)) {
-        return normalizeDriveImageLinkIfNeeded(q.imageBackupUrl);
+
+    if (validExt(q.imageUrl)) return normalizeDriveImageLinkIfNeeded(q.imageUrl);
+    if (lockKey && validExt(map[lockKey])) return normalizeDriveImageLinkIfNeeded(map[lockKey]);
+
+    const multiExamQ = isMultiExamQbankObj(q);
+    if (q.imageKey && (!multiExamQ || q.imageKey.startsWith("img_lock_") || !isGenericShortQbankImgKey(q.imageKey))) {
+        if (validExt(map[q.imageKey])) return normalizeDriveImageLinkIfNeeded(map[q.imageKey]);
     }
+
+    if (validExt(q.imageCloudinaryUrl)) return normalizeDriveImageLinkIfNeeded(q.imageCloudinaryUrl);
+    if (validExt(q.imageImgbbUrl)) return normalizeDriveImageLinkIfNeeded(q.imageImgbbUrl);
+    if (validExt(q.imageBackupUrl)) return normalizeDriveImageLinkIfNeeded(q.imageBackupUrl);
+    if (validExt(q.imageDriveUrl)) return normalizeDriveImageLinkIfNeeded(q.imageDriveUrl);
     if (q.imageDriveFileId && String(q.imageDriveFileId).trim() !== "") {
         return `https://lh3.googleusercontent.com/d/${String(q.imageDriveFileId).trim()}`;
     }
 
+    if (q.imageSources && typeof q.imageSources === "object") {
+        const s = q.imageSources;
+        if (validExt(s.cloudinary)) return normalizeDriveImageLinkIfNeeded(s.cloudinary);
+        if (validExt(s.imgbb)) return normalizeDriveImageLinkIfNeeded(s.imgbb);
+        if (validExt(s.other)) return normalizeDriveImageLinkIfNeeded(s.other);
+        if (validExt(s.drive)) return normalizeDriveImageLinkIfNeeded(s.drive);
+        if (s.driveFileId && String(s.driveFileId).trim() !== "") {
+            return `https://lh3.googleusercontent.com/d/${String(s.driveFileId).trim()}`;
+        }
+    }
+
     const backupMap = (typeof qbankState !== "undefined" && qbankState.imagesBackupMap) ? qbankState.imagesBackupMap : {};
-    const bKey = q.imageKey || `img_q_${q.id}`;
-    if (backupMap[bKey]) {
+    const canonicalQId = String(q.sourceBankQId || q.id || "");
+    const bKey = lockKey || ((q.imageKey && (!multiExamQ || !isGenericShortQbankImgKey(q.imageKey))) ? q.imageKey : "");
+    if (bKey && backupMap[bKey]) {
         const bm = backupMap[bKey];
-        if (validExt(bm.primaryUrl)) return normalizeDriveImageLinkIfNeeded(bm.primaryUrl);
-        if (validExt(bm.cloudinaryUrl)) return normalizeDriveImageLinkIfNeeded(bm.cloudinaryUrl);
-        if (validExt(bm.backupUrl)) return normalizeDriveImageLinkIfNeeded(bm.backupUrl);
-        if (bm.driveFileId) return `https://lh3.googleusercontent.com/d/${bm.driveFileId}`;
+        if (!bm.questionId || !canonicalQId || String(bm.questionId) === canonicalQId) {
+            if (validExt(bm.primaryUrl)) return normalizeDriveImageLinkIfNeeded(bm.primaryUrl);
+            if (validExt(bm.cloudinaryUrl)) return normalizeDriveImageLinkIfNeeded(bm.cloudinaryUrl);
+            if (validExt(bm.imgbbUrl)) return normalizeDriveImageLinkIfNeeded(bm.imgbbUrl);
+            if (validExt(bm.backupUrl)) return normalizeDriveImageLinkIfNeeded(bm.backupUrl);
+            if (bm.driveFileId) return `https://lh3.googleusercontent.com/d/${bm.driveFileId}`;
+        }
     }
 
+    // Chỉ thử khóa duy nhất gắn ID câu dài (qb_...), tuyệt đối KHÔNG dùng origIndex hay số thứ tự ngắn
     const qIdStr = String(q.id || "").trim();
-    const origIdStr = String(q.origIndex || "").trim();
-    const idCandidates = [];
-    if (qIdStr) idCandidates.push(qIdStr);
-    if (origIdStr && origIdStr !== qIdStr) idCandidates.push(origIdStr);
-
-    for (const idVal of idCandidates) {
-        const possibleKeys = [
-            `img_q_${idVal}`, `q${idVal}`, `${idVal}`,
-            `pbc_p1_c${idVal}`, `pbc_p2_c${idVal}`, `pbc_p3_c${idVal}`, `pbc_p4_c${idVal}`,
-            `dh_p1_c${idVal}`, `dh_p2_c${idVal}`, `dh_p3_c${idVal}`,
-            `hy_p1_c${idVal}`, `hy_p2_c${idVal}`, `hy_p3_c${idVal}`,
-            `dethem_p1_c${idVal}`, `dethem_p2_c${idVal}`, `dethem_p3_c${idVal}`,
-            `cau_${idVal}`, `cau${idVal}`
-        ];
-        for (const k of possibleKeys) {
-            if (validExt(map[k])) return normalizeDriveImageLinkIfNeeded(map[k]);
-        }
+    if (qIdStr && !isGenericShortQbankImgKey(qIdStr)) {
+        const uniqueKey = `img_q_${qIdStr}`;
+        if (validExt(map[uniqueKey])) return normalizeDriveImageLinkIfNeeded(map[uniqueKey]);
     }
 
-    if (q.imageKey) {
-        const lowerKey = String(q.imageKey).toLowerCase();
-        for (const mKey in map) {
-            if (mKey.toLowerCase() === lowerKey && validExt(map[mKey])) {
-                return normalizeDriveImageLinkIfNeeded(map[mKey]);
-            }
-        }
-    }
     return "";
 }
 
@@ -1334,6 +1401,7 @@ function recomputeAllMatrixIds() {
             q.matrixSeq = 0;
             q.matrixPathSlug = "";
             q.rootClassId = "";
+            if (q.imageBoundMatrixId) q.imageBoundMatrixId = "";
             delete q.assignedAt;
         } else {
             assignedQuestions.push(q);
@@ -1365,6 +1433,7 @@ function recomputeAllMatrixIds() {
         const pathSlug = pathSlugMap[q.folderId];
         if (!pathSlug) {
             q.folderId = null; q.folderName = ""; q.matrixId = ""; q.matrixSeq = 0; q.matrixPathSlug = ""; q.rootClassId = "";
+            if (q.imageBoundMatrixId) q.imageBoundMatrixId = "";
             continue;
         }
 
@@ -1382,6 +1451,9 @@ function recomputeAllMatrixIds() {
         q.matrixSeq = seqNum;
         q.matrixPathSlug = pathSlug;
         q.matrixId = `ID.${pathSlug}-P${part}-${levelLabel}-C${seqNum}`;
+        if (q.imageLockId || q.imageUrl || q._imgLocked) {
+            q.imageBoundMatrixId = q.matrixId;
+        }
     }
 }
 
@@ -1570,6 +1642,18 @@ function deserializeQbankQuestionRow(row) {
         base.imageBackupUrl = "";
     }
     delete base._driveBackingUp;
+
+    // Âm thầm đóng dấu khóa cứng ảnh nếu câu đã đủ thông tin trực tiếp (tránh chạm key non-generic trong meta)
+    if (window.QImgHelper && typeof window.QImgHelper.lockQuestionImageIdentity === "function") {
+        const hasOwnOrLocked = Boolean(
+            base.imageUrl || base.imageCloudinaryUrl || base.imageImgbbUrl ||
+            base.imageBackupUrl || base.imageDriveFileId || base.imageSources ||
+            base._imgLocked === true || !base.imageKey || isGenericShortQbankImgKey(base.imageKey)
+        );
+        if (hasOwnOrLocked) {
+            window.QImgHelper.lockQuestionImageIdentity(base, null);
+        }
+    }
     return base;
 }
 
@@ -2082,8 +2166,11 @@ async function loadQbankDraftState(onProgress = null) {
                     const cloudBackupMap = (metaVal.imagesBackupMap && typeof metaVal.imagesBackupMap === "object") ? metaVal.imagesBackupMap : {};
                     for (let i = 0; i < cloudQuestions.length; i++) {
                         const q = cloudQuestions[i];
+                        if (window.QImgHelper && typeof window.QImgHelper.lockQuestionImageIdentity === "function") {
+                            window.QImgHelper.lockQuestionImageIdentity(q, cloudImages);
+                        }
                         if (q.imageUrl && !isBase64DataUrl(q.imageUrl) && !isPlaceholderImageUrl(q.imageUrl)) {
-                            const k = q.imageKey || `img_q_${q.id}`;
+                            const k = q.imageLockId ? `img_lock_${q.imageLockId}` : (q.imageKey || `img_q_${q.id}`);
                             if (!cloudImages[k]) cloudImages[k] = q.imageUrl;
                         }
                     }
@@ -2258,7 +2345,12 @@ async function applyQbankBackupPayload(parsed, sourceLabel = "Backup") {
     const incomingImages = sanitizeImagesMapNoBase64(parsed.images || {}).clean;
     const incomingImagesBackup = (parsed.imagesBackupMap && typeof parsed.imagesBackupMap === "object") ? parsed.imagesBackupMap : {};
     const strippedInQ = stripBase64FromQuestions(incomingQuestions);
-    incomingQuestions.forEach(q => normalizeQbankQuestionTables(q));
+    incomingQuestions.forEach(q => {
+        normalizeQbankQuestionTables(q);
+        if (window.QImgHelper && typeof window.QImgHelper.lockQuestionImageIdentity === "function") {
+            window.QImgHelper.lockQuestionImageIdentity(q, incomingImages);
+        }
+    });
 
     if (mode === "overwrite") {
         if (incomingTree) qbankState.currentTree = incomingTree;
@@ -2692,13 +2784,20 @@ function openSoiDeFromQBank() {
     }
 
     if (typeof soiDeState !== "undefined") {
+        const cleanPayload = (window.QImgHelper && typeof window.QImgHelper.cleanExamImagesPayload === "function")
+            ? window.QImgHelper.cleanExamImagesPayload(targetQuestions, qbankState.imagesMap, true)
+            : {
+                images: JSON.parse(JSON.stringify(qbankState.imagesMap || {})),
+                questions: JSON.parse(JSON.stringify(targetQuestions))
+            };
+
         soiDeState.examData = {
             id: "qbank_preview_" + Date.now(),
             title: qbankState.activeFilter.folderName || qbankState.currentExamTitle || "NGÂN HÀNG CÂU HỎI",
             maDe: "QBANK",
             timeLimitMinutes: 120,
-            images: JSON.parse(JSON.stringify(qbankState.imagesMap)),
-            questions: JSON.parse(JSON.stringify(targetQuestions)),
+            images: cleanPayload.images,
+            questions: cleanPayload.questions,
             scoringConfig: { mode: "option1" }
         };
         soiDeState.isFromQBank = true;
