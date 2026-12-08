@@ -16,7 +16,7 @@
 //    - Chọn độ rộng 4 lề trang PDF (Trên / Dưới / Trái / Phải theo mm)
 // 3. TẶNG MỖI ĐỀ XUẤT RA 1 LOGO SVG NGHỆ THUẬT SINH NGẪU NHIÊN
 // 4. PHÂN TRANG CHUẨN XÁC CHO MỌI CHẾ ĐỘ + GIÀN ĐỀU CHIỀU DỌC CHỐNG THỪA GIẤY TRẮNG
-// 5. TỰ ĐỘNG CO HÌNH ẢNH VỪA KHÍT CỠ CHỮ & ĐỘ RỘNG CỘT (CHỐNG CHE/CẮT ẢNH)
+// 5. TỰ ĐỘNG CO HÌNH ẢNH VỪA KHÍT CỠ CHỮ & ĐỘ RỘNG CỘT + KHÓA CỨNG HÌNH ĐÚNG CÂU (CHỐNG NHÂN BẢN / NHẢY HÌNH)
 // =========================================================
 
 (function initQbankPreviewPdfExporter() {
@@ -1660,78 +1660,112 @@
     });
 
     // =========================================================================
-    // 4. CHUẨN HÓA DỮ LIỆU ĐỀ & TÍNH KHOẢNG TRỐNG HỢP LÝ THEO ĐỘ KHÓ
+    // 4. CHUẨN HÓA DỮ LIỆU ĐỀ + KHÓA CỨNG HÌNH ẢNH KHÔNG CHO NHẢY/NHÂN BẢN
     // =========================================================================
     function collectPreviewQuestionsSafely() {
         if (typeof qbankState === "undefined") return { imagesMap: {}, questions: [] };
-        const pickedRaw = (qbankState.rawQuestions || []).filter(q => q && qbankState.selectedQuestionIds.has(String(q.id)));
-        const { orderMap } = (typeof buildTreeOrderMap === "function") ? buildTreeOrderMap() : { orderMap: {} };
-        const levelOrder = { nb: 1, th: 2, vdt: 3, vdc: 4 };
 
-        const ordered = [...pickedRaw].sort((a, b) => {
-            const pA = (typeof getQbankQuestionPart === "function") ? getQbankQuestionPart(a) : 1;
-            const pB = (typeof getQbankQuestionPart === "function") ? getQbankQuestionPart(b) : 1;
-            if (pA !== pB) return pA - pB;
+        let ordered = [];
+        if (typeof window.getOrderedSelectedPreviewQuestions === "function") {
+            ordered = window.getOrderedSelectedPreviewQuestions();
+        } else {
+            const pickedRaw = (qbankState.rawQuestions || []).filter(q => q && qbankState.selectedQuestionIds.has(String(q.id)));
+            const { orderMap } = (typeof buildTreeOrderMap === "function") ? buildTreeOrderMap() : { orderMap: {} };
+            const levelOrder = { nb: 1, th: 2, vdt: 3, vdc: 4 };
 
-            const ordA = a.folderId ? (orderMap[a.folderId] ?? 999999) : 999999;
-            const ordB = b.folderId ? (orderMap[b.folderId] ?? 999999) : 999999;
-            if (ordA !== ordB) return ordA - ordB;
+            ordered = [...pickedRaw].sort((a, b) => {
+                const pA = (typeof getQbankQuestionPart === "function") ? getQbankQuestionPart(a) : 1;
+                const pB = (typeof getQbankQuestionPart === "function") ? getQbankQuestionPart(b) : 1;
+                if (pA !== pB) return pA - pB;
 
-            const lA = levelOrder[(typeof normalizeQbankLevel === "function") ? normalizeQbankLevel(a.level) : "nb"] || 1;
-            const lB = levelOrder[(typeof normalizeQbankLevel === "function") ? normalizeQbankLevel(b.level) : "nb"] || 1;
-            if (lA !== lB) return lA - lB;
+                const ordA = a.folderId ? (orderMap[a.folderId] ?? 999999) : 999999;
+                const ordB = b.folderId ? (orderMap[b.folderId] ?? 999999) : 999999;
+                if (ordA !== ordB) return ordA - ordB;
 
-            if (a.matrixSeq && b.matrixSeq) return a.matrixSeq - b.matrixSeq;
-            return (Number(a.origIndex) || 0) - (Number(b.origIndex) || 0);
-        });
+                const lA = levelOrder[(typeof normalizeQbankLevel === "function") ? normalizeQbankLevel(a.level) : "nb"] || 1;
+                const lB = levelOrder[(typeof normalizeQbankLevel === "function") ? normalizeQbankLevel(b.level) : "nb"] || 1;
+                if (lA !== lB) return lA - lB;
+
+                if (a.matrixSeq && b.matrixSeq) return a.matrixSeq - b.matrixSeq;
+                return (Number(a.origIndex) || 0) - (Number(b.origIndex) || 0);
+            });
+        }
 
         const letters = ["A", "B", "C", "D"];
-        const imagesMap = { ...(qbankState.imagesMap || {}) };
+        // Tuyệt đối không dùng chung hay ghi đè lên qbankState.imagesMap để tránh câu sau hút nhầm img_q_1/2/3 của câu trước!
+        const sourceImagesMap = qbankState.imagesMap || {};
+        const cleanImagesMap = {};
+        const usedLockIds = new Set();
 
-        return {
-            imagesMap,
-            questions: ordered.map((rawQ, idx) => {
-                const q = JSON.parse(JSON.stringify(rawQ));
-                const p = (typeof getQbankQuestionPart === "function") ? getQbankQuestionPart(q) : 1;
-                q.id = idx + 1;
-                q.part = p;
-                q.isPart4 = (p === 4);
-                q.level = (typeof normalizeQbankLevel === "function") ? normalizeQbankLevel(rawQ.level) : (rawQ.level || "nb");
+        const preparedQuestions = ordered.map((rawQ, idx) => {
+            const q = JSON.parse(JSON.stringify(rawQ));
+            const p = (typeof getQbankQuestionPart === "function") ? getQbankQuestionPart(q) : 1;
 
+            if (!q.sourceBankQId && rawQ && rawQ.id && /^qb_/i.test(String(rawQ.id))) {
+                q.sourceBankQId = String(rawQ.id);
+            }
+            q.id = idx + 1;
+            q.part = p;
+            q.isPart4 = (p === 4);
+            q.level = (typeof normalizeQbankLevel === "function") ? normalizeQbankLevel(rawQ.level) : (rawQ.level || "nb");
+
+            if (window.QImgHelper && typeof window.QImgHelper.ensureQuestionImageLock === "function") {
+                const lockedUrl = window.QImgHelper.ensureQuestionImageLock(rawQ, q, idx, sourceImagesMap, cleanImagesMap, usedLockIds);
+                if (lockedUrl) {
+                    const plan = window.QImgHelper.resolveDisplayPlan(q, cleanImagesMap);
+                    if (plan && plan.primaryUrl) {
+                        q.imageUrl = plan.primaryUrl;
+                        if (q.imageKey) cleanImagesMap[q.imageKey] = plan.primaryUrl;
+                    }
+                }
+            } else {
                 const imgUrl = (typeof resolveQbankImageUrl === "function")
-                    ? resolveQbankImageUrl(rawQ, imagesMap)
+                    ? resolveQbankImageUrl(rawQ, sourceImagesMap)
                     : (rawQ.imageUrl || "");
                 if (imgUrl) {
+                    const lockToken = String(rawQ.imageLockId || `pdf_${idx + 1}_${Date.now().toString(36)}`);
+                    q.imageLockId = lockToken;
+                    q._imgLocked = true;
                     q.imageUrl = imgUrl;
-                    q.imageKey = `img_q_${q.id}`;
-                    imagesMap[q.imageKey] = imgUrl;
-                }
-
-                if (p === 1) {
-                    q.type = "multiple_choice";
-                    q.options = Array.isArray(q.options) ? q.options.map(o => String(o ?? "")) : ["", "", "", ""];
-                    if (typeof q.correct === "string") {
-                        const cIdx = letters.indexOf(q.correct.trim().toUpperCase());
-                        q.correct = cIdx !== -1 ? cIdx : (parseInt(q.correct, 10) || 0);
-                    } else if (typeof q.correct !== "number" || q.correct < 0 || q.correct > 3) {
-                        q.correct = 0;
-                    }
-                } else if (p === 2) {
-                    q.type = "true_false";
-                    q.statements = Array.isArray(q.statements) ? q.statements.map((st, sIdx) => ({
-                        id: st.id || ["a", "b", "c", "d"][sIdx] || String(sIdx + 1),
-                        statement: String(st.statement ?? ""),
-                        correct: (st.correct === true || String(st.correct).toLowerCase() === "đúng" || String(st.correct).toLowerCase() === "true")
-                    })) : [];
-                } else if (p === 4) {
-                    q.type = "essay";
-                    q.correctAnswer = String(q.correctAnswer !== undefined ? q.correctAnswer : (q.correct !== undefined ? q.correct : ""));
+                    q.imageKey = `img_lock_${lockToken}`;
+                    cleanImagesMap[q.imageKey] = imgUrl;
                 } else {
-                    q.type = "short_answer";
-                    q.correctAnswer = String(q.correctAnswer !== undefined ? q.correctAnswer : (q.correct !== undefined ? q.correct : ""));
+                    q.imageUrl = "";
+                    q.imageKey = "";
+                    q.imageLockId = "";
+                    q._imgLocked = true;
                 }
-                return q;
-            })
+            }
+
+            if (p === 1) {
+                q.type = "multiple_choice";
+                q.options = Array.isArray(q.options) ? q.options.map(o => String(o ?? "")) : ["", "", "", ""];
+                if (typeof q.correct === "string") {
+                    const cIdx = letters.indexOf(q.correct.trim().toUpperCase());
+                    q.correct = cIdx !== -1 ? cIdx : (parseInt(q.correct, 10) || 0);
+                } else if (typeof q.correct !== "number" || q.correct < 0 || q.correct > 3) {
+                    q.correct = 0;
+                }
+            } else if (p === 2) {
+                q.type = "true_false";
+                q.statements = Array.isArray(q.statements) ? q.statements.map((st, sIdx) => ({
+                    id: st.id || ["a", "b", "c", "d"][sIdx] || String(sIdx + 1),
+                    statement: String(st.statement ?? ""),
+                    correct: (st.correct === true || String(st.correct).toLowerCase() === "đúng" || String(st.correct).toLowerCase() === "true")
+                })) : [];
+            } else if (p === 4) {
+                q.type = "essay";
+                q.correctAnswer = String(q.correctAnswer !== undefined ? q.correctAnswer : (q.correct !== undefined ? q.correct : ""));
+            } else {
+                q.type = "short_answer";
+                q.correctAnswer = String(q.correctAnswer !== undefined ? q.correctAnswer : (q.correct !== undefined ? q.correct : ""));
+            }
+            return q;
+        });
+
+        return {
+            imagesMap: cleanImagesMap,
+            questions: preparedQuestions
         };
     }
 
@@ -1790,9 +1824,26 @@
     function buildSingleQuestionInnerHtml(q, qNum, mode, includeKey, imagesMap, splitLeftPct = 40) {
         const letters = ["A", "B", "C", "D"];
         const p = q.part || 1;
-        const imgUrl = q.imageUrl || (q.imageKey && imagesMap[q.imageKey]) || "";
+
+        let imgUrl = "";
+        if (q.imageUrl) {
+            imgUrl = q.imageUrl;
+        } else if (!q._imgLocked && q.imageKey && imagesMap && imagesMap[q.imageKey]) {
+            imgUrl = imagesMap[q.imageKey];
+        } else if (q.imageLockId && imagesMap && imagesMap[`img_lock_${q.imageLockId}`]) {
+            imgUrl = imagesMap[`img_lock_${q.imageLockId}`];
+        }
+
+        let driveFallbackUrl = "";
+        if (q.imageBackupUrl && q.imageBackupUrl !== imgUrl) {
+            driveFallbackUrl = q.imageBackupUrl;
+        } else if (q.imageDriveFileId) {
+            const dUrl = `https://lh3.googleusercontent.com/d/${q.imageDriveFileId}`;
+            if (dUrl !== imgUrl) driveFallbackUrl = dUrl;
+        }
+
         const imgHtml = imgUrl
-            ? `<div class="doc-img-container"><img src="${escapePdfAttr(imgUrl)}" class="doc-q-img" onerror="handlePdfImgFallback(this)" alt="Hình câu ${qNum}"></div>`
+            ? `<div class="doc-img-container"><img src="${escapePdfAttr(imgUrl)}" data-drive-fb="${escapePdfAttr(driveFallbackUrl)}" class="doc-q-img" onerror="handlePdfImgFallback(this)" alt="Hình câu ${qNum}"></div>`
             : "";
 
         let answerPartHtml = "";
@@ -2577,7 +2628,7 @@
             text-align: justify;
         }
         .doc-q-title { font-size: 1em; line-height: var(--doc-line-height); white-space: pre-line; overflow-wrap: break-word; }
-        .doc-img-container {
+      .doc-img-container {
             width: 100%;
             max-width: 100%;
             text-align: center;
@@ -2813,6 +2864,12 @@
 
         function handlePdfImgFallback(imgEl) {
             if (!imgEl || !imgEl.src) return;
+            const driveFb = imgEl.dataset.driveFb || "";
+            if (driveFb && imgEl.dataset.triedDriveFb !== "1") {
+                imgEl.dataset.triedDriveFb = "1";
+                imgEl.src = driveFb;
+                return;
+            }
             const src = imgEl.src;
             if (src.includes("googleusercontent.com") || src.includes("drive.google.com")) {
                 const m = src.match(/(?:file\\/d\\/|id=|open\\?id=|\\/d\\/)([a-zA-Z0-9_-]{25,})/);
