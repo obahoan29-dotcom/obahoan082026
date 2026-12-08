@@ -4,12 +4,10 @@
 // - POPOVER XUẤT FILE (PDF / WORD) THEO CÂY THƯ MỤC KIẾN THỨC
 // - CỘT 3: TRÍCH XUẤT & LƯU ĐỀ THI MỚI / CẬP NHẬT ĐỀ ĐANG SỬA VÀO NGÂN HÀNG
 //   + MỞ NHANH NGÂN HÀNG ĐỀ (ĐÃ LƯU) TỪ CỘT 3
-// - MODAL NGÂN HÀNG ĐỀ ĐÃ LƯU (XÓA VĨNH VIỄN TRÊN SUPABASE + CHỐNG HỒI SINH,
-//   TÌM KIẾM, ĐỔI TÊN, COPY ĐỀ, XUẤT PDF/WORD, XEM TRƯỚC, QUAY LẠI XEM THỬ ĐỀ, SOI ĐỀ, JSON, CHUYỂN SANG 8 LỚP)
-// ĐÃ NÂNG CẤP:
-// - KHÓA CỨNG ẢNH THEO TỪNG CÂU (img_lock_... + imageSources + preferredImageSource + imageZoom)
-// - DỰNG MỚI TỪ ĐIỂN IMAGES SẠCH 100% KHI CHUYỂN SANG CÁC LỚP (HẾT LỖI NHẢY / LẶP ẢNH)
-// - CHUYỂN NHIỀU LỚP TẠO quizId ĐỘC LẬP CHO TỪNG LỚP & BẢO LƯU TOÀN BỘ CẤU HÌNH
+// - MODAL NGÂN HÀNG ĐỀ ĐÃ LƯU (RỘNG/CAO 75% MÀN HÌNH, ĐỔI NÚT THÀNH "Chuyển vào lớp thi",
+//   XÓA VĨNH VIỄN TRÊN SUPABASE + CHỐNG HỒI SINH, TÌM KIẾM, ĐỔI TÊN, COPY ĐỀ,
+//   XUẤT PDF/WORD, XEM TRƯỚC, QUAY LẠI XEM THỬ ĐỀ, SOI ĐỀ, JSON)
+// - KHÓA CỨNG ẢNH THEO TỪNG CÂU & TẠO quizId ĐỘC LẬP KHI CHUYỂN VÀO CÁC LỚP THI
 // =========================================================
 
 const QBANK_SAVED_EXAMS_LS_KEY = "qbank_saved_exams";
@@ -27,6 +25,20 @@ function ensureSavedExamLayoutStyles() {
     const style = document.createElement("style");
     style.id = "qbank-saved-exam-layout-styles";
     style.textContent = `
+        #modal-qbank-saved .qbank-modal-container {
+            width: 75vw !important;
+            height: 75vh !important;
+            max-width: 75vw !important;
+            max-height: 75vh !important;
+        }
+        @media (max-width: 900px) {
+            #modal-qbank-saved .qbank-modal-container {
+                width: 95vw !important;
+                height: 85vh !important;
+                max-width: 95vw !important;
+                max-height: 85vh !important;
+            }
+        }
         .saved-exam-item.qb-saved-card-v2 {
             display: flex !important;
             flex-direction: row !important;
@@ -785,7 +797,6 @@ function normalizeQuestionForExamOutput(rawQ, idx, imagesMap, sourceImagesMap = 
         ? sourceImagesMap
         : ((typeof qbankState !== "undefined" && qbankState && qbankState.imagesMap) ? qbankState.imagesMap : imagesMap);
 
-    // KHÓA CỨNG ẢNH VÀO ĐÚNG CÂU HỎI NÀY (KHÔNG DÙNG KEY TRÙNG THỨ TỰ CÂU)
     if (window.QImgHelper && typeof window.QImgHelper.ensureQuestionImageLock === "function") {
         window.QImgHelper.ensureQuestionImageLock(rawQ, q, idx, effectiveSourceMap, imagesMap);
     } else {
@@ -1078,6 +1089,7 @@ async function saveExtractedExamToBank() {
 
 async function loadSavedExamsList(doRender = true) {
     const myEpoch = ++_savedExamsLoadEpoch;
+    ensureSavedExamLayoutStyles();
     ensureSavedExamsToolbarControls();
 
     let localList = [];
@@ -1189,7 +1201,7 @@ function filterSavedExamsList(gradeVal) {
                     <div class="exam-assigned-tags" style="display:flex; gap:4px; margin-top:5px; flex-wrap:wrap;">${assignedTags}</div>
                 </div>
                 <div class="qb-saved-actions-col">
-                    <button type="button" class="btn-qbank btn-qbank-primary qb-saved-mini-btn" onclick="openTransferExamModal('${safeId}')">🚀 Chuyển lớp</button>
+                    <button type="button" class="btn-qbank btn-qbank-primary qb-saved-mini-btn" onclick="openTransferExamModal('${safeId}')">🚀 Chuyển vào lớp thi</button>
                     <button type="button" class="btn-qbank btn-qbank-success qb-saved-mini-btn" onclick="previewSavedExam('${safeId}')">👁️ Xem đề</button>
                     <button type="button" class="btn-qbank qb-saved-mini-btn" style="background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; border:1px solid #fbbf24;" onclick="editSavedExamViaPreview('${safeId}', event)" title="Quay lại Xem thử đề &amp; Trích xuất để thêm bớt câu hỏi cho đề này">🔄 Quay lại Xem thử đề</button>
                     <button type="button" class="btn-qbank qb-saved-mini-btn" style="background:#8b5cf6; color:#fff;" onclick="openInSoiDeFromBank('${safeId}')" title="Mở sang công cụ Soi đề">🔬 Soi đề</button>
@@ -1292,7 +1304,7 @@ function createTransferModalInDOM() {
     div.innerHTML = `
         <div class="qbank-modal-container" style="width:480px; height:auto; padding:18px;">
             <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1.5px solid #e2e8f0; padding-bottom:6px; margin-bottom:10px;">
-                <h3 style="font-size:14.5px; font-weight:900; color:#0284c7;">🚀 CHUYỂN ĐỀ SANG LỚP</h3>
+                <h3 style="font-size:14.5px; font-weight:900; color:#0284c7;">🚀 CHUYỂN VÀO LỚP THI</h3>
                 <button onclick="document.getElementById('modal-transfer-exam').style.display='none'" style="background:none; border:none; font-size:18px; font-weight:900; cursor:pointer;">✕</button>
             </div>
             <div style="font-size:12px; font-weight:700; color:#1e293b; margin-bottom:10px;" id="transfer-exam-title">...</div>
@@ -1332,13 +1344,11 @@ async function confirmTransferExamToClasses() {
         const resolvedScoring = (exam.scoringConfig && typeof exam.scoringConfig === "object") ? exam.scoringConfig : { mode: "option1" };
         const sourceImages = (exam.images && typeof exam.images === "object") ? exam.images : {};
 
-        // DỰNG LẠI TỪ ĐIỂN IMAGES SẠCH 100% TỪ DANH SÁCH CÂU HIỆN TẠI, KHÓA CỨNG TỪNG HÌNH THEO CÂU
         const rebuiltImagesMap = {};
         const cleanQuestions = Array.isArray(exam.questions)
             ? exam.questions.map((q, qIdx) => normalizeQuestionForExamOutput(q, qIdx, rebuiltImagesMap, sourceImages))
             : [];
 
-        // Mỗi lớp được chuyển sẽ có 1 quizId hoàn toàn độc lập để sửa lớp này không làm hỏng lớp kia
         const quizRows = [];
         const linkRows = [];
         checked.forEach((cat, idx) => {
