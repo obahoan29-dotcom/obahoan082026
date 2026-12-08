@@ -5,6 +5,7 @@
 // 2. PHÂN TRANG TÙY CHỈNH SỐ CÂU / TRANG Ở DÒNG CUỐI CỘT GIỮA (MẶC ĐỊNH 20, TỰ GÕ 5..100)
 // 3. NÚT "👁️ Xem thử đề" Ở CỘT 3 XÒE RA 2 TÙY CHỌN:
 //    - TÙY CHỌN 1: HIỆN XEM THỬ NGAY TẠI CỘT 3 (BẢNG TRÍCH XUẤT CO RÚT SIÊU GỌN XUỐNG ĐÁY CỘT 3)
+//      + MÔ TẢ CHI TIẾT (KHỐI LỚP • TỔNG SỐ • P1..P4) HIỆN CỐ ĐỊNH, NHỎ GỌN CÙNG DÒNG PDF/WORD/LƯU
 //    - TÙY CHỌN 2: XEM THỬ TRONG MODAL RIÊNG (ĐẦY ĐỦ CHỨC NĂNG NHƯ TRƯỚC)
 // =========================================================
 
@@ -385,11 +386,11 @@
             .qb-col3-preview-head {
                 background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
                 color: #ffffff;
-                padding: 7px 9px;
+                padding: 6px 8px;
                 border-bottom: 2px solid #0284c7;
                 display: flex;
                 flex-direction: column;
-                gap: 5px;
+                gap: 4px;
                 flex-shrink: 0;
             }
             .qb-col3-preview-head-top {
@@ -399,7 +400,7 @@
                 gap: 6px;
             }
             .qb-col3-preview-head-title {
-                font-size: 12px;
+                font-size: 11.5px;
                 font-weight: 900;
                 color: #38bdf8;
                 overflow: hidden;
@@ -410,23 +411,64 @@
             .qb-col3-preview-head-tools {
                 display: flex;
                 align-items: center;
-                gap: 4px;
-                flex-wrap: wrap;
+                justify-content: space-between;
+                gap: 5px;
+                flex-wrap: nowrap;
+                min-width: 0;
+            }
+            .qb-col3-tools-btns {
+                display: inline-flex;
+                align-items: center;
+                gap: 3px;
+                flex-shrink: 0;
             }
             .qb-col3-mini-btn {
-                padding: 3px 7px !important;
-                font-size: 10.5px !important;
+                padding: 3px 6px !important;
+                font-size: 10px !important;
                 font-weight: 800 !important;
                 border-radius: 6px !important;
                 line-height: 1.2 !important;
             }
+            .qb-col3-preview-meta-pill {
+                display: inline-flex;
+                align-items: center;
+                margin-left: auto;
+                min-width: 0;
+                flex: 0 1 auto;
+                padding: 2px 6px;
+                border-radius: 6px;
+                background: rgba(15, 23, 42, 0.58);
+                border: 1px solid rgba(56, 189, 248, 0.42);
+                color: #e0f2fe;
+                font-size: 9.8px;
+                font-weight: 700;
+                line-height: 1.25;
+                letter-spacing: -0.15px;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                user-select: none;
+            }
+            .qb-col3-preview-meta-pill b {
+                color: #fde047;
+                font-weight: 900;
+                margin: 0 2px;
+            }
+            @media (max-width: 520px) {
+                .qb-col3-preview-head-tools {
+                    flex-wrap: wrap;
+                }
+                .qb-col3-preview-meta-pill {
+                    margin-left: 0;
+                }
+            }
             #qb-col3-preview-body {
                 flex: 1 1 auto;
                 overflow-y: auto;
-                padding: 8px 9px 14px 9px;
+                padding: 6px 8px 14px 8px;
                 display: flex;
                 flex-direction: column;
-                gap: 8px;
+                gap: 7px;
                 background: #f1f5f9;
             }
             #qb-col3-preview-body .qb-preview-exam-paper-head {
@@ -437,9 +479,10 @@
                 font-size: 13px;
             }
             #qb-col3-preview-body .qb-preview-part-banner {
-                font-size: 11.5px;
-                padding: 6px 10px;
+                font-size: 11px;
+                padding: 5px 9px;
                 border-radius: 8px;
+                margin-top: 1px;
             }
             #qb-col3-preview-body .qb-preview-qcard {
                 padding: 8px 10px;
@@ -1065,10 +1108,13 @@
                         </div>
                     </div>
                     <div class="qb-col3-preview-head-tools">
-                        <button type="button" class="btn-qbank btn-qbank-warning qb-col3-mini-btn" id="btn-qb-col3-undo-remove" onclick="undoRemoveInExamPreviewModal()" style="display:none;" title="Hoàn tác bỏ chọn câu vừa rút">↩️ Hoàn tác</button>
-                        <button type="button" class="btn-qbank btn-qb-preview-pdf-trigger qb-col3-mini-btn" style="background:#0d9488; color:#fff;" onclick="typeof togglePreviewPdfExporterMenu==='function' ? togglePreviewPdfExporterMenu(event) : exportFromExamPreviewModal('pdf')" title="Xuất PDF (4 chế độ, cỡ chữ, lề)">📄 PDF ▾</button>
-                        <button type="button" class="btn-qbank btn-qbank-primary qb-col3-mini-btn" onclick="exportFromExamPreviewModal('word')" title="Tải file Word (.doc)">📝 Word</button>
-                        <button type="button" class="btn-qbank btn-qbank-success qb-col3-mini-btn" onclick="saveExamDirectlyFromPreviewModal()" title="Lưu đề vào Ngân hàng đề">💾 Lưu</button>
+                        <div class="qb-col3-tools-btns">
+                            <button type="button" class="btn-qbank btn-qbank-warning qb-col3-mini-btn" id="btn-qb-col3-undo-remove" onclick="undoRemoveInExamPreviewModal()" style="display:none;" title="Hoàn tác bỏ chọn câu vừa rút">↩️ Hoàn tác</button>
+                            <button type="button" class="btn-qbank btn-qb-preview-pdf-trigger qb-col3-mini-btn" style="background:#0d9488; color:#fff;" onclick="typeof togglePreviewPdfExporterMenu==='function' ? togglePreviewPdfExporterMenu(event) : exportFromExamPreviewModal('pdf')" title="Xuất PDF (4 chế độ, cỡ chữ, lề)">📄 PDF ▾</button>
+                            <button type="button" class="btn-qbank btn-qbank-primary qb-col3-mini-btn" onclick="exportFromExamPreviewModal('word')" title="Tải file Word (.doc)">📝 Word</button>
+                            <button type="button" class="btn-qbank btn-qbank-success qb-col3-mini-btn" onclick="saveExamDirectlyFromPreviewModal()" title="Lưu đề vào Ngân hàng đề">💾 Lưu</button>
+                        </div>
+                        <span class="qb-col3-preview-meta-pill" id="qb-col3-preview-meta" title=""></span>
                     </div>
                 </div>
                 <div id="qb-col3-preview-body"></div>
@@ -1121,17 +1167,19 @@
         const dom = ensureQbankCol3InlinePreviewDOM();
         if (!dom) return;
 
-        // Nới nhẹ Cột 3 nếu đang quá hẹp để xem đề thoải mái, đồng thời nhớ kích thước cũ để trả lại khi đóng
+        // Nới nhẹ Cột 3 nếu đang quá hẹp để hiển thị gọn trên 1 dòng, đồng thời nhớ kích thước cũ để trả lại khi đóng
         if (window.innerWidth > 900 && !_qbCol3InlineActive) {
             const curW = dom.rightCol.getBoundingClientRect().width;
             _qbSavedCol3SizeBeforeInline = {
                 flex: dom.rightCol.style.flex,
                 width: dom.rightCol.style.width
             };
-            if (curW > 0 && curW < 420) {
-                const targetW = Math.min(460, Math.round(window.innerWidth * 0.36));
-                dom.rightCol.style.flex = `0 0 ${targetW}px`;
-                dom.rightCol.style.width = `${targetW}px`;
+            if (curW > 0 && curW < 470) {
+                const targetW = Math.min(490, Math.round(window.innerWidth * 0.37));
+                if (targetW > curW) {
+                    dom.rightCol.style.flex = `0 0 ${targetW}px`;
+                    dom.rightCol.style.width = `${targetW}px`;
+                }
             }
         }
 
@@ -1409,6 +1457,7 @@
         if (ordered.length === 0) {
             return {
                 examTitle,
+                gradeText,
                 ordered,
                 p1, p2, p3, p4,
                 html: `
@@ -1423,7 +1472,9 @@
             };
         }
 
-        let html = `
+        // Ở Cột 3, tiêu đề & dòng mô tả Khối/Tổng số đã được ghim cố định ngay trên thanh Header,
+        // nên không lặp lại hộp trắng ở đầu danh sách để tăng tối đa không gian đọc câu hỏi.
+        let html = isCompactCol3 ? "" : `
             <div class="qb-preview-exam-paper-head">
                 <h2>${escapeQbankHtml(examTitle)}</h2>
                 <div style="font-size:11.5px; color:#475569; font-weight:700; margin-top:4px;">
@@ -1451,12 +1502,13 @@
             p4.forEach(q => { html += buildPreviewQuestionCardHtml(q, qNum++); });
         }
 
-        return { examTitle, ordered, p1, p2, p3, p4, html };
+        return { examTitle, gradeText, ordered, p1, p2, p3, p4, html };
     }
 
     function renderQbankCol3InlinePreviewBody(preserveScroll = false) {
         const body = document.getElementById("qb-col3-preview-body");
         const titleEl = document.getElementById("qb-col3-preview-title");
+        const metaEl = document.getElementById("qb-col3-preview-meta");
         const undoBtn = document.getElementById("btn-qb-col3-undo-remove");
         const dockCount = document.getElementById("qb-col3-dock-count");
         if (!body) return;
@@ -1467,6 +1519,11 @@
         if (titleEl) {
             titleEl.textContent = `👁️ XEM THỬ (${built.ordered.length} câu): ${built.examTitle}`;
             titleEl.title = built.examTitle;
+        }
+        if (metaEl) {
+            const fullMetaTxt = `${built.gradeText} • Tổng số: ${built.ordered.length} câu (P1: ${built.p1.length} • P2: ${built.p2.length} • P3: ${built.p3.length} • P4: ${built.p4.length})`;
+            metaEl.innerHTML = `${escapeQbankHtml(built.gradeText)} • Tổng số: <b>${built.ordered.length} câu</b> (P1: ${built.p1.length} • P2: ${built.p2.length} • P3: ${built.p3.length} • P4: ${built.p4.length})`;
+            metaEl.title = fullMetaTxt;
         }
         if (dockCount) {
             dockCount.textContent = `${built.ordered.length} câu`;
@@ -1507,7 +1564,9 @@
         const built = buildPreviewPaperContentHtml(false);
 
         if (titleEl) titleEl.textContent = `👁️ XEM THỬ ĐỀ: ${built.examTitle}`;
-        if (countPill) countPill.textContent = `${built.ordered.length} câu (P1:${built.p1.length} • P2:${built.p2.length} • P3:${built.p3.length} • P4:${built.p4.length})`;
+        if (countPill) {
+            countPill.textContent = `${built.gradeText} • Tổng số: ${built.ordered.length} câu (P1:${built.p1.length} • P2:${built.p2.length} • P3:${built.p3.length} • P4:${built.p4.length})`;
+        }
         if (undoBtn) {
             if (_qbPreviewRemovedUndoStack.length > 0) {
                 undoBtn.style.display = "inline-flex";
