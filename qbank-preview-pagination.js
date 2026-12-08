@@ -6,7 +6,7 @@
 //    + CỐ ĐỊNH CHÂN TRANG SỐ TRANG (1, 2, 3...) KỂ CẢ KHI ZOOM TRÊN ĐIỆN THOẠI (visualViewport + dvh)
 // 3. NÚT "👁️ Xem thử đề" Ở CỘT 3 XÒE RA 2 TÙY CHỌN:
 //    - TÙY CHỌN 1: HIỆN XEM THỬ NGAY TẠI CỘT 3 (BẢNG TRÍCH XUẤT CO RÚT SIÊU GỌN XUỐNG ĐÁY CỘT 3)
-//      + MÔ TẢ CHI TIẾT (KHỐI LỚP • TỔNG SỐ • P1..P4) HIỆN CỐ ĐỊNH, NHỎ GỌN CÙNG DÒNG PDF/WORD/LƯU
+//      + MÔ TẢ CHI TIẾT (Tổng: X câu (P1..P4)) HIỆN CỐ ĐỊNH, NHỎ GỌN CÙNG DÒNG PDF/WORD/LƯU
 //    - TÙY CHỌN 2: XEM THỬ TRONG MODAL RIÊNG (ĐẦY ĐỦ CHỨC NĂNG NHƯ TRƯỚC)
 // =========================================================
 
@@ -1594,9 +1594,9 @@
             titleEl.title = built.examTitle;
         }
         if (metaEl) {
-            const fullMetaTxt = `${built.gradeText} • Tổng số: ${built.ordered.length} câu (P1: ${built.p1.length} • P2: ${built.p2.length} • P3: ${built.p3.length} • P4: ${built.p4.length})`;
-            metaEl.innerHTML = `${escapeQbankHtml(built.gradeText)} • Tổng số: <b>${built.ordered.length} câu</b> (P1: ${built.p1.length} • P2: ${built.p2.length} • P3: ${built.p3.length} • P4: ${built.p4.length})`;
-            metaEl.title = fullMetaTxt;
+            const fullMetaTxt = `Tổng: ${built.ordered.length} câu (P1: ${built.p1.length} • P2: ${built.p2.length} • P3: ${built.p3.length} • P4: ${built.p4.length})`;
+            metaEl.innerHTML = `Tổng:<b>${built.ordered.length} câu</b> (P1: ${built.p1.length} • P2: ${built.p2.length} • P3: ${built.p3.length} • P4: ${built.p4.length})`;
+            metaEl.title = `${built.gradeText} • ${fullMetaTxt}`;
         }
         if (dockCount) {
             dockCount.textContent = `${built.ordered.length} câu`;
