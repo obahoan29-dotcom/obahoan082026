@@ -2572,22 +2572,7 @@ function renderQbankHeaderAndMidExamTitle() {
         midNameEl.textContent = displayTitle || "Chưa nạp đề gốc (Bấm Upload file JSON đề)";
         midNameEl.title = displayTitle || "";
     }
-    if (
-
-
-
-
-
-
-
-
-
-
-
-
-
-
- if (midCounterEl) {
+    if (midCounterEl) {
         midCounterEl.textContent = `Chờ xếp: ${unassignedCount} • Ngân hàng: ${assignedCount}`;
     }
 }
@@ -2953,5 +2938,3 @@ window.openSavedExamsModal = openSavedExamsModal;
 window.closeSavedExamsModal = closeSavedExamsModal;
 window.toggleStorageLocation = toggleStorageLocation;
 window.openSoiDeFromQBank = openSoiDeFromQBank;
-
-        
