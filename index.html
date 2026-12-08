@@ -556,7 +556,7 @@
             <div class="link-list" id="daythem-links-container"></div>
         </div>
     </div>
-<!-- CÁC LỚP CHÍNH KHÓA -->
+    <!-- CÁC LỚP CHÍNH KHÓA -->
     <div class="section-header-title blue-title">🔵 Các lớp chính khóa</div>
     <div class="dantri-nav-container">
         <div class="full-width-nav-row" id="chinhkhoa-row1-bar"></div>
@@ -1033,7 +1033,6 @@
             </div>
         </div>
 
-        <!-- Giữ stub ẩn để bảo toàn tương thích 100% với student-exam-flow.js -->
         <div class="student-type-tabs" style="display:none !important;" aria-hidden="true">
             <button type="button" class="st-tab-btn active" id="tab-st-class" onclick="switchStudentLoginMode('class')">🏫 Học sinh theo lớp</button>
             <button type="button" class="st-tab-btn" id="tab-st-free" onclick="switchStudentLoginMode('free')">🎯 Thí sinh tự do</button>
@@ -1069,7 +1068,6 @@
             </div>
         </div>
 
-        <!-- Khung đổi mật khẩu phía học sinh -->
         <div id="st-change-pass-panel" class="st-change-pass-panel" style="display: none;">
             <div class="st-cp-header">
                 <span>🔐 Đổi mật khẩu đăng nhập</span>
@@ -1300,7 +1298,6 @@
             <button onclick="closeQbankCreatorModal()" style="background:none; border:none; color:#fff; font-size:22px; font-weight:900; cursor:pointer; padding:0 8px; flex-shrink:0;">✕</button>
         </div>
 
-        <!-- THÔNG BÁO TOAST NỔI RÕ RÀNG BÊN TRONG MODAL -->
         <div id="qbank-toast" class="qbank-toast" role="status" aria-live="polite"></div>
 
         <!-- BẢNG NỔI CHỌN CÂY THƯ MỤC NGÂN HÀNG ĐỀ ĐỂ XUẤT FILE (PDF / WORD) -->
@@ -1329,9 +1326,7 @@
                 <input type="text" id="qbank-export-title-input" placeholder="Tự động theo thư mục đã chọn..." oninput="onQbankExportTitleManualInput()">
             </div>
 
-            <div class="qbank-export-tree-list" id="qbank-export-tree-list">
-                <!-- JS Render Export Tree -->
-            </div>
+            <div class="qbank-export-tree-list" id="qbank-export-tree-list"></div>
 
             <div class="qbank-export-footer" id="qbank-export-footer">
                 <div class="qbank-export-summary" id="qbank-export-summary">
@@ -1342,13 +1337,11 @@
                     👆 Tích chọn thư mục để hiện nút Xuất
                 </div>
 
-                <!-- NÚT TÙY CHỌN XUẤT: CHỈ XUẤT HIỆN KHI NGƯỜI DÙNG ĐÃ TÍCH CHỌN TÙY Ý -->
                 <div class="qbank-export-action-wrapper" id="qbank-export-action-wrapper" style="display:none;">
                     <button type="button" class="btn-qbank btn-qbank-export-options" id="btn-qbank-export-options" onclick="toggleQbankExportFormatMenu(event)">
                         <span>📥</span> <span id="btn-qbank-export-options-text">Tùy chọn xuất</span> <span>▾</span>
                     </button>
 
-                    <!-- MENU XÒE RA 2 TÙY CHỌN: 1. XUẤT PDF, 2. XUẤT WORD -->
                     <div class="qbank-export-format-menu" id="qbank-export-format-menu" onclick="event.stopPropagation()">
                         <div class="qbank-export-format-item" onclick="executeQbankExport('pdf', event)">
                             <span class="fmt-icon">📄</span>
@@ -1371,7 +1364,7 @@
         </div>
 
         <div class="qbank-body-3cols" id="qbank-body-3cols">
-            <!-- CỘT 1: CÂY THƯ MỤC (CO GIÃN ĐƯỢC ĐỘ RỘNG) -->
+            <!-- CỘT 1: CÂY THƯ MỤC -->
             <div class="qbank-col-left" id="qbank-col-left">
                 <div class="qbank-storage-toggle">
                     <b style="font-size:11.5px; color:#1e293b;">Nơi Lưu trữ dữ liệu:</b>
@@ -1388,46 +1381,37 @@
                         💾 Tải Backup
                     </button>
                 </div>
-                <div class="qbank-tree-container" id="qbank-tree-root">
-                    <!-- JS Render Tree -->
-                </div>
+                <div class="qbank-tree-container" id="qbank-tree-root"></div>
             </div>
 
-            <!-- THANH KÉO CO GIÃN CỘT 1 <-> CỘT 2 -->
             <div class="qbank-col-resizer" id="qbank-resizer-left" title="Giữ chuột và kéo sang trái/phải để co giãn cột 1 (Nhấp đúp để đặt lại mặc định)"></div>
 
             <!-- CỘT 2: QUESTIONS & MA TRẬN -->
             <div class="qbank-col-mid" id="qbank-col-mid">
                 <div class="qbank-stats-bar">
                     <div class="qbank-tools-row">
-                        <!-- NÚT MŨI TÊN LÙI (UNDO) Ở CỘT GIỮA TRÊN, BÊN TRÁI -->
                         <button type="button" class="btn-qbank btn-qbank-undo" id="btn-qbank-undo" onclick="undoQbankAction()" disabled title="Lùi lại thao tác vừa làm khi kéo nhầm (Phím tắt: Ctrl + Z)">
                             <span>↩️</span> <span>Lùi</span>
                         </button>
 
-                        <!-- NÚT MỞ MODAL AUTO PDF NGAY BÊN TRÁI NÚT UPLOAD FILE JSON ĐỀ -->
                         <button type="button" class="btn-qbank btn-qbank-auto-pdf" id="btn-qbank-open-auto-pdf" onclick="openAutoPdfModal(event)" title="Mở công cụ Auto PDF: tự cắt ảnh từ PDF, up ImgBB + Drive và nạp thẳng vào Kho chờ xếp hoặc 8 Lớp">
                             🖼️ Up file đề có ảnh
                         </button>
 
                         <button type="button" class="btn-qbank btn-qbank-primary" onclick="triggerQbankUpload()">📥 Upload file JSON đề</button>
                         
-                        <!-- NÚT LƯU TỰ ĐỘNG NGẦM TẤT CẢ ẢNH NGÂN HÀNG LÊN GOOGLE DRIVE QUA GAS -->
                         <button type="button" class="btn-qbank btn-qbank-autosave-drive" id="btn-qbank-auto-save-drive" onclick="runAutoBackupAllQbankImagesToDrive(event)" title="Lưu tự động ngầm tất cả các ảnh hiện có trong Ngân hàng đề lên Google Drive 5TB qua GAS">
                             <span>☁️</span> <span id="btn-qbank-autosave-drive-text">Lưu tự động</span>
                         </button>
                         
-                        <!-- NÚT LƯU DỮ LIỆU CÓ PHẢN HỒI RÕ RÀNG -->
                         <button type="button" class="btn-qbank btn-qbank-success" id="btn-qbank-save-draft" onclick="manualSaveQbankDraftState(event)" title="Lưu toàn bộ câu hỏi, cây thư mục và ảnh đang biên soạn vào bộ nhớ máy">
                             💾 Lưu dữ liệu
                         </button>
                         
-                        <!-- NÚT CHẾ ĐỘ XẾP CÂU: ĐƯA CÂU ĐÃ ĐÁNH SỐ ID LÊN TRÊN CÙNG, CÂU CHƯA XẾP Ở DƯỚI -->
                         <button type="button" class="btn-qbank btn-toggle-assigned is-active" id="btn-toggle-assigned" onclick="toggleQbankAssignMode()" title="Chế độ Xếp câu: Câu đã kéo thả & đánh số ID nằm phía trên cùng, câu chưa kéo thả giữ nguyên thứ tự nằm phía dưới">
                             <span>📦</span> <b>Xếp câu (Trên cùng)</b>
                         </button>
 
-                        <!-- NÚT TÙY CHỌN ẨN CÂU ĐÃ XẾP -->
                         <button type="button" class="btn-qbank btn-toggle-hide-assigned" id="btn-qbank-hide-assigned" onclick="toggleHideAssignedQuestions()" title="Bấm để tạm ẩn hoặc hiện lại các câu đã xếp vào thư mục">
                             <span>🙈</span> <b>Ẩn đã xếp</b>
                         </button>
@@ -1436,23 +1420,19 @@
                             <span>🔄</span> <b>Hiện tất cả</b>
                         </button>
 
-                        <!-- NÚT XÓA NHIỀU CÂU ĐÃ TÍCH CHỌN -->
                         <button type="button" class="btn-qbank btn-qbank-delete-multi" id="btn-qbank-delete-selected" onclick="deleteSelectedQbankQuestions()" title="Tích chọn (☑️) một hoặc nhiều câu hỏi bên dưới rồi bấm nút này để xóa hàng loạt">
                             <span>🗑️</span> <span>Xóa nhiều câu</span>
                         </button>
 
-                        <!-- NÚT XUẤT FILE THEO CÂY THƯ MỤC NGÂN HÀNG ĐỀ (PDF / WORD) -->
                         <button type="button" class="btn-qbank btn-qbank-export-file" id="btn-qbank-export-file" onclick="toggleQbankExportPopover(event)" title="Mở cây thư mục ngân hàng đề để chọn và xuất ra file PDF hoặc Word">
                             <span>📤</span> <span>Xuất file</span>
                         </button>
 
-                        <!-- NÚT SỬA CÂU / TRANG CHIA ĐÔI CỘT GIỮA (CHỈ SỬA ĐÚNG TRANG ĐANG HIỂN THỊ) -->
-                        <button type="button" class="btn-qbank btn-qbank-edit-mid" id="btn-qbank-edit-page" onclick="toggleQbankPageEditMode(event)" title="Mở chế độ Sửa đề chia đôi chỉ cho đúng trang đang hiển thị (35 hoặc 50 câu, tránh mở tất cả gây chậm giật)">
+                        <button type="button" class="btn-qbank btn-qbank-edit-mid" id="btn-qbank-edit-page" onclick="toggleQbankPageEditMode(event)" title="Mở chế độ Sửa đề chia đôi chỉ cho đúng trang đang hiển thị (tránh mở tất cả gây chậm giật)">
                             <span>✏️</span> <span id="btn-qbank-edit-page-text">Sửa trang</span>
                         </button>
                     </div>
 
-                    <!-- HIỂN THỊ TÊN ĐỀ GỐC ĐANG XỬ LÝ Ở CỘT GIỮA -->
                     <div class="qbank-mid-exam-bar" id="qbank-mid-exam-bar">
                         <div class="qbank-mid-exam-title-wrap">
                             <span>📑</span>
@@ -1462,59 +1442,65 @@
                         <span class="qbank-mid-exam-counter" id="qbank-mid-exam-counter">Chờ xếp: 0 • Ngân hàng: 0</span>
                     </div>
 
-                    <!-- THANH THỐNG KÊ MA TRẬN CO SÁT DỌC -->
                     <div class="qbank-matrix-stats" id="qbank-matrix-bar">
                         <span style="color:#64748b; font-style:italic;">Upload file JSON để xem ma trận thống kê 4 mức độ</span>
                     </div>
                 </div>
 
-                <!-- DANH SÁCH CÂU HỎI TỰ ĐỘNG XẾP ĐÃ ĐÁNH ID LÊN TRÊN & CHƯA XẾP Ở DƯỚI -->
-                <div class="qbank-questions-list" id="qbank-questions-list">
-                    <!-- JS Render Question Cards -->
-                </div>
+                <div class="qbank-questions-list" id="qbank-questions-list"></div>
             </div>
 
-            <!-- THANH KÉO CO GIÃN CỘT 2 <-> CỘT 3 -->
             <div class="qbank-col-resizer" id="qbank-resizer-right" title="Giữ chuột và kéo sang trái/phải để co giãn cột 3 (Nhấp đúp để đặt lại mặc định)"></div>
 
-            <!-- CỘT 3: EXAM BUILDER (CO GIÃN ĐƯỢC ĐỘ RỘNG) -->
+            <!-- CỘT 3: EXAM BUILDER + XEM THỬ ĐỀ TẠI CỘT 3 -->
             <div class="qbank-col-right" id="qbank-col-right">
-                <h3 style="color:#0f172a; font-size:14px; font-weight:900; margin-bottom:12px; border-bottom:2px solid #e2e8f0; padding-bottom:8px;">🛠️ TRÍCH XUẤT TỪ NGÂN HÀNG</h3>
-                
-                <div class="qbank-exam-builder-form">
-                    <label>Tên đề thi mới:</label>
-                    <input type="text" id="qbank-exam-name" placeholder="VD: Đề thi Giữa kỳ 1 Toán 11...">
+                <div class="qbank-col3-inline-preview-pane" id="qbank-col3-inline-preview-pane" style="display:none;"></div>
+
+                <div class="qbank-col3-builder-dock" id="qbank-col3-builder-dock">
+                    <div class="qbank-col3-dock-compact-bar" id="qbank-col3-dock-compact-bar">
+                        <span class="qbank-col3-dock-compact-title">🛠️ TRÍCH XUẤT (<b id="qbank-col3-compact-count">0</b> câu)</span>
+                        <button type="button" class="qbank-col3-dock-expand-btn" onclick="closeQbankCol3InlinePreview()" title="Đóng khung xem thử để mở rộng đầy đủ khu vực Trích xuất">⤢ Mở rộng Trích xuất</button>
+                    </div>
+
+                    <h3 class="qbank-col3-title" style="color:#0f172a; font-size:14px; font-weight:900; margin-bottom:12px; border-bottom:2px solid #e2e8f0; padding-bottom:8px;">🛠️ TRÍCH XUẤT TỪ NGÂN HÀNG</h3>
                     
-                    <label>Khối lớp (Folder Google Drive):</label>
-                    <select id="qbank-exam-grade">
-                        <option value="Lop_10">Khối Lớp 10</option>
-                        <option value="Lop_11" selected>Khối Lớp 11</option>
-                        <option value="Lop_12">Khối Lớp 12</option>
-                        <option value="Lop_HSG_11">Khối Lớp HSG 11</option>
-                    </select>
+                    <div class="qbank-exam-builder-form">
+                        <label>Tên đề thi mới:</label>
+                        <input type="text" id="qbank-exam-name" placeholder="VD: Đề thi Giữa kỳ 1 Toán 11...">
+                        
+                        <label>Khối lớp (Folder Google Drive):</label>
+                        <select id="qbank-exam-grade">
+                            <option value="Lop_10">Khối Lớp 10</option>
+                            <option value="Lop_11" selected>Khối Lớp 11</option>
+                            <option value="Lop_12">Khối Lớp 12</option>
+                            <option value="Lop_HSG_11">Khối Lớp HSG 11</option>
+                        </select>
+                    </div>
+
+                    <div class="qbank-selected-stats" id="qbank-builder-stats">
+                        <p style="color:#64748b;">Chưa chọn câu hỏi nào. Tích chọn (☑️) các câu ở cột giữa để đưa vào đề thi.</p>
+                    </div>
+
+                    <div class="qbank-col3-actions-stack" id="qbank-col3-actions-stack">
+                        <button class="btn-qbank btn-qbank-warning" id="btn-save-extracted-exam" onclick="saveExtractedExamToBank()" style="padding:12px; font-size:13.5px; width:100%; justify-content:center;">
+                            💾 Lưu đề vào Ngân hàng
+                        </button>
+
+                        <button type="button" class="btn-qbank btn-qbank-primary" id="btn-open-saved-exams-from-col3" onclick="openSavedExamsFromCreatorCol3(event)" style="padding:10px 12px; font-size:13px; width:100%; justify-content:center; margin-top:8px; background:linear-gradient(135deg, #059669 0%, #047857 100%); border:1.2px solid #6ee7b7;" title="Mở nhanh danh sách Ngân hàng đề (Đã lưu)">
+                            🏦 Ngân hàng đề (Đã lưu)
+                        </button>
+                    </div>
                 </div>
-
-                <div class="qbank-selected-stats" id="qbank-builder-stats">
-                    <p style="color:#64748b;">Chưa chọn câu hỏi nào. Tích chọn (☑️) các câu ở cột giữa để đưa vào đề thi.</p>
-                </div>
-
-                <button class="btn-qbank btn-qbank-warning" id="btn-save-extracted-exam" onclick="saveExtractedExamToBank()" style="padding:12px; font-size:13.5px; width:100%; justify-content:center;">
-                    💾 Lưu đề vào Ngân hàng
-                </button>
-
-                <button type="button" class="btn-qbank btn-qbank-primary" id="btn-open-saved-exams-from-col3" onclick="openSavedExamsFromCreatorCol3(event)" style="padding:10px 12px; font-size:13px; width:100%; justify-content:center; margin-top:8px; background:linear-gradient(135deg, #059669 0%, #047857 100%); border:1.2px solid #6ee7b7;" title="Mở nhanh danh sách Ngân hàng đề (Đã lưu)">
-                    🏦 Ngân hàng đề (Đã lưu)
-                </button>
             </div>
         </div>
     </div>
 </div>
 
 <!-- ============================================== -->
-<!-- 10. MODAL 2: NGÂN HÀNG ĐỀ ĐÃ LƯU -->
+<!-- 10. MODAL 2: NGÂN HÀNG ĐỀ ĐÃ LƯU (RỘNG 75% MÀN HÌNH) -->
 <!-- ============================================== -->
 <div class="qbank-modal-overlay" id="modal-qbank-saved" onclick="if(event.target===this) closeSavedExamsModal();">
-    <div class="qbank-modal-container" style="width: 850px; height: 85vh; max-width:95vw;" onclick="event.stopPropagation()">
+    <div class="qbank-modal-container qbank-saved-modal-box" style="width: 75vw; height: 85vh; max-width:96vw;" onclick="event.stopPropagation()">
         <div class="qbank-header">
             <div style="font-size:15px; font-weight:900; display:flex; align-items:center; gap:8px;">
                 <span style="font-size:22px;">🏦</span> <span>NGÂN HÀNG ĐỀ (ĐÃ LƯU)</span>
@@ -1533,9 +1519,7 @@
             </select>
         </div>
 
-        <div class="saved-exams-list" id="qbank-saved-list">
-            <!-- JS Render Saved Exams from Supabase -->
-        </div>
+        <div class="saved-exams-list" id="qbank-saved-list"></div>
     </div>
 </div>
 
