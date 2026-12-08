@@ -3,13 +3,9 @@
 // MODULE 4/4 CỦA HỆ THỐNG NGÂN HÀNG ĐỀ:
 // - POPOVER XUẤT FILE (PDF / WORD) THEO CÂY THƯ MỤC KIẾN THỨC
 // - CỘT 3: TRÍCH XUẤT & LƯU ĐỀ THI MỚI / CẬP NHẬT ĐỀ ĐANG SỬA VÀO NGÂN HÀNG
-//   + MỞ NHANH NGÂN HÀNG ĐỀ (ĐÃ LƯU) TỪ CỘT 3
-// - MODAL NGÂN HÀNG ĐỀ ĐÃ LƯU (XÓA VĨNH VIỄN TRÊN SUPABASE + CHỐNG HỒI SINH,
-//   TÌM KIẾM, ĐỔI TÊN, COPY ĐỀ, XUẤT PDF/WORD, XEM TRƯỚC, QUAY LẠI XEM THỬ ĐỀ, SOI ĐỀ, JSON, CHUYỂN SANG 8 LỚP)
-// ĐÃ NÂNG CẤP:
-// - KHÓA CỨNG ẢNH THEO TỪNG CÂU (img_lock_... + imageSources + preferredImageSource + imageZoom)
-// - DỰNG MỚI TỪ ĐIỂN IMAGES SẠCH 100% KHI CHUYỂN SANG CÁC LỚP (HẾT LỖI NHẢY / LẶP ẢNH)
-// - CHUYỂN NHIỀU LỚP TẠO quizId ĐỘC LẬP CHO TỪNG LỚP & BẢO LƯU TOÀN BỘ CẤU HÌNH
+//   + ĐỒNG BỘ SỐ CÂU KHI XEM THỬ ĐỀ TẠI CỘT 3
+// - MODAL NGÂN HÀNG ĐỀ ĐÃ LƯU:
+//   + ĐỔI TÊN NÚT "Chuyển lớp" THÀNH "Chuyển vào lớp thi"
 // =========================================================
 
 const QBANK_SAVED_EXAMS_LS_KEY = "qbank_saved_exams";
@@ -54,12 +50,12 @@ function ensureSavedExamLayoutStyles() {
             100% { background: #ffffff; border-color: #e2e8f0; box-shadow: none; }
         }
         .qb-saved-info-col {
-            flex: 1 1 235px;
-            min-width: 200px;
+            flex: 1 1 250px;
+            min-width: 210px;
             height: auto;
         }
         .qb-saved-actions-col {
-            flex: 1.4 1 360px;
+            flex: 1.4 1 390px;
             display: flex;
             align-items: center;
             align-content: flex-start;
@@ -70,7 +66,7 @@ function ensureSavedExamLayoutStyles() {
         }
         .qb-saved-mini-btn {
             font-size: 10.5px !important;
-            padding: 3.5px 6px !important;
+            padding: 3.5px 6.5px !important;
             line-height: 1.25 !important;
             white-space: nowrap !important;
             border-radius: 6px !important;
@@ -785,7 +781,6 @@ function normalizeQuestionForExamOutput(rawQ, idx, imagesMap, sourceImagesMap = 
         ? sourceImagesMap
         : ((typeof qbankState !== "undefined" && qbankState && qbankState.imagesMap) ? qbankState.imagesMap : imagesMap);
 
-    // KHÓA CỨNG ẢNH VÀO ĐÚNG CÂU HỎI NÀY (KHÔNG DÙNG KEY TRÙNG THỨ TỰ CÂU)
     if (window.QImgHelper && typeof window.QImgHelper.ensureQuestionImageLock === "function") {
         window.QImgHelper.ensureQuestionImageLock(rawQ, q, idx, effectiveSourceMap, imagesMap);
     } else {
@@ -893,14 +888,17 @@ function executeQbankExport(format, event) {
 function updateQbankBuilderStats() {
     ensureClearSelectedQuestionsHooked();
     const container = document.getElementById("qbank-builder-stats");
-    if (!container) return;
-
     const bankTotal = (typeof pruneStaleSelectedQuestionIds === "function")
         ? pruneStaleSelectedQuestionIds()
         : qbankState.selectedQuestionIds.size;
     const orphans = getEditingSavedExamOrphanQuestions();
     const total = bankTotal + orphans.length;
     const ed = getEditingSavedExamState();
+
+    const compactCountEl = document.getElementById("qbank-col3-compact-count");
+    if (compactCountEl) compactCountEl.textContent = String(total);
+
+    if (!container) return;
 
     const editingBannerHtml = ed ? `
         <div style="background:#fffbeb; border:1.5px solid #fcd34d; border-radius:7px; padding:5px 7px; margin-bottom:7px; font-size:11px; color:#92400e;">
@@ -914,7 +912,8 @@ function updateQbankBuilderStats() {
 
     const saveBtn = document.getElementById("btn-save-extracted-exam");
     if (saveBtn) {
-        saveBtn.innerHTML = ed ? "💾 Cập nhật / Lưu đề" : "💾 Lưu đề vào Ngân hàng";
+        const isInline = (typeof window.isQbankCol3InlinePreviewActive === "function") && window.isQbankCol3InlinePreviewActive();
+        saveBtn.innerHTML = isInline ? "💾 Lưu" : (ed ? "💾 Cập nhật / Lưu đề" : "💾 Lưu đề vào Ngân hàng");
     }
 
     if (total === 0) {
@@ -955,6 +954,7 @@ function openSavedExamsFromCreatorCol3(event) {
     if (typeof closeQbankExportPopover === "function") closeQbankExportPopover();
     if (typeof closeQbankDeleteMultiMenu === "function") closeQbankDeleteMultiMenu();
     if (typeof closeQbankUploadMenu === "function") closeQbankUploadMenu();
+    if (typeof closeQbankPreviewModeMenu === "function") closeQbankPreviewModeMenu();
 
     if (typeof saveQbankDraftState === "function") {
         try { saveQbankDraftState(false); } catch (e) {}
@@ -973,9 +973,14 @@ async function saveExtractedExamToBank() {
     if (!requireQbankAdminOrPrompt()) return;
     const titleInp = document.getElementById("qbank-exam-name");
     const gradeSel = document.getElementById("qbank-exam-grade");
-    const title = titleInp ? titleInp.value.trim() : "";
+    let title = titleInp ? titleInp.value.trim() : "";
     const grade = gradeSel ? gradeSel.value : "Lop_11";
-    if (!title) { alert("⚠️ Vui lòng nhập Tên đề thi mới!"); if (titleInp) titleInp.focus(); return; }
+    if (!title) {
+        const entered = prompt("✏️ Nhập Tên đề thi mới trước khi lưu vào Ngân hàng:", "Đề kiểm tra trích xuất");
+        if (!entered || !entered.trim()) { if (titleInp) titleInp.focus(); return; }
+        title = entered.trim();
+        if (titleInp) titleInp.value = title;
+    }
 
     const pickedBank = qbankState.rawQuestions.filter(q => qbankState.selectedQuestionIds.has(String(q.id)));
     const orphans = getEditingSavedExamOrphanQuestions();
@@ -1000,7 +1005,7 @@ async function saveExtractedExamToBank() {
     const selectedQ = pickedRaw.map((q, idx) => normalizeQuestionForExamOutput(q, idx, examImagesMap, sourceMap));
 
     const btn = document.getElementById("btn-save-extracted-exam");
-    if (btn) { btn.disabled = true; btn.innerText = "⏳ Đang lưu đề..."; }
+    if (btn) { btn.disabled = true; btn.innerText = "⏳ Đang lưu..."; }
 
     try {
         await loadSavedExamsList(false);
@@ -1071,7 +1076,7 @@ async function saveExtractedExamToBank() {
     } finally {
         if (btn) {
             btn.disabled = false;
-            btn.innerText = getEditingSavedExamState() ? "💾 Cập nhật / Lưu đề" : "💾 Lưu đề vào Ngân hàng";
+            updateQbankBuilderStats();
         }
     }
 }
@@ -1189,7 +1194,7 @@ function filterSavedExamsList(gradeVal) {
                     <div class="exam-assigned-tags" style="display:flex; gap:4px; margin-top:5px; flex-wrap:wrap;">${assignedTags}</div>
                 </div>
                 <div class="qb-saved-actions-col">
-                    <button type="button" class="btn-qbank btn-qbank-primary qb-saved-mini-btn" onclick="openTransferExamModal('${safeId}')">🚀 Chuyển lớp</button>
+                    <button type="button" class="btn-qbank btn-qbank-primary qb-saved-mini-btn" onclick="openTransferExamModal('${safeId}')">🚀 Chuyển vào lớp thi</button>
                     <button type="button" class="btn-qbank btn-qbank-success qb-saved-mini-btn" onclick="previewSavedExam('${safeId}')">👁️ Xem đề</button>
                     <button type="button" class="btn-qbank qb-saved-mini-btn" style="background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; border:1px solid #fbbf24;" onclick="editSavedExamViaPreview('${safeId}', event)" title="Quay lại Xem thử đề &amp; Trích xuất để thêm bớt câu hỏi cho đề này">🔄 Quay lại Xem thử đề</button>
                     <button type="button" class="btn-qbank qb-saved-mini-btn" style="background:#8b5cf6; color:#fff;" onclick="openInSoiDeFromBank('${safeId}')" title="Mở sang công cụ Soi đề">🔬 Soi đề</button>
@@ -1292,7 +1297,7 @@ function createTransferModalInDOM() {
     div.innerHTML = `
         <div class="qbank-modal-container" style="width:480px; height:auto; padding:18px;">
             <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1.5px solid #e2e8f0; padding-bottom:6px; margin-bottom:10px;">
-                <h3 style="font-size:14.5px; font-weight:900; color:#0284c7;">🚀 CHUYỂN ĐỀ SANG LỚP</h3>
+                <h3 style="font-size:14.5px; font-weight:900; color:#0284c7;">🚀 CHUYỂN ĐỀ VÀO LỚP THI</h3>
                 <button onclick="document.getElementById('modal-transfer-exam').style.display='none'" style="background:none; border:none; font-size:18px; font-weight:900; cursor:pointer;">✕</button>
             </div>
             <div style="font-size:12px; font-weight:700; color:#1e293b; margin-bottom:10px;" id="transfer-exam-title">...</div>
@@ -1332,13 +1337,11 @@ async function confirmTransferExamToClasses() {
         const resolvedScoring = (exam.scoringConfig && typeof exam.scoringConfig === "object") ? exam.scoringConfig : { mode: "option1" };
         const sourceImages = (exam.images && typeof exam.images === "object") ? exam.images : {};
 
-        // DỰNG LẠI TỪ ĐIỂN IMAGES SẠCH 100% TỪ DANH SÁCH CÂU HIỆN TẠI, KHÓA CỨNG TỪNG HÌNH THEO CÂU
         const rebuiltImagesMap = {};
         const cleanQuestions = Array.isArray(exam.questions)
             ? exam.questions.map((q, qIdx) => normalizeQuestionForExamOutput(q, qIdx, rebuiltImagesMap, sourceImages))
             : [];
 
-        // Mỗi lớp được chuyển sẽ có 1 quizId hoàn toàn độc lập để sửa lớp này không làm hỏng lớp kia
         const quizRows = [];
         const linkRows = [];
         checked.forEach((cat, idx) => {
