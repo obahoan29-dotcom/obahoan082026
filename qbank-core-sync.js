@@ -1177,13 +1177,10 @@ function getQbankQuestionPart(q) {
         return 4;
     }
 
-    // Nếu đã được giáo viên chủ động xếp vào thư mục ma trận, ưu tiên giữ đúng phần đã gán
     if (q.folderId && explicitPart >= 1 && explicitPart <= 4) {
         return explicitPart;
     }
 
-    // Với câu chưa xếp hoặc mới chuyển từ lớp thi / file JSON về: kiểm tra cấu trúc thực tế trước
-    // để chống lỗi câu Trắc nghiệm / Đúng-Sai bị gán nhầm part=3 hoặc type=short_answer
     if (hasValidTrueFalseStatements(q)) return 2;
     if (hasValidMcqOptions(q) && explicitPart !== 4) {
         if (q.isPart4 !== true) {
@@ -1550,7 +1547,6 @@ function deserializeQbankQuestionRow(row) {
     if (base.folderId) {
         base.part = parseExplicitQbankPartValue(row.part) || getQbankQuestionPart(base);
     } else {
-        // Tự phục hồi các câu chưa xếp nếu trước đó lỡ bị chuyển thành part=3 dù còn options/statements
         if (hasValidTrueFalseStatements(base)) {
             base.part = 2;
             base.type = "true_false";
@@ -1596,86 +1592,93 @@ function rebuildSyncedFingerprintsFromState() {
 }
 
 async function fetchAllQbankQuestionsFromTable(client, onProgress = null) {
-    const pageSize = 1000;
-    const firstRes = await client
-        .from("qbank_questions")
-        .select("*", { count: "exact" })
-        .order("orig_index", { ascending: true })
-        .order("id", { ascending: true })
-        .range(0, pageSize - 1);
-
-    if (firstRes.error) return { ok: false, error: firstRes.error, rows: [] };
-    const firstRows = Array.isArray(firstRes.rows) ? firstRes.rows : (Array.isArray(firstRes.data) ? firstRes.data : []);
-    const totalCount = (typeof firstRes.count === "number" && firstRes.count >= 0) ? firstRes.count : 0;
-
-    if (firstRows.length < pageSize) {
-        if (typeof onProgress === "function") {
-            onProgress(88, `Đang tải từ Supabase: ${firstRows.length.toLocaleString("vi-VN")} câu hỏi...`);
-        }
-        return { ok: true, error: null, rows: firstRows };
-    }
-
-    if (typeof onProgress === "function") {
-        const totalLabel = totalCount > 0 ? totalCount.toLocaleString("vi-VN") : `${firstRows.length.toLocaleString("vi-VN")}+`;
-        onProgress(42, `Đang tải song song từ Supabase: ${firstRows.length.toLocaleString("vi-VN")} / ${totalLabel} câu hỏi...`);
-    }
-
-    const allRows = [...firstRows];
-
-    if (totalCount > pageSize) {
-        const offsets = [];
-        for (let off = pageSize; off < totalCount; off += pageSize) {
-            offsets.push(off);
-        }
-        const batchSize = 4;
-        for (let b = 0; b < offsets.length; b += batchSize) {
-            const batchOffsets = offsets.slice(b, b + batchSize);
-            const batchResults = await Promise.all(
-                batchOffsets.map(off =>
-                    client
-                        .from("qbank_questions")
-                        .select("*")
-                        .order("orig_index", { ascending: true })
-                        .order("id", { ascending: true })
-                        .range(off, off + pageSize - 1)
-                )
-            );
-            for (const res of batchResults) {
-                if (res.error) return { ok: false, error: res.error, rows: [] };
-                if (Array.isArray(res.data) && res.data.length > 0) {
-                    allRows.push(...res.data);
-                }
-            }
-            if (typeof onProgress === "function") {
-                const pct = Math.min(88, 42 + Math.round((allRows.length / totalCount) * 46));
-                onProgress(pct, `Đang tải song song từ Supabase: ${allRows.length.toLocaleString("vi-VN")} / ${totalCount.toLocaleString("vi-VN")} câu hỏi...`);
-            }
-        }
-        return { ok: true, error: null, rows: allRows };
-    }
-
-    // Fallback nếu server không trả count
-    let from = pageSize;
-    let chunkIdx = 1;
-    while (true) {
-        const { data, error } = await client
+    try {
+        const pageSize = 1000;
+        const firstRes = await client
             .from("qbank_questions")
-            .select("*")
+            .select("*", { count: "exact" })
             .order("orig_index", { ascending: true })
             .order("id", { ascending: true })
-            .range(from, from + pageSize - 1);
-        if (error) return { ok: false, error, rows: [] };
-        if (!data || data.length === 0) break;
-        allRows.push(...data);
-        chunkIdx++;
-        if (typeof onProgress === "function") {
-            const pct = Math.min(86, 42 + chunkIdx * 12);
-            onProgress(pct, `Đang tải từ Supabase: ${allRows.length.toLocaleString("vi-VN")} câu hỏi...`);
+            .range(0, pageSize - 1);
+
+        if (!firstRes || firstRes.error) {
+            return { ok: false, error: (firstRes && firstRes.error) || new Error("Query error"), rows: [] };
         }
-        if (data.length < pageSize) break;
-        from += pageSize;
+        const firstRows = Array.isArray(firstRes.rows) ? firstRes.rows : (Array.isArray(firstRes.data) ? firstRes.data : []);
+        const totalCount = (typeof firstRes.count === "number" && firstRes.count >= 0) ? firstRes.count : 0;
+
+        if (firstRows.length < pageSize) {
+            if (typeof onProgress === "function") {
+                onProgress(88, `Đang tải từ Supabase: ${firstRows.length.toLocaleString("vi-VN")} câu hỏi...`);
+            }
+            return { ok: true, error: null, rows: firstRows };
+        }
+
+        if (typeof onProgress === "function") {
+            const totalLabel = totalCount > 0 ? totalCount.toLocaleString("vi-VN") : `${firstRows.length.toLocaleString("vi-VN")}+`;
+            onProgress(42, `Đang tải song song từ Supabase: ${firstRows.length.toLocaleString("vi-VN")} / ${totalLabel} câu hỏi...`);
+        }
+
+        const allRows = [...firstRows];
+
+        if (totalCount > pageSize) {
+            const offsets = [];
+            for (let off = pageSize; off < totalCount; off += pageSize) {
+                offsets.push(off);
+            }
+            const batchSize = 4;
+            for (let b = 0; b < offsets.length; b += batchSize) {
+                const batchOffsets = offsets.slice(b, b + batchSize);
+                const batchResults = await Promise.all(
+                    batchOffsets.map(async (off) => {
+                        return await client
+                            .from("qbank_questions")
+                            .select("*")
+                            .order("orig_index", { ascending: true })
+                            .order("id", { ascending: true })
+                            .range(off, off + pageSize - 1);
+                    })
+                );
+                for (const res of batchResults) {
+                    if (!res || res.error) {
+                        return { ok: false, error: (res && res.error) || new Error("Batch query error"), rows: [] };
+                    }
+                    if (Array.isArray(res.data) && res.data.length > 0) {
+                        allRows.push(...res.data);
+                    }
+                }
+                if (typeof onProgress === "function") {
+                    const pct = Math.min(88, 42 + Math.round((allRows.length / totalCount) * 46));
+                    onProgress(pct, `Đang tải song song từ Supabase: ${allRows.length.toLocaleString("vi-VN")} / ${totalCount.toLocaleString("vi-VN")} câu hỏi...`);
+                }
+            }
+            return { ok: true, error: null, rows: allRows };
+        }
+
+        let from = pageSize;
+        let chunkIdx = 1;
+        while (true) {
+            const { data, error } = await client
+                .from("qbank_questions")
+                .select("*")
+                .order("orig_index", { ascending: true })
+                .order("id", { ascending: true })
+                .range(from, from + pageSize - 1);
+            if (error) return { ok: false, error, rows: [] };
+            if (!data || data.length === 0) break;
+            allRows.push(...data);
+            chunkIdx++;
+            if (typeof onProgress === "function") {
+                const pct = Math.min(86, 42 + chunkIdx * 12);
+                onProgress(pct, `Đang tải từ Supabase: ${allRows.length.toLocaleString("vi-VN")} câu hỏi...`);
+            }
+            if (data.length < pageSize) break;
+            from += pageSize;
+        }
+        return { ok: true, error: null, rows: allRows };
+    } catch (err) {
+        return { ok: false, error: err, rows: [] };
     }
-    return { ok: true, error: null, rows: allRows };
 }
 
 async function syncQbankTreeToCloud() {
@@ -1941,15 +1944,29 @@ async function loadQbankDraftState(onProgress = null) {
 
     const client = getQbankSupabaseClient();
 
-    // Khởi động đọc IndexedDB song song cùng với truy vấn Supabase để tiết kiệm ~30-45% thời gian chờ
-    const idbPromise = (typeof examIndexedDB !== "undefined")
-        ? examIndexedDB.getItem("exam_states", "qbank_draft_state_v1").catch(() => null)
-        : Promise.resolve(null);
+    // Bọc bằng async IIFE + try/catch chuẩn (tránh lỗi PostgrestFilterBuilder không có .catch())
+    const idbPromise = (async () => {
+        if (typeof examIndexedDB === "undefined") return null;
+        try {
+            return await examIndexedDB.getItem("exam_states", "qbank_draft_state_v1");
+        } catch (e) {
+            return null;
+        }
+    })();
 
     const cloudPromise = client
         ? Promise.all([
-            fetchAllQbankQuestionsFromTable(client, onProgress).catch(err => ({ ok: false, error: err, rows: [] })),
-            client.from("app_key_values").select("key, value").in("key", [QBANK_CLOUD_TREE_KEY, QBANK_CLOUD_META_KEY, QBANK_CLOUD_DRAFT_KEY]).catch(() => ({ data: [] }))
+            fetchAllQbankQuestionsFromTable(client, onProgress),
+            (async () => {
+                try {
+                    return await client
+                        .from("app_key_values")
+                        .select("key, value")
+                        .in("key", [QBANK_CLOUD_TREE_KEY, QBANK_CLOUD_META_KEY, QBANK_CLOUD_DRAFT_KEY]);
+                } catch (e) {
+                    return { data: [] };
+                }
+            })()
         ])
         : Promise.resolve(null);
 
@@ -2109,10 +2126,14 @@ async function loadQbankDraftState(onProgress = null) {
                         await writeQbankDraftLocalStorages(qbankState.draftUpdatedAt);
                         const migrated = await syncQbankDraftToCloud();
                         if (migrated) {
-                            client.from("app_key_values").upsert({
-                                key: QBANK_CLOUD_DRAFT_KEY,
-                                value: { migratedToTable: true, updatedAt: qbankState.draftUpdatedAt }
-                            }, { onConflict: "key" }).then(() => {});
+                            (async () => {
+                                try {
+                                    await client.from("app_key_values").upsert({
+                                        key: QBANK_CLOUD_DRAFT_KEY,
+                                        value: { migratedToTable: true, updatedAt: qbankState.draftUpdatedAt }
+                                    }, { onConflict: "key" });
+                                } catch (e) {}
+                            })();
                             showQbankToast(`🚀 Đã di trú tự động ${legacyQuestions.length} câu sang bảng riêng qbank_questions!`, "success");
                         }
                     } else if (hasLocalData) {
@@ -2554,6 +2575,7 @@ async function openQbankCreatorModal(options = {}) {
         );
     }
 
+    let hadLoadError = false;
     try {
         if (!options || !options.skipDraftReload) {
             await loadQbankDraftState((pct, label) => {
@@ -2562,7 +2584,14 @@ async function openQbankCreatorModal(options = {}) {
         } else {
             if (typeof updateQbankProgressBar === "function") updateQbankProgressBar(75, "Đang sắp xếp ma trận câu hỏi...");
         }
+    } catch (err) {
+        hadLoadError = true;
+        console.error("Lỗi khi nạp Ngân hàng đề:", err);
+        ensureQbankPendingExamsIntegrity();
+        recomputeAllMatrixIds();
+    }
 
+    try {
         if (typeof updateQbankProgressBar === "function") updateQbankProgressBar(96, "Đang dựng cây thư mục & phân trang...");
 
         if (typeof syncAssignModeButtonsUI === "function") syncAssignModeButtonsUI();
@@ -2592,7 +2621,7 @@ async function openQbankCreatorModal(options = {}) {
         if (typeof finishQbankProgressBar === "function") {
             const elapsedSec = ((performance.now() - loadStartTime) / 1000).toFixed(2);
             const totalQ = (qbankState.rawQuestions || []).length;
-            finishQbankProgressBar(totalQ, elapsedSec);
+            finishQbankProgressBar(totalQ, elapsedSec, hadLoadError);
         }
 
         if (_qbankAutoDriveLaunchTimer) clearTimeout(_qbankAutoDriveLaunchTimer);
@@ -2602,7 +2631,8 @@ async function openQbankCreatorModal(options = {}) {
                 runAutoBackupAllQbankImagesToDrive({ autoTriggered: true });
             }
         }, 1800);
-    } catch (err) {
+    } catch (renderErr) {
+        console.error("Lỗi khi dựng giao diện Ngân hàng đề:", renderErr);
         if (typeof finishQbankProgressBar === "function") {
             finishQbankProgressBar((qbankState.rawQuestions || []).length, "0.00", true);
         }
