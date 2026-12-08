@@ -3,14 +3,10 @@
 // MODULE 2/4 CỦA HỆ THỐNG NGÂN HÀNG ĐỀ:
 // - CỘT 1: CÂY THƯ MỤC KIẾN THỨC, NÚT ẨN/HIỆN NÚT CHỨC NĂNG & MA TRẬN 16 Ô
 // - CỘT 2:
-//   + NÚT "📥 Upload file JSON đề" XÒE RA 4 KHO CHỜ XẾP (TỰ DỰNG BẢNG ĐẸP + LỌC PLACEHOLDER + KHUNG CHỜ ẢNH TÔ MÀU)
-//   + NÚT "☁️ Lưu tự động" LƯU NGẦM TOÀN BỘ ẢNH NGÂN HÀNG LÊN GOOGLE DRIVE QUA GAS
-//   + HIỂN THỊ ID MÃ HÓA CỦA CÂU HỎI TRÊN TIÊU ĐỀ (BỎ NÚT ĐÃ LƯU NGẦM LÊN DRIVE)
-//   + DUYỆT THƯ MỤC 3 CẤP + NÚT BACK + PHÂN TRANG TÙY CHỈNH SỐ CÂU / TRANG
-//   + Ô TÌM KIẾM NHANH THEO TỪ KHÓA / MÃ ID / NGUỒN ĐỀ NGAY TRÊN THANH ĐỀ GỐC
-//   + NÚT "✏️ Sửa" TRỰC TIẾP TRÊN TỪNG CÂU HỎI (MỞ SỬA ĐỀ CHIA ĐÔI TẠI ĐÚNG CÂU ĐÓ)
-//   + UPLOAD ẢNH 2 TẦNG (CLOUDINARY + NGẦM GOOGLE DRIVE) GHI ĐÈ SẠCH ẢNH CŨ & NÚT "🖼️ Chi tiết ảnh"
-//   + HIỂN THỊ CHỮ C / B / D / C+D / B+D Ở GÓC TRÊN BÊN PHẢI NGAY NGOÀI ẢNH
+//   + NÚT "📥 Upload file JSON đề" XÒE RA 4 KHO CHỜ XẾP (HIỂN THỊ GIỜ, NGÀY UPLOAD ĐỀ)
+//   + SỬA CHUẨN CHUYỂN ĐỀ TỪ LỚP THI VỀ KHO CHỜ XẾP (CHỐNG NHẬN NHẦM TẤT CẢ THÀNH PHẦN 3)
+//   + XẾP LẠI THỨ TỰ NHÃN ĐẦU MỖI CÂU: ID... -> BÀI ...\PHẦN ...\MỨC ĐỘ -> 🆔 ...
+//   + TỐI ƯU RENDER NHANH MƯỢT (BỎ TÍNH LẠI MA TRẬN DƯ THỪA KHI ĐỔI TRANG / TÌM KIẾM)
 // =========================================================
 
 let _qbankLeafHoverTimer = null;
@@ -101,7 +97,6 @@ function cancelLeafAutoExpandTimer() {
     _qbankLeafHoverFolderId = null;
 }
 
-// Tự động kiểm tra & nạp dự phòng qbank-image-backup.js nếu trình duyệt bị cache cũ
 let _ensureBackupModulePromise = null;
 function ensureQbankImageBackupModuleLoaded() {
     if (typeof window.backupExistingImageToDrive === "function" && typeof window.uploadDualQuestionImage === "function") {
@@ -410,7 +405,10 @@ function findClassItemFallback(categoryId, itemId, quizId) {
 function normalizeQuestionAnswerOnTransfer(q) {
     if (!q) return;
     const letters = ["A", "B", "C", "D"];
-    const part = getQbankQuestionPart(q);
+    // Chữa lành phân loại trước (dựa vào cấu trúc options/statements thực tế, chống nhận nhầm Phần 3)
+    const part = (typeof repairMisclassifiedQuestionPart === "function")
+        ? repairMisclassifiedQuestionPart(q, { forceCheck: true })
+        : getQbankQuestionPart(q);
     q.level = (typeof normalizeQbankLevel === "function") ? normalizeQbankLevel(q.level) : (q.level || "nb");
 
     if (part === 1) {
@@ -566,14 +564,27 @@ async function executeTransferClassExamToKho(quizId, categoryId, itemId, targetK
         const candidateIds = Array.from(new Set([quizId, itemId].filter(v => v && String(v).trim() !== "")));
         for (const idVal of candidateIds) {
             const { data, error } = await client.from("quizzes").select("*").eq("id", idVal).maybeSingle();
-            if (!error && data && Array.isArray(data.questions) && data.questions.length > 0) { quizRecord = data; break; }
+            if (!error && data) {
+                let parsedQs = data.questions;
+                if (typeof parsedQs === "string") {
+                    try { parsedQs = JSON.parse(parsedQs); } catch (e) { parsedQs = []; }
+                }
+                if (Array.isArray(parsedQs) && parsedQs.length > 0) {
+                    quizRecord = { ...data, questions: parsedQs };
+                    break;
+                }
+            }
         }
         if (!quizRecord) throw new Error("Không tìm thấy dữ liệu câu hỏi của đề thi này trên Supabase!");
 
         const fallbackItem = findClassItemFallback(categoryId, itemId, quizId);
         const examTitle = (quizRecord.title && String(quizRecord.title).trim()) || (fallbackItem && fallbackItem.title && String(fallbackItem.title).trim()) || `Đề thi ${quizId}`;
         const rawQuestions = Array.isArray(quizRecord.questions) ? quizRecord.questions : [];
-        const rawImages = (quizRecord.images && typeof quizRecord.images === "object") ? quizRecord.images : {};
+        let rawImages = quizRecord.images;
+        if (typeof rawImages === "string") {
+            try { rawImages = JSON.parse(rawImages); } catch (e) { rawImages = {}; }
+        }
+        rawImages = (rawImages && typeof rawImages === "object") ? rawImages : {};
 
         await loadQbankDraftState();
 
@@ -587,6 +598,7 @@ async function executeTransferClassExamToKho(quizId, categoryId, itemId, targetK
             title: examTitle,
             khoId: targetKhoId,
             createdAt: nowTs,
+            uploadedAt: nowTs,
             sourceQuizId: quizRecord.id || quizId || "",
             sourceCategoryId: categoryId || ""
         };
@@ -619,6 +631,7 @@ async function executeTransferClassExamToKho(quizId, categoryId, itemId, targetK
             q.pendingKhoId = targetKhoId;
             q.folderId = null; q.folderName = ""; q.matrixId = ""; q.matrixSeq = 0; q.matrixPathSlug = ""; q.rootClassId = "";
             delete q.assignedAt;
+            delete q._userExplicitPart3;
             q.level = (typeof normalizeQbankLevel === "function") ? normalizeQbankLevel(q.level) : (q.level || "nb");
             normalizeQuestionAnswerOnTransfer(q);
             if (typeof normalizeQbankQuestionTables === "function") normalizeQbankQuestionTables(q);
@@ -971,6 +984,7 @@ async function importFilesIntoPendingKho(fileList, khoId) {
             title: itemBatch.examTitle,
             khoId: khoId,
             createdAt: ts,
+            uploadedAt: ts,
             sourceQuizId: "",
             sourceCategoryId: ""
         };
@@ -1001,6 +1015,7 @@ async function importFilesIntoPendingKho(fileList, khoId) {
             q.pendingKhoId = khoId;
             q.folderId = null; q.folderName = ""; q.matrixId = ""; q.matrixSeq = 0; q.matrixPathSlug = ""; q.rootClassId = "";
             delete q.assignedAt;
+            delete q._userExplicitPart3;
             q.level = (typeof normalizeQbankLevel === "function") ? normalizeQbankLevel(q.level) : (q.level || "nb");
             normalizeQuestionAnswerOnTransfer(q);
             if (typeof normalizeQbankQuestionTables === "function") normalizeQbankQuestionTables(q);
@@ -1056,7 +1071,6 @@ async function importFilesIntoPendingKho(fileList, khoId) {
     }
     showQbankToast(`✅ Đã nạp ${parsedBatch.length} đề (${totalImportedQ} câu) vào ${khoMeta.name}!`, "success");
 
-    // Tự động đẩy ngầm các ảnh mới nạp lên Google Drive 5TB nếu chưa có trên Drive
     setTimeout(() => {
         if (!_autoBackupRunning && getQbankQuestionsNeedingDriveBackup(false).length > 0) {
             runAutoBackupAllQbankImagesToDrive({ autoTriggered: true });
@@ -1151,6 +1165,7 @@ function deletePendingExam(examId, event) {
         qbankState.pendingNav = { mode: "kho", khoId: ex.khoId, examId: null };
     }
 
+    ensureQbankPendingExamsIntegrity();
     recomputeAllMatrixIds();
     saveQbankDraftState(false);
     updateQbankDeleteSelectedButtonUI();
@@ -1612,10 +1627,12 @@ function mutateQuestionMatrix(qId, folderId, part, level, assignedTimestamp = nu
 
     if (targetPart === 1) {
         q.type = "multiple_choice"; q.part = 1; q.isPart4 = false;
+        delete q._userExplicitPart3;
         if (!Array.isArray(q.options) || q.options.length === 0) q.options = ["Phương án A", "Phương án B", "Phương án C", "Phương án D"];
         if (q.correct === undefined || q.correct === null) q.correct = 0;
     } else if (targetPart === 2) {
         q.type = "true_false"; q.part = 2; q.isPart4 = false;
+        delete q._userExplicitPart3;
         if (!Array.isArray(q.statements) || q.statements.length === 0) {
             q.statements = [
                 { id: "a", statement: "", correct: true },
@@ -1626,11 +1643,13 @@ function mutateQuestionMatrix(qId, folderId, part, level, assignedTimestamp = nu
         }
     } else if (targetPart === 3) {
         q.type = "short_answer"; q.part = 3; q.isPart4 = false;
+        q._userExplicitPart3 = true;
         if (q.correctAnswer === undefined || q.correctAnswer === null) {
             q.correctAnswer = q.correct !== undefined ? String(q.correct) : "0";
         }
     } else if (targetPart === 4) {
         q.type = "short_answer"; q.part = 4; q.isPart4 = true;
+        delete q._userExplicitPart3;
         if (q.correctAnswer === undefined || q.correctAnswer === null) {
             q.correctAnswer = q.correct !== undefined ? String(q.correct) : "0";
         }
@@ -2317,12 +2336,14 @@ function buildPendingNavBarHtml(mode, khoId, examId) {
     } else if (mode === "exam" && ex) {
         const km = getPendingKhoMeta(ex.khoId);
         const visibleCount = getFilteredAndSortedQuestions().length;
+        const uploadTimeStr = (typeof formatPendingExamUploadTime === "function") ? formatPendingExamUploadTime(ex) : "";
         crumbsHtml = `
             <button type="button" class="qbank-pending-crumb-link" onclick="openPendingRootFolder(event)">🏠 Gốc</button>
             <span class="qbank-pending-crumb-sep">›</span>
             <button type="button" class="qbank-pending-crumb-link" style="color:${km.color};" onclick="openPendingKhoFolder('${safeQbankJsArg(km.id)}', event)">${km.icon} ${escapeQbankHtml(km.shortName)}</button>
             <span class="qbank-pending-crumb-sep">›</span>
             <span class="qbank-pending-crumb-current" title="${escapeQbankAttr(ex.title)}">📄 ${escapeQbankHtml(ex.title)}</span>
+            ${uploadTimeStr ? `<span class="qbank-pending-time-pill" title="Giờ, ngày tháng đã upload lên kho">🕒 ${escapeQbankHtml(uploadTimeStr)}</span>` : ""}
         `;
         rightActionsHtml = `
             <button type="button" class="btn-qbank-nav-mini is-select" onclick="selectAllQuestionsInActivePendingExam(true)">☑️ Chọn hết (${visibleCount})</button>
@@ -2392,10 +2413,15 @@ function renderPendingKhoView(container, khoId) {
             const safeExamId = safeQbankJsArg(ex.id);
             const isFirst = (idx === 0);
             const isLast = (idx === examsInKho.length - 1);
+            const uploadTimeStr = (typeof formatPendingExamUploadTime === "function") ? formatPendingExamUploadTime(ex) : "";
 
             const statusPill = isDone
                 ? `<span class="qbank-pending-progress-pill is-done">✅ Xếp xong 100%</span>`
                 : `<span class="qbank-pending-progress-pill is-pending">📥 Chờ xếp: ${unassigned} câu</span>`;
+
+            const uploadTimePill = uploadTimeStr
+                ? `<span class="qbank-pending-time-pill" title="Giờ, ngày tháng đã upload lên kho">🕒 Upload: ${escapeQbankHtml(uploadTimeStr)}</span>`
+                : "";
 
             return `
                 <div class="qbank-pending-exam-card ${isDone ? "is-completed" : ""}" id="pending-exam-card-${escapeQbankAttr(ex.id)}">
@@ -2406,6 +2432,7 @@ function renderPendingKhoView(container, khoId) {
                             <div class="qbank-pending-exam-meta">
                                 ${statusPill}
                                 <span class="qbank-pending-count-text">Chờ xếp: <b>${unassigned}</b> • Đã xếp: <b style="color:#16a34a;">${assigned}</b> / Tổng: <b>${total}</b> câu</span>
+                                ${uploadTimePill}
                             </div>
                         </div>
                     </div>
@@ -2451,6 +2478,17 @@ function copyEncodedQuestionIdFallback(qId) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(val).then(() => {
             showQbankToast(`📋 Đã copy ID mã hóa: ${val}`, "success");
+        }).catch(() => {});
+    }
+}
+
+function copyQbankMatrixId(qId) {
+    const q = (qbankState.rawQuestions || []).find(x => x && String(x.id) === String(qId));
+    const val = (q && q.matrixId) ? String(q.matrixId) : "";
+    if (!val) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(val).then(() => {
+            showQbankToast(`📋 Đã copy mã ID: ${val}`, "success");
         }).catch(() => {});
     }
 }
@@ -2653,7 +2691,6 @@ function renderQbankCardHtml(q, idx) {
                </div>`
             : "");
 
-    // Đã bỏ nút "🔄 Tải lại ảnh" ở thanh bên ngoài (đưa vào trong bảng "🌐 Nguồn" với tên "🔄 Làm mới ảnh")
     const uploaderHtml = `
         <div class="qbank-img-tool-zone" id="zone-qbank-${escapeQbankAttr(q.id)}" tabindex="0" title="Bấm vào đây rồi ấn Ctrl+V để dán ảnh" style="display:flex; align-items:center; flex-wrap:wrap; gap:5px; background:#f8fafc; padding:3px 6px; border-radius:5px; border:1px dashed #cbd5e1; margin-top:4px;">
             <span style="font-size:10.5px; font-weight:800; color:#475569;">🖼️ Ảnh:</span>
@@ -2678,16 +2715,25 @@ function renderQbankCardHtml(q, idx) {
     }
 
     const explainHtml = q.explanation ? `<div style="font-size:11px; color:#78350f; background:#fffbeb; padding:4px 6px; border-radius:5px; border-left:3px solid #f59e0b; margin-top:4px;">💡 <b>Lời giải:</b> ${q.explanation}</div>` : "";
-    const folderTag = q.folderName ? `<span style="font-size:10px; color:#16a34a; background:#dcfce7; padding:1px 5px; border-radius:5px; border:1px solid #bbf7d0;">📁 ${escapeQbankHtml(q.folderName)}</span>` : "";
     const unassignBtnHtml = isAssigned ? `<button type="button" class="btn-soide-mini" style="background:#fff7ed; color:#c2410c; border:1px solid #fdba74;" onclick="unassignQbankQuestion('${safeQId}')">↩️ Bỏ xếp</button>` : "";
+
+    // THỨ TỰ NÚT TIÊU ĐỀ CHUẨN THEO YÊU CẦU:
+    // 1. Đầu tiên: ID.L11-Ch7-Bai22-P1-Nhận biết-C2024 (hoặc Câu X • Chưa xếp)
+    // 2. Tiếp theo: Bài 22. Hai đường thẳng vuông góc\Phần 1\Nhận biết
+    // 3. Tiếp theo: ID mã hóa (qb_...)
+    const pathBreadcrumbText = (isAssigned && q.folderName)
+        ? `${q.folderName}\\Phần ${p}\\${levelText}`
+        : `Phần ${p}\\${levelText}`;
+    const pathBreadcrumbTitle = (isAssigned && q.folderName)
+        ? `${q.folderName}\\Phần ${p}\\${levelText}`
+        : `Phần ${p}\\${levelText}`;
 
     return `
         <div class="qbank-q-card ${isAssigned ? "is-assigned-card" : ""} ${isChecked ? "selected" : ""}" id="qbank-card-${escapeQbankAttr(q.id)}" draggable="true" ondragstart="handleQuestionDragStart(event, '${safeQId}')" ondragend="handleQuestionDragEnd()">
             <div class="qbank-q-header">
-                <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
-                    <span class="qbank-q-id-badge ${isAssigned ? "is-assigned" : "is-unassigned"}">${escapeQbankHtml(displayIdText)}</span>
-                    <span style="font-size:10.5px; font-weight:800; color:#059669; border:1px solid #10b981; padding:1px 5px; border-radius:5px; background:#ecfdf5;">Phần ${p} • ${levelText}</span>
-                    ${folderTag}
+                <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; min-width:0;">
+                    <span class="qbank-q-id-badge ${isAssigned ? "is-assigned" : "is-unassigned"}" ${isAssigned ? `onclick="event.stopPropagation(); copyQbankMatrixId('${safeQId}')" title="Bấm để sao chép mã ID"` : ""}>${escapeQbankHtml(displayIdText)}</span>
+                    <span class="qbank-q-path-badge ${isAssigned ? "is-assigned" : ""}" title="${escapeQbankAttr(pathBreadcrumbTitle)}">${isAssigned ? "📁 " : ""}${escapeQbankHtml(pathBreadcrumbText)}</span>
                     ${headerDriveBadgeHtml}
                 </div>
                 <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
@@ -2706,8 +2752,6 @@ function renderQbankCardHtml(q, idx) {
 
 function renderQbankQuestions() {
     ensureWaitingImageBoxStyleInDOM();
-    ensureQbankPendingExamsIntegrity();
-    recomputeAllMatrixIds();
     renderQbankHeaderAndMidExamTitle();
     ensureQbankMidSearchBarInDOM();
     ensureQbankDriveSyncBannerInDOM();
@@ -2727,14 +2771,14 @@ function renderQbankQuestions() {
     if (!qbankState.activeFilter.folderId && !hasPartOrLevelFilter) {
         if (nav.mode === "root") {
             ++_qbMidRenderToken;
-            if (window.MathJax && MathJax.typesetClear) { try { MathJax.typesetClear([container]); } catch (e) {} }
+            if (container.firstChild && window.MathJax && MathJax.typesetClear) { try { MathJax.typesetClear([container]); } catch (e) {} }
             if (typeof renderQbankPaginationFooter === "function") renderQbankPaginationFooter(0, 1, currentPageSizeFallback);
             renderPendingRootView(container);
             return;
         }
         if (nav.mode === "kho" && nav.khoId) {
             ++_qbMidRenderToken;
-            if (window.MathJax && MathJax.typesetClear) { try { MathJax.typesetClear([container]); } catch (e) {} }
+            if (container.firstChild && window.MathJax && MathJax.typesetClear) { try { MathJax.typesetClear([container]); } catch (e) {} }
             if (typeof renderQbankPaginationFooter === "function") renderQbankPaginationFooter(0, 1, currentPageSizeFallback);
             renderPendingKhoView(container, nav.khoId);
             return;
@@ -2746,7 +2790,7 @@ function renderQbankQuestions() {
         ? buildPendingNavBarHtml(nav.mode, nav.khoId, nav.examId)
         : "";
 
-    if (window.MathJax && MathJax.typesetClear) {
+    if (container.firstChild && window.MathJax && MathJax.typesetClear) {
         try { MathJax.typesetClear([container]); } catch (e) {}
     }
 
@@ -3235,7 +3279,6 @@ async function uploadQBankImage(file, qId, imgKey) {
     _autoBackupFailedIdsThisSession.delete(String(qId));
     setStatus("⏳ Đang ghi đè ảnh...", "#0284c7");
 
-    // Xóa sạch trạng thái thử tải / cache lỗi cũ trên thẻ <img> (nếu đang tồn tại)
     const oldImgEl = document.getElementById(`qbank-img-el-${qId}`);
     if (oldImgEl) {
         delete oldImgEl.dataset.qimgTriedUrls;
@@ -3246,7 +3289,6 @@ async function uploadQBankImage(file, qId, imgKey) {
     const effectiveKey = imgKey || q.imageKey || `img_q_${q.id}`;
     const oldKey = q.imageKey ? String(q.imageKey) : "";
 
-    // Ghi đè sạch toàn bộ nguồn ảnh cũ trước khi tải ảnh mới lên
     if (typeof window.resetOldImageFieldsBeforeReplace === "function") {
         window.resetOldImageFieldsBeforeReplace(q, effectiveKey);
     } else {
@@ -3648,6 +3690,7 @@ window.backupSingleQbankImageToDrive = backupSingleQbankImageToDrive;
 window.deleteQBankImg = deleteQBankImg;
 window.dismissQBankWaitingBox = dismissQBankWaitingBox;
 window.copyEncodedQuestionIdFallback = copyEncodedQuestionIdFallback;
+window.copyQbankMatrixId = copyQbankMatrixId;
 window.buildHeaderDriveStatusBadgeHtml = buildHeaderDriveStatusBadgeHtml;
 window.buildDriveBackupBadgeHtml = buildDriveBackupBadgeHtml;
 window.showDriveSavedInfoToast = showDriveSavedInfoToast;
