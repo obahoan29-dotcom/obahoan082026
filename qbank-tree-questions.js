@@ -9,7 +9,7 @@
 //   + DUYỆT THƯ MỤC 3 CẤP + NÚT BACK + PHÂN TRANG TÙY CHỈNH SỐ CÂU / TRANG
 //   + Ô TÌM KIẾM NHANH THEO TỪ KHÓA / MÃ ID / NGUỒN ĐỀ NGAY TRÊN THANH ĐỀ GỐC
 //   + NÚT "✏️ Sửa" TRỰC TIẾP TRÊN TỪNG CÂU HỎI (MỞ SỬA ĐỀ CHIA ĐÔI TẠI ĐÚNG CÂU ĐÓ)
-//   + UPLOAD ẢNH 2 TẦNG (CLOUDINARY + NGẦM LƯU BẮT BUỘC GOOGLE DRIVE) & NÚT "🔗 Xem đường dẫn"
+//   + UPLOAD ẢNH 2 TẦNG (CLOUDINARY + NGẦM LƯU BẮT BUỘC GOOGLE DRIVE) GHI ĐÈ SẠCH ẢNH CŨ & NÚT "🔗 Xem đường dẫn"
 //   + HIỂN THỊ CHỮ C / B / D / C+D / B+D Ở GÓC TRÊN BÊN PHẢI NGAY NGOÀI ẢNH
 // =========================================================
 
@@ -2557,16 +2557,47 @@ function updateCardDriveBadgeInDOM(qId, qObj) {
 function syncDriveMetadataToAllActiveStores(qId, sourceQ) {
     if (!sourceQ) return;
     const idStr = String(qId);
-    const fields = ["imageUrl", "imageCloudinaryUrl", "imageImgbbUrl", "imageKey", "imageBackupUrl", "imageDriveFileId", "imageDriveUrl", "imageDriveFolderUrl", "imageDrivePath", "imageDriveFilename", "imageBackedUpAt"];
+    const fields = [
+        "imageUrl",
+        "imageCloudinaryUrl",
+        "imageImgbbUrl",
+        "imageKey",
+        "imageBackupUrl",
+        "imageDriveFileId",
+        "imageDriveUrl",
+        "imageDriveFolderUrl",
+        "imageDrivePath",
+        "imageDriveFilename",
+        "imageBackedUpAt",
+        "imageLockId",
+        "_imgLocked",
+        "preferredImageSource",
+        "imageZoom"
+    ];
+
+    const copyFieldsInto = (targetQ) => {
+        if (!targetQ || targetQ === sourceQ) return;
+        fields.forEach(f => {
+            if (sourceQ[f] !== undefined) targetQ[f] = sourceQ[f];
+            else delete targetQ[f];
+        });
+        if (sourceQ.imageSources && typeof sourceQ.imageSources === "object") {
+            targetQ.imageSources = { ...sourceQ.imageSources };
+        } else {
+            delete targetQ.imageSources;
+        }
+        if (sourceQ._isReplacingImage) targetQ._isReplacingImage = true;
+        else delete targetQ._isReplacingImage;
+    };
 
     const qInBank = (qbankState.rawQuestions || []).find(x => x && String(x.id) === idStr);
     if (qInBank && qInBank !== sourceQ) {
-        fields.forEach(f => { if (sourceQ[f] !== undefined) qInBank[f] = sourceQ[f]; });
+        copyFieldsInto(qInBank);
     }
     if (typeof qbankMidEditState !== "undefined" && Array.isArray(qbankMidEditState.questions)) {
         const qInMid = qbankMidEditState.questions.find(x => x && String(x.id) === idStr);
         if (qInMid && qInMid !== sourceQ) {
-            fields.forEach(f => { if (sourceQ[f] !== undefined) qInMid[f] = sourceQ[f]; });
+            copyFieldsInto(qInMid);
         }
     }
     if (typeof rebuildQbankImagesBackupMap === "function") {
@@ -2622,13 +2653,13 @@ function renderQbankCardHtml(q, idx) {
                </div>`
             : "");
 
+    // Đã bỏ nút "🔄 Tải lại ảnh" ở thanh bên ngoài (đưa vào trong bảng "🌐 Nguồn" với tên "🔄 Làm mới ảnh")
     const uploaderHtml = `
         <div class="qbank-img-tool-zone" id="zone-qbank-${escapeQbankAttr(q.id)}" tabindex="0" title="Bấm vào đây rồi ấn Ctrl+V để dán ảnh" style="display:flex; align-items:center; flex-wrap:wrap; gap:5px; background:#f8fafc; padding:3px 6px; border-radius:5px; border:1px dashed #cbd5e1; margin-top:4px;">
             <span style="font-size:10.5px; font-weight:800; color:#475569;">🖼️ Ảnh:</span>
             <button type="button" class="btn-qbank-img" onclick="triggerQBankPaste('${safeQId}', '${safeQbankJsArg(imgKey)}')">📋 Dán (Ctrl+V)</button>
             <input type="file" id="file-qbank-${escapeQbankAttr(q.id)}" accept="image/*" style="display:none;" onchange="handleQBankImgSelect(this, '${safeQId}', '${safeQbankJsArg(imgKey)}')">
-            <button type="button" class="btn-qbank-img" style="background:#f1f5f9; color:#475569; border:1px solid #cbd5e1;" onclick="document.getElementById('file-qbank-${safeQId}').click()">📁 Tệp</button>
-            ${hasAnyImgOrDrive ? `<button type="button" class="btn-qbank-img" style="background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc;" onclick="reloadQBankImg('${safeQId}')" title="Truy cập Google Drive / làm mới lại hình ảnh của câu này">🔄 Tải lại ảnh</button>` : ""}
+            <button type="button" class="btn-qbank-img" style="background:#f1f5f9; color:#475569; border:1px solid #cbd5e1;" onclick="triggerQBankFileSelect('${safeQId}')" title="Chọn tệp ảnh mới để chèn hoặc ghi đè ảnh hiện có (cập nhật ngay lên Cloudinary & Google Drive)">📁 Tệp</button>
             ${driveBadgeHtml}
             ${hasAnyImgOrDrive ? `<button type="button" class="btn-qbank-img" style="background:#fee2e2; color:#dc2626;" onclick="deleteQBankImg('${safeQId}', '${safeQbankJsArg(imgKey)}')">🗑 Xóa</button>` : ""}
             <span id="status-qbank-${escapeQbankAttr(q.id)}" style="font-size:10px; font-weight:800; margin-left:auto;"></span>
@@ -3062,6 +3093,13 @@ function triggerQBankPaste(qId, imgKey) {
     showQbankToast("📋 Hãy bấm phím Ctrl + V để dán ảnh chụp vào câu này!", "info");
 }
 
+function triggerQBankFileSelect(qId) {
+    const input = document.getElementById(`file-qbank-${qId}`);
+    if (!input) return;
+    input.value = "";
+    input.click();
+}
+
 function compressQbankImageToBase64(file, maxDimension = 1600, quality = 0.86) {
     if (typeof window.compressImageSmartForBackup === "function") {
         return window.compressImageSmartForBackup(file, maxDimension, quality);
@@ -3172,7 +3210,13 @@ document.addEventListener("paste", function(e) {
     }
 });
 
-function handleQBankImgSelect(input, qId, imgKey) { if (input.files && input.files[0]) uploadQBankImage(input.files[0], qId, imgKey); }
+function handleQBankImgSelect(input, qId, imgKey) {
+    if (input && input.files && input.files[0]) {
+        const file = input.files[0];
+        input.value = "";
+        uploadQBankImage(file, qId, imgKey);
+    }
+}
 
 async function uploadQBankImage(file, qId, imgKey) {
     const stEl = document.getElementById(`status-qbank-${qId}`);
@@ -3189,27 +3233,87 @@ async function uploadQBankImage(file, qId, imgKey) {
 
     await ensureQbankImageBackupModuleLoaded();
     _autoBackupFailedIdsThisSession.delete(String(qId));
-    setStatus("⏳ Đang tải ảnh...", "#0284c7");
+    setStatus("⏳ Đang ghi đè ảnh...", "#0284c7");
+
+    // Xóa sạch trạng thái thử tải / cache lỗi cũ trên thẻ <img> (nếu đang tồn tại)
+    const oldImgEl = document.getElementById(`qbank-img-el-${qId}`);
+    if (oldImgEl) {
+        delete oldImgEl.dataset.qimgTriedUrls;
+        delete oldImgEl.dataset.gasTried;
+        delete oldImgEl.dataset.imgSourceOverride;
+    }
+
+    const effectiveKey = imgKey || q.imageKey || `img_q_${q.id}`;
+    const oldKey = q.imageKey ? String(q.imageKey) : "";
+
+    // Ghi đè sạch toàn bộ nguồn ảnh cũ trước khi tải ảnh mới lên
+    if (typeof window.resetOldImageFieldsBeforeReplace === "function") {
+        window.resetOldImageFieldsBeforeReplace(q, effectiveKey);
+    } else {
+        q._isReplacingImage = true;
+        q.imageUrl = "";
+        q.imageCloudinaryUrl = "";
+        q.imageImgbbUrl = "";
+        q.imageBackupUrl = "";
+        q.imageDriveFileId = "";
+        q.imageDriveUrl = "";
+        q.imageDriveFolderUrl = "";
+        q.imageDrivePath = "";
+        q.imageDriveFilename = "";
+        q.preferredImageSource = "auto";
+        delete q.imageSources;
+        delete q.imageBackedUpAt;
+    }
+    if (qbankState.imagesMap && oldKey && oldKey !== effectiveKey) {
+        delete qbankState.imagesMap[oldKey];
+    }
 
     try {
         if (typeof window.uploadDualQuestionImage === "function") {
             const folderContextName = resolveQuestionTargetFolderNameForDrive(q);
             const res = await window.uploadDualQuestionImage(file, q, {
                 contextTitle: folderContextName,
-                imgKey: imgKey,
+                imgKey: effectiveKey,
                 onStatus: (msg) => setStatus(msg, "#0284c7"),
                 onBackupComplete: (updatedQ, driveRes) => {
+                    const liveQ = (qbankState.rawQuestions || []).find(x => x && String(x.id) === String(qId)) || updatedQ;
+                    if (liveQ && updatedQ && liveQ !== updatedQ) {
+                        liveQ.imageBackupUrl = updatedQ.imageBackupUrl || "";
+                        liveQ.imageDriveFileId = updatedQ.imageDriveFileId || "";
+                        liveQ.imageDriveUrl = updatedQ.imageDriveUrl || "";
+                        liveQ.imageDriveFolderUrl = updatedQ.imageDriveFolderUrl || "";
+                        liveQ.imageDrivePath = updatedQ.imageDrivePath || "";
+                        liveQ.imageDriveFilename = updatedQ.imageDriveFilename || "";
+                        liveQ.imageBackedUpAt = updatedQ.imageBackedUpAt || Date.now();
+                        liveQ.imageCloudinaryUrl = updatedQ.imageCloudinaryUrl || liveQ.imageCloudinaryUrl || "";
+                        liveQ.imageUrl = updatedQ.imageUrl || liveQ.imageUrl || "";
+                    }
+                    if (liveQ) {
+                        delete liveQ._isReplacingImage;
+                        liveQ._driveBackingUp = false;
+                        liveQ._driveJustSaved = true;
+                        liveQ._driveSaveFailed = false;
+                        if (window.QImgHelper && typeof window.QImgHelper.syncQuestionSourcesFields === "function") {
+                            window.QImgHelper.syncQuestionSourcesFields(liveQ, qbankState.imagesMap);
+                        }
+                    }
+
                     if (!qbankState.imagesMap || typeof qbankState.imagesMap !== "object") qbankState.imagesMap = {};
-                    if (updatedQ.imageUrl) qbankState.imagesMap[imgKey] = updatedQ.imageUrl;
-                    syncDriveMetadataToAllActiveStores(qId, updatedQ);
+                    if (liveQ && liveQ.imageUrl) qbankState.imagesMap[effectiveKey] = liveQ.imageUrl;
+
+                    syncDriveMetadataToAllActiveStores(qId, liveQ);
                     saveQbankDraftState(false);
 
-                    const liveQ = (qbankState.rawQuestions || []).find(x => x && String(x.id) === String(qId)) || updatedQ;
-                    liveQ._driveJustSaved = true;
-                    liveQ._driveSaveFailed = false;
                     updateCardDriveBadgeInDOM(qId, liveQ);
                     updateAutoBackupButtonUI();
-                    setStatus("✅ Đã lưu ngầm lên Drive!", "#16a34a");
+                    if (typeof window.refreshOpenDrivePathPopoverIfMatches === "function") {
+                        window.refreshOpenDrivePathPopoverIfMatches(qId);
+                    }
+                    if (window.QImgHelper && typeof window.QImgHelper.refreshOpenSourcePickerIfMatches === "function") {
+                        window.QImgHelper.refreshOpenSourcePickerIfMatches(qId);
+                    }
+
+                    setStatus("✅ Đã ghi đè lên Drive!", "#16a34a");
                     setTimeout(() => setStatus("", "#16a34a"), 3500);
                     setTimeout(() => {
                         if (liveQ) {
@@ -3218,47 +3322,75 @@ async function uploadQBankImage(file, qId, imgKey) {
                         }
                     }, 6000);
                     if (typeof refreshQbankExamPreviewModalIfOpen === "function") refreshQbankExamPreviewModalIfOpen();
-                    showQbankToast(`✅ Đã lưu ngầm lên Google Drive (${folderContextName}): ${driveRes.filename}`, "success");
+                    showQbankToast(`✅ Đã ghi đè ảnh trên Google Drive (${folderContextName}): ${driveRes.filename}`, "success");
                 },
                 onBackupFailed: (updatedQ) => {
                     const liveQ = (qbankState.rawQuestions || []).find(x => x && String(x.id) === String(qId)) || updatedQ;
-                    if (liveQ) liveQ._driveSaveFailed = true;
+                    if (liveQ) {
+                        delete liveQ._isReplacingImage;
+                        liveQ._driveBackingUp = false;
+                        liveQ._driveSaveFailed = true;
+                    }
+                    syncDriveMetadataToAllActiveStores(qId, liveQ);
                     updateCardDriveBadgeInDOM(qId, liveQ);
                     updateAutoBackupButtonUI();
                     setStatus("⚠️ Chưa lưu Drive (bấm Lưu tự động để thử lại)", "#d97706");
-                    showQbankToast("⚠️ Ảnh đã lên Cloudinary, nhưng sao lưu Drive tạm lỗi. Bấm [☁️ Lưu tự động] để đồng bộ lại!", "warning");
+                    showQbankToast("⚠️ Ảnh mới đã lên Cloudinary, nhưng sao lưu Drive tạm lỗi. Bấm [☁️ Lưu tự động] để đồng bộ lại!", "warning");
                 }
             });
 
             if (!qbankState.imagesMap || typeof qbankState.imagesMap !== "object") qbankState.imagesMap = {};
-            qbankState.imagesMap[imgKey] = res.primaryUrl;
+            qbankState.imagesMap[effectiveKey] = res.primaryUrl;
             q.imageUrl = res.primaryUrl;
-            q.imageKey = imgKey;
+            q.imageKey = effectiveKey;
+            q.preferredImageSource = "auto";
             delete q.needsImageDismissed;
 
+            if (typeof window.isCloudinaryUrl === "function" && window.isCloudinaryUrl(res.primaryUrl)) {
+                q.imageCloudinaryUrl = res.primaryUrl;
+                q.imageImgbbUrl = "";
+            }
+            if (window.QImgHelper && typeof window.QImgHelper.syncQuestionSourcesFields === "function") {
+                window.QImgHelper.syncQuestionSourcesFields(q, qbankState.imagesMap);
+            }
+
+            syncDriveMetadataToAllActiveStores(qId, q);
             saveQbankDraftState(false);
             renderQbankQuestions();
+            if (typeof window.refreshOpenDrivePathPopoverIfMatches === "function") {
+                window.refreshOpenDrivePathPopoverIfMatches(qId);
+            }
+            if (window.QImgHelper && typeof window.QImgHelper.refreshOpenSourcePickerIfMatches === "function") {
+                window.QImgHelper.refreshOpenSourcePickerIfMatches(qId);
+            }
             if (typeof refreshQbankExamPreviewModalIfOpen === "function") refreshQbankExamPreviewModalIfOpen();
             showQbankToast(
                 res.source === "Cloudinary"
-                    ? "🖼️ Đã chèn ảnh nhanh (Cloudinary) & đang tự động lưu ngầm lên Google Drive!"
-                    : "☁️ Đã lưu ảnh trực tiếp lên Google Drive 5TB!",
+                    ? "🖼️ Đã ghi đè ảnh mới lên Cloudinary & đang tự động cập nhật Google Drive!"
+                    : "☁️ Đã ghi đè ảnh trực tiếp lên Google Drive 5TB!",
                 "success"
             );
         } else {
             const directUrl = await uploadImageToHostOrDrive(file, `qbank_img_${qId}`, q);
+            delete q._isReplacingImage;
             if (!qbankState.imagesMap || typeof qbankState.imagesMap !== "object") qbankState.imagesMap = {};
-            qbankState.imagesMap[imgKey] = directUrl;
+            qbankState.imagesMap[effectiveKey] = directUrl;
             q.imageUrl = directUrl;
-            q.imageKey = imgKey;
+            q.imageKey = effectiveKey;
+            q.preferredImageSource = "auto";
             delete q.needsImageDismissed;
             if (typeof window.isCloudinaryUrl === "function" && window.isCloudinaryUrl(directUrl)) q.imageCloudinaryUrl = directUrl;
+            if (window.QImgHelper && typeof window.QImgHelper.syncQuestionSourcesFields === "function") {
+                window.QImgHelper.syncQuestionSourcesFields(q, qbankState.imagesMap);
+            }
+            syncDriveMetadataToAllActiveStores(qId, q);
             saveQbankDraftState(false);
             renderQbankQuestions();
             if (typeof refreshQbankExamPreviewModalIfOpen === "function") refreshQbankExamPreviewModalIfOpen();
-            showQbankToast("🖼️ Đã chèn ảnh cho câu hỏi thành công!", "success");
+            showQbankToast("🖼️ Đã ghi đè ảnh cho câu hỏi thành công!", "success");
         }
     } catch (e) {
+        delete q._isReplacingImage;
         if (stEl) { stEl.style.color = "#dc2626"; stEl.innerText = "❌ Lỗi"; }
         if (stPreviewEl) { stPreviewEl.style.color = "#dc2626"; stPreviewEl.innerText = "❌ Lỗi"; }
         showQbankToast("❌ Lỗi tải ảnh: " + e.message, "error");
@@ -3299,6 +3431,10 @@ async function reloadQBankImg(qId) {
                 if (imgEl) {
                     const box = imgEl.parentElement && imgEl.parentElement.querySelector(".img-recovery-box");
                     if (box) box.remove();
+                    delete imgEl.dataset.qimgTriedUrls;
+                    delete imgEl.dataset.gasTried;
+                    if (info.fromDrive) imgEl.dataset.imgSourceOverride = "D";
+                    else delete imgEl.dataset.imgSourceOverride;
                     imgEl.style.display = "inline-block";
                     imgEl.src = info.displaySrc;
                 } else {
@@ -3314,15 +3450,26 @@ async function reloadQBankImg(qId) {
                     if (pImg) {
                         const pBox = pImg.parentElement && pImg.parentElement.querySelector(".img-recovery-box");
                         if (pBox) pBox.remove();
+                        delete pImg.dataset.qimgTriedUrls;
+                        delete pImg.dataset.gasTried;
+                        if (info.fromDrive) pImg.dataset.imgSourceOverride = "D";
+                        else delete pImg.dataset.imgSourceOverride;
                         pImg.style.display = "inline-block";
                         pImg.src = info.displaySrc;
                     }
+                }
+
+                if (window.QImgHelper && typeof window.QImgHelper.refreshOpenSourcePickerIfMatches === "function") {
+                    window.QImgHelper.refreshOpenSourcePickerIfMatches(qId);
+                }
+                if (typeof window.refreshOpenDrivePathPopoverIfMatches === "function") {
+                    window.refreshOpenDrivePathPopoverIfMatches(qId);
                 }
             }
         });
 
         if (res && res.ok) {
-            showQbankToast(res.fromDrive ? "☁️ Đã tải lại ảnh trực tiếp từ Google Drive!" : "🔄 Đã làm mới hình ảnh thành công!", "success");
+            showQbankToast(res.fromDrive ? "☁️ Đã làm mới ảnh trực tiếp từ Google Drive!" : "🔄 Đã làm mới hình ảnh thành công!", "success");
         } else if (res && res.message) {
             showQbankToast("⚠️ Chưa khôi phục được ảnh cũ!", "warning");
             alert(res.message);
@@ -3360,6 +3507,12 @@ async function backupSingleQbankImageToDrive(qId) {
         }
         updateCardDriveBadgeInDOM(qId, q);
         updateAutoBackupButtonUI();
+        if (typeof window.refreshOpenDrivePathPopoverIfMatches === "function") {
+            window.refreshOpenDrivePathPopoverIfMatches(qId);
+        }
+        if (window.QImgHelper && typeof window.QImgHelper.refreshOpenSourcePickerIfMatches === "function") {
+            window.QImgHelper.refreshOpenSourcePickerIfMatches(qId);
+        }
         if (stEl) { stEl.style.color = "#16a34a"; stEl.innerText = "✅ Đã lưu Drive!"; setTimeout(() => { stEl.innerText = ""; }, 3000); }
         setTimeout(() => {
             if (q) {
@@ -3397,6 +3550,9 @@ function deleteQBankImg(qId, imgKey) {
         q._driveBackingUp = false;
         q._driveJustSaved = false;
         q._driveSaveFailed = false;
+        delete q._isReplacingImage;
+        delete q.imageSources;
+        delete q.preferredImageSource;
     }
     _autoBackupFailedIdsThisSession.delete(String(qId));
     saveQbankDraftState(false); renderQbankQuestions();
@@ -3484,6 +3640,7 @@ window.handleQuestionDragEnd = handleQuestionDragEnd;
 window.toggleSelectQuestion = toggleSelectQuestion;
 window.clearSelectedQuestions = clearSelectedQuestions;
 window.triggerQBankPaste = triggerQBankPaste;
+window.triggerQBankFileSelect = triggerQBankFileSelect;
 window.uploadImageToHostOrDrive = uploadImageToHostOrDrive;
 window.handleQBankImgSelect = handleQBankImgSelect;
 window.reloadQBankImg = reloadQBankImg;
