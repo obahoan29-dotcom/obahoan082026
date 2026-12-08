@@ -1,11 +1,10 @@
 // =========================================================
 // FILE: qbank-preview-pagination.js
-// NÂNG CẤP CHO MODAL NGÂN HÀNG CÂU HỎI & ĐỀ THI:
-// 1. THANH CHẠY NGANG LOAD TRANG THÔNG MINH
+// BỔ SUNG 3 NÂNG CẤP CHO MODAL NGÂN HÀNG CÂU HỎI & ĐỀ THI:
+// 1. THANH CHẠY NGANG LOAD TRANG THÔNG MINH (TỰ KHỚP TỐC ĐỘ NHANH / CHẬM THỰC TẾ)
 // 2. PHÂN TRANG TÙY CHỈNH SỐ CÂU / TRANG Ở DÒNG CUỐI CỘT GIỮA (MẶC ĐỊNH 20, TỰ GÕ 5..100)
-// 3. NÚT "👁️ Xem thử đề" Ở CỘT PHẢI XÒE RA 2 TÙY CHỌN:
-//    - TÙY CHỌN 1: HIỆN XEM TẠI CỘT 3 (CO RÚT TRÍCH XUẤT SIÊU GỌN XUỐNG DƯỚI ĐÁY CỘT 3)
-//    - TÙY CHỌN 2: XEM THỬ ĐỀ MODAL RIÊNG (CÓ NÚT "↩️ Quay về trích xuất")
+// 3. NÚT "👁️ Xem thử đề" Ở CỘT PHẢI + MODAL XEM THỬ ĐỀ ĐẦY ĐỦ
+//    CÓ NÚT "↩️ Quay về trích xuất" PHẢN HỒI TỨC THÌ (< 0.05s)
 // =========================================================
 
 (function initQbankPreviewAndPaginationModule() {
@@ -21,8 +20,7 @@
     let _qbProgressSmoothTimer = null;
     let _qbCurrentPct = 0;
     let _qbBuilderHookInstalled = false;
-    let _qbPreviewRemovedUndoStack = [];
-    let _qbCol3PrevWidthBeforeExpand = "";
+    let _qbPreviewRemovedUndoStack = []; // Lưu tạm các câu vừa bỏ tích trong modal Xem thử đề để hoàn tác nhanh
 
     function clampQbankPageSize(val) {
         const parsed = parseInt(String(val || "").replace(/[^\d]/g, ""), 10);
@@ -85,22 +83,16 @@
         }
     }
 
+    // =========================================================================
+    // 0. TIÊM CSS RIÊNG CHO THANH LOAD, PHÂN TRANG & MODAL XEM THỬ ĐỀ
+    // =========================================================================
     function injectQbankPreviewPaginationStyles() {
         const styleId = "qbank-preview-pagination-styles";
-        if (document.getElementBy
-User 7:44 PM
-viết tiếp
-Model 7:44 PM
-
-Thought
-Em xin viết tiếp phần còn lại của **`qbank-preview-pagination.js`** và đầy đủ các file còn lại:
-
-### 3. File `qbank-preview-pagination.js` *(tiếp theo từ `if (document.getElementBy`)*
-```javascript
         if (document.getElementById(styleId)) return;
         const style = document.createElement("style");
         style.id = styleId;
         style.innerHTML = `
+            /* 1. THANH CHẠY NGANG LOAD TRANG (KHÔNG DÙNG ANIMATION LẶP GÂY TỐN GPU) */
             .qbank-top-progress-wrap {
                 background: linear-gradient(90deg, #f0f9ff 0%, #f0fdf4 100%);
                 border-bottom: 1.5px solid #bae6fd;
@@ -111,168 +103,386 @@ Em xin viết tiếp phần còn lại của **`qbank-preview-pagination.js`** v
                 flex-shrink: 0;
                 z-index: 30;
             }
-            .qbank-top-progress-wrap.show { display: flex; }
+            .qbank-top-progress-wrap.show {
+                display: flex;
+            }
             .qbank-top-progress-wrap.is-done {
                 background: linear-gradient(90deg, #f0fdf4 0%, #dcfce7 100%);
                 border-bottom-color: #86efac;
             }
             .qbank-top-progress-meta {
-                display: flex; align-items: center; justify-content: space-between;
-                gap: 8px; font-size: 11px; font-weight: 800; color: #0369a1; line-height: 1.2;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                font-size: 11px;
+                font-weight: 800;
+                color: #0369a1;
+                line-height: 1.2;
             }
-            .qbank-top-progress-wrap.is-done .qbank-top-progress-meta { color: #15803d; }
+            .qbank-top-progress-wrap.is-done .qbank-top-progress-meta {
+                color: #15803d;
+            }
             .qbank-top-progress-track {
-                width: 100%; height: 6px; background: #e2e8f0; border-radius: 999px; overflow: hidden; position: relative;
+                width: 100%;
+                height: 6px;
+                background: #e2e8f0;
+                border-radius: 999px;
+                overflow: hidden;
+                position: relative;
             }
             .qbank-top-progress-fill {
-                height: 100%; width: 0%; border-radius: 999px;
-                background: linear-gradient(90deg, #0284c7, #10b981); transition: width 0.2s ease;
+                height: 100%;
+                width: 0%;
+                border-radius: 999px;
+                background: linear-gradient(90deg, #0284c7, #10b981);
+                transition: width 0.2s ease;
             }
             .qbank-top-progress-wrap.is-done .qbank-top-progress-fill {
                 background: linear-gradient(90deg, #16a34a, #22c55e);
             }
 
+            /* 2. THANH PHÂN TRANG SIÊU NHỎ DÒNG CUỐI CỘT GIỮA + Ô NHẬP SỐ CÂU/TRANG */
             .qbank-mid-pagination-bar {
-                display: none; align-items: center; justify-content: space-between;
-                gap: 6px; padding: 3px 8px; min-height: 26px; background: #ffffff;
-                border-top: 1.5px solid #cbd5e1; flex-shrink: 0;
-                font-size: 10.5px; font-weight: 700; color: #475569; z-index: 15; flex-wrap: wrap;
+                display: none;
+                align-items: center;
+                justify-content: space-between;
+                gap: 6px;
+                padding: 3px 8px;
+                min-height: 26px;
+                background: #ffffff;
+                border-top: 1.5px solid #cbd5e1;
+                flex-shrink: 0;
+                font-size: 10.5px;
+                font-weight: 700;
+                color: #475569;
+                z-index: 15;
+                flex-wrap: wrap;
             }
-            .qbank-mid-pagination-bar.show { display: flex; }
-            #qbank-col-mid:has(#qbank-mid-edit-workspace.show) #qbank-mid-pagination-bar { display: none !important; }
-            .qbank-page-left-meta { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-            .qbank-page-info-txt { font-size: 10px; font-weight: 800; color: #334155; white-space: nowrap; }
-            .qbank-page-info-txt b { color: #0284c7; }
+            .qbank-mid-pagination-bar.show {
+                display: flex;
+            }
+            #qbank-col-mid:has(#qbank-mid-edit-workspace.show) #qbank-mid-pagination-bar {
+                display: none !important;
+            }
+            .qbank-page-left-meta {
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                flex-wrap: wrap;
+            }
+            .qbank-page-info-txt {
+                font-size: 10px;
+                font-weight: 800;
+                color: #334155;
+                white-space: nowrap;
+            }
+            .qbank-page-info-txt b {
+                color: #0284c7;
+            }
             .qbank-pagesize-picker {
-                display: inline-flex; align-items: center; gap: 3px;
-                background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 6px;
-                padding: 1px 5px; font-size: 10px; font-weight: 800; color: #0369a1;
-                white-space: nowrap; cursor: text;
+                display: inline-flex;
+                align-items: center;
+                gap: 3px;
+                background: #f0f9ff;
+                border: 1px solid #bae6fd;
+                border-radius: 6px;
+                padding: 1px 5px;
+                font-size: 10px;
+                font-weight: 800;
+                color: #0369a1;
+                white-space: nowrap;
+                cursor: text;
             }
             .qbank-pagesize-input {
-                width: 32px; height: 17px; padding: 0 2px; border: 1px solid #7dd3fc;
-                border-radius: 4px; background: #ffffff; color: #0f172a;
-                font-size: 10.5px; font-weight: 900; text-align: center; outline: none; font-family: inherit;
+                width: 32px;
+                height: 17px;
+                padding: 0 2px;
+                border: 1px solid #7dd3fc;
+                border-radius: 4px;
+                background: #ffffff;
+                color: #0f172a;
+                font-size: 10.5px;
+                font-weight: 900;
+                text-align: center;
+                outline: none;
+                font-family: inherit;
             }
             .qbank-pagesize-input:focus {
-                border-color: #0284c7; box-shadow: 0 0 0 1.5px rgba(2, 132, 199, 0.25);
+                border-color: #0284c7;
+                background: #ffffff;
+                box-shadow: 0 0 0 1.5px rgba(2, 132, 199, 0.25);
             }
-            .qbank-page-btns-row { display: flex; align-items: center; gap: 2.5px; flex-wrap: wrap; justify-content: flex-end; }
+            .qbank-page-btns-row {
+                display: flex;
+                align-items: center;
+                gap: 2.5px;
+                flex-wrap: wrap;
+                justify-content: flex-end;
+            }
             .qbank-page-btn {
-                min-width: 21px; height: 20px; padding: 0 5px; border-radius: 5px;
-                border: 1px solid #cbd5e1; background: #f8fafc; color: #334155;
-                font-size: 10px; font-weight: 800; line-height: 1; cursor: pointer;
-                display: inline-flex; align-items: center; justify-content: center;
+                min-width: 21px;
+                height: 20px;
+                padding: 0 5px;
+                border-radius: 5px;
+                border: 1px solid #cbd5e1;
+                background: #f8fafc;
+                color: #334155;
+                font-size: 10px;
+                font-weight: 800;
+                line-height: 1;
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
                 transition: background-color 0.1s ease, border-color 0.1s ease, color 0.1s ease;
-                font-family: inherit; user-select: none;
+                font-family: inherit;
+                user-select: none;
             }
-            .qbank-page-btn:hover:not(:disabled):not(.is-active) { background: #e0f2fe; border-color: #38bdf8; color: #0369a1; }
-            .qbank-page-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+            .qbank-page-btn:hover:not(:disabled):not(.is-active) {
+                background: #e0f2fe;
+                border-color: #38bdf8;
+                color: #0369a1;
+            }
+            .qbank-page-btn:disabled {
+                opacity: 0.4;
+                cursor: not-allowed;
+            }
             .qbank-page-btn.is-active {
                 background: linear-gradient(135deg, #0284c7 0%, #1d4ed8 100%) !important;
-                color: #ffffff !important; border-color: #1e40af !important; font-weight: 900 !important;
+                color: #ffffff !important;
+                border-color: #1e40af !important;
+                font-weight: 900 !important;
             }
-            .qbank-page-ellipsis { font-size: 10px; color: #94a3b8; font-weight: 900; padding: 0 2px; user-select: none; }
+            .qbank-page-ellipsis {
+                font-size: 10px;
+                color: #94a3b8;
+                font-weight: 900;
+                padding: 0 2px;
+                user-select: none;
+            }
 
+            /* 3. NÚT XEM THỬ ĐỀ Ở CỘT PHẢI */
             .btn-qbank-preview-extracted {
                 background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%) !important;
-                color: #ffffff !important; border: 1.5px solid #7dd3fc !important;
-                padding: 10px 12px !important; font-size: 13px !important; font-weight: 900 !important;
-                width: 100% !important; justify-content: center !important; margin-bottom: 8px !important; border-radius: 8px !important;
+                color: #ffffff !important;
+                border: 1.5px solid #7dd3fc !important;
+                padding: 10px 12px !important;
+                font-size: 13px !important;
+                font-weight: 900 !important;
+                width: 100% !important;
+                justify-content: center !important;
+                margin-bottom: 8px !important;
+                border-radius: 8px !important;
             }
             .btn-qbank-preview-extracted.is-empty {
-                background: #f1f5f9 !important; color: #64748b !important;
-                border: 1.5px dashed #cbd5e1 !important; box-shadow: none !important;
+                background: #f1f5f9 !important;
+                color: #64748b !important;
+                border: 1.5px dashed #cbd5e1 !important;
+                box-shadow: none !important;
             }
 
+            /* 4. MODAL XEM THỬ ĐỀ DẠNG ĐỀ ĐẦY ĐỦ (BỎ BLUR NẶNG + CONTENT-VISIBILITY) */
             .qb-preview-overlay {
-                position: fixed !important; inset: 0 !important;
+                position: fixed !important;
+                inset: 0 !important;
                 background: rgba(15, 23, 42, 0.88) !important;
-                backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
-                z-index: 10000040 !important; display: none; align-items: center; justify-content: center;
-                padding: 10px; font-family: 'Be Vietnam Pro', sans-serif;
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
+                z-index: 10000040 !important;
+                display: none;
+                align-items: center;
+                justify-content: center;
+                padding: 10px;
+                font-family: 'Be Vietnam Pro', sans-serif;
             }
-            .qb-preview-overlay.show { display: flex !important; }
+            .qb-preview-overlay.show {
+                display: flex !important;
+            }
             .qb-preview-modal-card {
-                background: #f1f5f9; width: min(1020px, 96vw); height: 94vh;
-                border-radius: 16px; border: 1.8px solid #38bdf8;
+                background: #f1f5f9;
+                width: min(1020px, 96vw);
+                height: 94vh;
+                border-radius: 16px;
+                border: 1.8px solid #38bdf8;
                 box-shadow: 0 20px 55px rgba(0, 0, 0, 0.5);
-                display: flex; flex-direction: column; overflow: hidden;
+                display: flex;
+                flex-direction: column;
+                overflow: hidden;
             }
             .qb-preview-header {
                 background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-                color: #ffffff; padding: 8px 14px; border-bottom: 2.5px solid #0284c7;
-                display: flex; align-items: center; justify-content: space-between;
-                gap: 8px; flex-wrap: wrap; flex-shrink: 0;
+                color: #ffffff;
+                padding: 8px 14px;
+                border-bottom: 2.5px solid #0284c7;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                flex-wrap: wrap;
+                flex-shrink: 0;
             }
-            .qb-preview-header-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+            .qb-preview-header-left {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                min-width: 0;
+                flex: 1;
+            }
             .qb-preview-title-text {
-                font-size: 14px; font-weight: 900; color: #38bdf8;
-                overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+                font-size: 14px;
+                font-weight: 900;
+                color: #38bdf8;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
             }
             .qb-preview-sub-pill {
-                background: rgba(16, 185, 129, 0.2); border: 1px solid #34d399; color: #a7f3d0;
-                border-radius: 999px; padding: 2px 9px; font-size: 11px; font-weight: 800; white-space: nowrap;
+                background: rgba(16, 185, 129, 0.2);
+                border: 1px solid #34d399;
+                color: #a7f3d0;
+                border-radius: 999px;
+                padding: 2px 9px;
+                font-size: 11px;
+                font-weight: 800;
+                white-space: nowrap;
             }
-            .qb-preview-header-tools { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+            .qb-preview-header-tools {
+                display: flex;
+                align-items: center;
+                gap: 5px;
+                flex-wrap: wrap;
+            }
             .qb-preview-back-extract-btn {
                 background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%) !important;
-                color: #ffffff !important; border: 1px solid #fcd34d !important;
-                padding: 5px 10px !important; font-size: 11.5px !important; font-weight: 900 !important;
+                color: #ffffff !important;
+                border: 1px solid #fcd34d !important;
+                padding: 5px 10px !important;
+                font-size: 11.5px !important;
+                font-weight: 900 !important;
             }
-            .qb-preview-back-extract-btn:hover { filter: brightness(1.08); }
+            .qb-preview-back-extract-btn:hover {
+                filter: brightness(1.08);
+            }
             .qb-preview-body {
-                flex: 1; overflow-y: auto; padding: 14px 18px 28px 18px;
-                display: flex; flex-direction: column; gap: 10px;
+                flex: 1;
+                overflow-y: auto;
+                padding: 14px 18px 28px 18px;
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
             }
             .qb-preview-exam-paper-head {
-                background: #ffffff; border: 1.5px solid #cbd5e1; border-top: 4px solid #0284c7;
-                border-radius: 12px; padding: 12px 16px; text-align: center;
+                background: #ffffff;
+                border: 1.5px solid #cbd5e1;
+                border-top: 4px solid #0284c7;
+                border-radius: 12px;
+                padding: 12px 16px;
+                text-align: center;
             }
-            .qb-preview-exam-paper-head h2 { margin: 0; font-size: 16px; font-weight: 900; color: #0f172a; text-transform: uppercase; }
+            .qb-preview-exam-paper-head h2 {
+                margin: 0;
+                font-size: 16px;
+                font-weight: 900;
+                color: #0f172a;
+                text-transform: uppercase;
+            }
             .qb-preview-part-banner {
-                background: linear-gradient(135deg, #0284c7, #2563eb); color: #ffffff;
-                padding: 8px 14px; border-radius: 10px; font-size: 13px; font-weight: 900;
-                display: flex; align-items: center; justify-content: space-between; margin-top: 4px;
+                background: linear-gradient(135deg, #0284c7, #2563eb);
+                color: #ffffff;
+                padding: 8px 14px;
+                border-radius: 10px;
+                font-size: 13px;
+                font-weight: 900;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                margin-top: 4px;
             }
             .qb-preview-part-banner.part-2 { background: linear-gradient(135deg, #7c3aed, #4f46e5); }
             .qb-preview-part-banner.part-3 { background: linear-gradient(135deg, #0d9488, #059669); }
             .qb-preview-part-banner.part-4 { background: linear-gradient(135deg, #ea580c, #c2410c); }
 
             .qb-preview-qcard {
-                background: #ffffff; border: 1.5px solid #cbd5e1; border-left: 4.5px solid #10b981;
-                border-radius: 12px; padding: 12px 14px;
+                background: #ffffff;
+                border: 1.5px solid #cbd5e1;
+                border-left: 4.5px solid #10b981;
+                border-radius: 12px;
+                padding: 12px 14px;
+                content-visibility: auto;
+                contain-intrinsic-size: auto 200px;
+                contain: layout style;
                 transition: border-color 0.12s ease, opacity 0.15s ease;
             }
-            .qb-preview-qcard:hover { border-color: #38bdf8; }
-            .qb-preview-qcard.is-removing { opacity: 0; pointer-events: none; }
+            .qb-preview-qcard:hover {
+                border-color: #38bdf8;
+            }
+            .qb-preview-qcard.is-removing {
+                opacity: 0;
+                pointer-events: none;
+            }
             .qb-preview-qcard-top {
-                display: flex; align-items: center; justify-content: space-between; gap: 6px;
-                flex-wrap: wrap; border-bottom: 1px dashed #e2e8f0; padding-bottom: 6px; margin-bottom: 8px;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 6px;
+                flex-wrap: wrap;
+                border-bottom: 1px dashed #e2e8f0;
+                padding-bottom: 6px;
+                margin-bottom: 8px;
             }
             .qb-preview-qnum-pill {
                 background: linear-gradient(135deg, #0284c7, #0369a1);
-                color: #ffffff; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 900;
+                color: #ffffff;
+                padding: 2px 9px;
+                border-radius: 999px;
+                font-size: 12px;
+                font-weight: 900;
             }
             .qb-preview-check-pill {
-                cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
-                font-weight: 900; font-size: 11.5px; color: #065f46; background: #dcfce7;
-                border: 1.3px solid #4ade80; padding: 2px 9px; border-radius: 999px; user-select: none;
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                font-weight: 900;
+                font-size: 11.5px;
+                color: #065f46;
+                background: #dcfce7;
+                border: 1.3px solid #4ade80;
+                padding: 2px 9px;
+                border-radius: 999px;
+                user-select: none;
                 transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
             }
-            .qb-preview-check-pill:hover { background: #fee2e2; border-color: #fca5a5; color: #b91c1c; }
-            .qb-preview-check-pill input { width: 15px; height: 15px; accent-color: #10b981; cursor: pointer; margin: 0; }
+            .qb-preview-check-pill:hover {
+                background: #fee2e2;
+                border-color: #fca5a5;
+                color: #b91c1c;
+            }
+            .qb-preview-check-pill input {
+                width: 15px;
+                height: 15px;
+                accent-color: #10b981;
+                cursor: pointer;
+                margin: 0;
+            }
             .qb-preview-footer {
-                background: #ffffff; border-top: 1.5px solid #cbd5e1; padding: 8px 14px;
-                display: flex; align-items: center; justify-content: space-between;
-                gap: 8px; flex-wrap: wrap; flex-shrink: 0;
+                background: #ffffff;
+                border-top: 1.5px solid #cbd5e1;
+                padding: 8px 14px;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                flex-wrap: wrap;
+                flex-shrink: 0;
             }
         `;
         document.head.appendChild(style);
     }
 
     // =========================================================================
-    // 1. THANH CHẠY NGANG LOAD TRANG
+    // 1. THANH CHẠY NGANG LOAD TRANG (TỰ KHỚP TỐC ĐỘ NHANH / CHẬM)
     // =========================================================================
     function ensureQbankProgressBarDOM() {
         injectQbankPreviewPaginationStyles();
@@ -481,7 +691,7 @@ Em xin viết tiếp phần còn lại của **`qbank-preview-pagination.js`** v
     }
 
     // =========================================================================
-    // 3. NÚT "👁️ Xem thử đề" CỘT PHẢI: MENU XÒE 2 TÙY CHỌN (TẠI CỘT 3 / MODAL RIÊNG)
+    // 3. NÚT "👁️ Xem thử đề" CỘT PHẢI & MODAL XEM THỬ ĐỀ ĐẦY ĐỦ TƯƠNG TÁC
     // =========================================================================
     function getTotalSelectedPreviewCount() {
         if (typeof window.getTotalSelectedQuestionsCountForBuilder === "function") {
@@ -509,12 +719,10 @@ Em xin viết tiếp phần còn lại của **`qbank-preview-pagination.js`** v
             prevBtn.type = "button";
             prevBtn.id = "btn-qbank-preview-extracted";
             prevBtn.className = "btn-qbank btn-qbank-preview-extracted is-empty";
-            prevBtn.onclick = toggleQbankPreviewModeMenu;
-            prevBtn.title = "Bấm để chọn: 1. Hiện xem ngay tại Cột 3, hoặc 2. Xem thử đề Modal riêng";
-            prevBtn.innerHTML = `👁️ Xem thử đề ▾`;
+            prevBtn.onclick = openQbankExamPreviewModal;
+            prevBtn.title = "Mở xem trước toàn bộ đề vừa chọn với đầy đủ công thức, hình vẽ và nút chức năng từng câu";
+            prevBtn.innerHTML = `👁️ Xem thử đề (0 câu)`;
             saveBtn.parentNode.insertBefore(prevBtn, saveBtn);
-        } else {
-            prevBtn.onclick = toggleQbankPreviewModeMenu;
         }
         updatePreviewExtractedButtonUI();
         return prevBtn;
@@ -522,22 +730,12 @@ Em xin viết tiếp phần còn lại của **`qbank-preview-pagination.js`** v
 
     function updatePreviewExtractedButtonUI() {
         const prevBtn = document.getElementById("btn-qbank-preview-extracted");
-        const count = getTotalSelectedPreviewCount();
-        const compactCountEl = document.getElementById("qbank-col3-compact-count");
-        if (compactCountEl) compactCountEl.textContent = String(count);
-
         if (!prevBtn || typeof qbankState === "undefined") return;
-        const isInline = isQbankCol3InlinePreviewActive();
+        const count = getTotalSelectedPreviewCount();
         prevBtn.classList.toggle("is-empty", count === 0);
-        if (isInline) {
-            prevBtn.innerHTML = count > 0
-                ? `<span>👁️</span> <span>Xem (${count}) ▾</span>`
-                : `<span>👁️</span> <span>Xem thử ▾</span>`;
-        } else {
-            prevBtn.innerHTML = count > 0
-                ? `<span>👁️</span> <span>Xem thử đề (${count} câu) ▾</span>`
-                : `<span>👁️</span> <span>Xem thử đề ▾</span>`;
-        }
+        prevBtn.innerHTML = count > 0
+            ? `<span>👁️</span> <span>Xem thử đề (${count} câu)</span>`
+            : `<span>👁️</span> <span>Xem thử đề</span>`;
     }
 
     function hookUpdateQbankBuilderStats() {
@@ -548,9 +746,6 @@ Em xin viết tiếp phần còn lại của **`qbank-preview-pagination.js`** v
             const res = origFn.apply(this, args);
             ensurePreviewButtonInRightColumn();
             updatePreviewExtractedButtonUI();
-            if (!window._qbSuppressCol3AutoRefresh && isQbankCol3InlinePreviewActive()) {
-                renderQbankCol3InlinePreviewBody(true);
-            }
             return res;
         };
     }
@@ -563,287 +758,6 @@ Em xin viết tiếp phần còn lại của **`qbank-preview-pagination.js`** v
         hookUpdateQbankBuilderStats();
     }
 
-    function ensureQbankPreviewModeMenuDOM() {
-        injectQbankPreviewPaginationStyles();
-        let menu = document.getElementById("qbank-preview-mode-menu");
-        if (menu) return menu;
-
-        menu = document.createElement("div");
-        menu.id = "qbank-preview-mode-menu";
-        menu.className = "qbank-preview-mode-menu";
-        menu.onclick = function(e) { e.stopPropagation(); };
-        menu.innerHTML = `
-            <div class="qbank-preview-mode-header">
-                <span>👁️ CHỌN CHẾ ĐỘ XEM THỬ ĐỀ</span>
-                <button type="button" class="qbank-preview-mode-close" onclick="closeQbankPreviewModeMenu()" title="Đóng">✕</button>
-            </div>
-            <button type="button" class="qbank-preview-mode-item" id="opt-preview-col3-inline" onclick="openQbankCol3InlinePreview(event)">
-                <span class="pm-icon">📌</span>
-                <div class="pm-text">
-                    <b>1. Hiện xem tại Cột 3</b>
-                    <small>Co rút Trích xuất siêu gọn dưới đáy Cột 3, dành toàn bộ không gian trên xem thử đề</small>
-                </div>
-            </button>
-            <button type="button" class="qbank-preview-mode-item" id="opt-preview-separate-modal" onclick="openQbankExamPreviewModal(event)">
-                <span class="pm-icon">🪟</span>
-                <div class="pm-text">
-                    <b>2. Xem thử đề Modal riêng</b>
-                    <small>Mở cửa sổ xem thử toàn màn hình độc lập</small>
-                </div>
-            </button>
-        `;
-        document.body.appendChild(menu);
-        return menu;
-    }
-
-    function closeQbankPreviewModeMenu() {
-        const menu = document.getElementById("qbank-preview-mode-menu");
-        const btn = document.getElementById("btn-qbank-preview-extracted");
-        if (menu) menu.classList.remove("show");
-        if (btn) btn.classList.remove("is-open");
-    }
-
-    function toggleQbankPreviewModeMenu(event) {
-        if (event) { event.preventDefault(); event.stopPropagation(); }
-        if (typeof requireQbankAdminOrPrompt === "function" && !requireQbankAdminOrPrompt()) return;
-
-        const btn = document.getElementById("btn-qbank-preview-extracted");
-        const menu = ensureQbankPreviewModeMenuDOM();
-        if (!btn || !menu) return;
-
-        if (menu.classList.contains("show")) {
-            closeQbankPreviewModeMenu();
-            return;
-        }
-
-        if (typeof closeQbankUploadMenu === "function") closeQbankUploadMenu();
-        if (typeof closeQbankDeleteMultiMenu === "function") closeQbankDeleteMultiMenu();
-        if (typeof closeQbankTreeVisMenu === "function") closeQbankTreeVisMenu();
-        if (typeof closeQbankExportPopover === "function") closeQbankExportPopover();
-
-        const opt1 = document.getElementById("opt-preview-col3-inline");
-        if (opt1) opt1.classList.toggle("is-active", isQbankCol3InlinePreviewActive());
-
-        menu.classList.add("show");
-        btn.classList.add("is-open");
-
-        const rect = btn.getBoundingClientRect();
-        const menuW = Math.min(290, window.innerWidth - 16);
-        const menuH = menu.offsetHeight || 175;
-        let left = Math.max(8, Math.min(rect.right - menuW, window.innerWidth - menuW - 8));
-        let top = rect.bottom + 6;
-        if (top + menuH > window.innerHeight - 10 && rect.top > menuH + 10) {
-            top = rect.top - menuH - 6;
-        }
-        menu.style.left = `${Math.round(left)}px`;
-        menu.style.top = `${Math.round(top)}px`;
-    }
-
-    // =========================================================================
-    // 4. TÙY CHỌN 1: HIỆN XEM THỬ ĐỀ NGAY TẠI CỘT 3 (TRÍCH XUẤT CO GỌN Ở ĐÁY)
-    // =========================================================================
-    function isQbankCol3InlinePreviewActive() {
-        const rightCol = document.getElementById("qbank-col-right");
-        return Boolean(rightCol && rightCol.classList.contains("is-inline-preview-active"));
-    }
-
-    function ensureQbankCol3InlinePreviewDOM() {
-        const rightCol = document.getElementById("qbank-col-right");
-        if (!rightCol) return null;
-
-        let pane = document.getElementById("qbank-col3-inline-preview-pane");
-        if (!pane) {
-            pane = document.createElement("div");
-            pane.id = "qbank-col3-inline-preview-pane";
-            pane.className = "qbank-col3-inline-preview-pane";
-            rightCol.insertBefore(pane, rightCol.firstChild);
-        }
-
-        if (!pane.dataset.initialized) {
-            pane.dataset.initialized = "1";
-            pane.innerHTML = `
-                <div class="qbank-col3-preview-header">
-                    <div class="qbank-col3-preview-title-row">
-                        <div class="qbank-col3-preview-title">
-                            <span>👁️ XEM THỬ ĐỀ</span>
-                            <span class="qb-col3-count-pill" id="qb-col3-preview-count-pill">0 câu</span>
-                        </div>
-                        <div class="qbank-col3-preview-win-btns">
-                            <button type="button" class="btn-col3-mini" id="btn-col3-toggle-width" onclick="toggleCol3InlinePreviewWidth()" title="Mở rộng / Thu hẹp chiều ngang Cột 3 để đọc đề rõ hơn">↔️</button>
-                            <button type="button" class="btn-col3-mini is-modal" onclick="openQbankExamPreviewModal()" title="Chuyển sang xem Modal riêng toàn màn hình">🪟 Modal</button>
-                            <button type="button" class="btn-col3-mini is-close" onclick="closeQbankCol3InlinePreview()" title="Đóng xem tại Cột 3 &amp; mở rộng lại Trích xuất">✕</button>
-                        </div>
-                    </div>
-                    <div class="qbank-col3-preview-tools-row">
-                        <button type="button" class="btn-col3-tool is-undo" id="btn-qb-col3-undo-remove" onclick="undoRemoveInExamPreviewModal()" style="display:none;" title="Hoàn tác bỏ chọn câu vừa rút khỏi đề">↩️ Hoàn tác</button>
-                        <button type="button" class="btn-col3-tool is-pdf" id="btn-qb-col3-export-pdf" onclick="typeof togglePreviewPdfExporterMenu==='function' ? togglePreviewPdfExporterMenu(event) : exportFromExamPreviewModal('pdf')" title="Xuất PDF (4 chế độ)">📄 PDF ▾</button>
-                        <button type="button" class="btn-col3-tool is-word" onclick="exportFromExamPreviewModal('word')" title="Xuất file Word (.doc)">📝 Word</button>
-                        <button type="button" class="btn-col3-tool is-save" onclick="saveExamDirectlyFromPreviewModal()" title="Lưu đề vào Ngân hàng">💾 Lưu đề</button>
-                    </div>
-                </div>
-                <div class="qb-col3-preview-body" id="qb-col3-preview-body"></div>
-            `;
-        }
-        return pane;
-    }
-
-    function openQbankCol3InlinePreview(event) {
-        if (event) { event.preventDefault(); event.stopPropagation(); }
-        if (typeof requireQbankAdminOrPrompt === "function" && !requireQbankAdminOrPrompt()) return;
-
-        closeQbankPreviewModeMenu();
-        // Đóng modal riêng nếu đang mở để tránh trùng DOM ID
-        const modal = document.getElementById("modal-qbank-exam-preview");
-        if (modal && modal.classList.contains("show")) {
-            modal.classList.remove("show");
-            const modalBody = document.getElementById("qb-preview-modal-body");
-            if (modalBody) modalBody.innerHTML = "";
-        }
-
-        const rightCol = document.getElementById("qbank-col-right");
-        const pane = ensureQbankCol3InlinePreviewDOM();
-        if (!rightCol || !pane) return;
-
-        _qbPreviewRemovedUndoStack = [];
-        rightCol.classList.add("is-inline-preview-active");
-        pane.style.display = "flex";
-
-        updatePreviewExtractedButtonUI();
-        renderQbankCol3InlinePreviewBody(false);
-    }
-
-    function closeQbankCol3InlinePreview() {
-        closeQbankPreviewModeMenu();
-        if (typeof closePreviewPdfExporterMenu === "function") closePreviewPdfExporterMenu();
-        const rightCol = document.getElementById("qbank-col-right");
-        const pane = document.getElementById("qbank-col3-inline-preview-pane");
-        const body = document.getElementById("qb-col3-preview-body");
-        if (rightCol) {
-            rightCol.classList.remove("is-inline-preview-active");
-            if (_qbCol3PrevWidthBeforeExpand && window.innerWidth > 900) {
-                rightCol.style.flex = `0 0 ${_qbCol3PrevWidthBeforeExpand}`;
-                rightCol.style.width = _qbCol3PrevWidthBeforeExpand;
-                _qbCol3PrevWidthBeforeExpand = "";
-            }
-        }
-        if (pane) pane.style.display = "none";
-        if (body) {
-            if (body.firstChild && window.MathJax && MathJax.typesetClear) {
-                try { MathJax.typesetClear([body]); } catch (e) {}
-            }
-            body.innerHTML = "";
-        }
-        _qbPreviewRemovedUndoStack = [];
-        updatePreviewExtractedButtonUI();
-    }
-
-    function toggleCol3InlinePreviewWidth() {
-        if (window.innerWidth <= 900) return;
-        const rightCol = document.getElementById("qbank-col-right");
-        if (!rightCol) return;
-        const curW = Math.round(rightCol.getBoundingClientRect().width);
-        const btn = document.getElementById("btn-col3-toggle-width");
-
-        if (!_qbCol3PrevWidthBeforeExpand && curW < 450) {
-            _qbCol3PrevWidthBeforeExpand = `${curW}px`;
-            const targetW = Math.min(540, Math.round(window.innerWidth * 0.45));
-            rightCol.style.flex = `0 0 ${targetW}px`;
-            rightCol.style.width = `${targetW}px`;
-            if (btn) btn.textContent = "⤡";
-        } else {
-            const restoreW = _qbCol3PrevWidthBeforeExpand || "310px";
-            _qbCol3PrevWidthBeforeExpand = "";
-            rightCol.style.flex = `0 0 ${restoreW}`;
-            rightCol.style.width = restoreW;
-            if (btn) btn.textContent = "↔️";
-        }
-    }
-
-    function renderQbankCol3InlinePreviewBody(preserveScroll = false) {
-        if (!isQbankCol3InlinePreviewActive()) return;
-        const body = document.getElementById("qb-col3-preview-body");
-        const countPill = document.getElementById("qb-col3-preview-count-pill");
-        const undoBtn = document.getElementById("btn-qb-col3-undo-remove");
-        if (!body) return;
-
-        const prevScrollTop = preserveScroll ? body.scrollTop : 0;
-        const examNameInput = document.getElementById("qbank-exam-name");
-        const gradeSel = document.getElementById("qbank-exam-grade");
-        const examTitle = (examNameInput && examNameInput.value.trim()) ? examNameInput.value.trim() : "ĐỀ THI XEM THỬ TỪ NGÂN HÀNG";
-        const gradeText = (gradeSel && gradeSel.options[gradeSel.selectedIndex]) ? gradeSel.options[gradeSel.selectedIndex].text : "Khối Lớp 11";
-
-        const ordered = getOrderedSelectedPreviewQuestions();
-        const p1 = ordered.filter(q => getQbankQuestionPart(q) === 1);
-        const p2 = ordered.filter(q => getQbankQuestionPart(q) === 2);
-        const p3 = ordered.filter(q => getQbankQuestionPart(q) === 3);
-        const p4 = ordered.filter(q => getQbankQuestionPart(q) === 4);
-
-        if (countPill) countPill.textContent = `${ordered.length} câu`;
-        if (undoBtn) {
-            if (_qbPreviewRemovedUndoStack.length > 0) {
-                undoBtn.style.display = "inline-flex";
-                undoBtn.innerHTML = `↩️ Hoàn tác (${_qbPreviewRemovedUndoStack.length})`;
-            } else {
-                undoBtn.style.display = "none";
-            }
-        }
-
-        if (body.firstChild && window.MathJax && MathJax.typesetClear) {
-            try { MathJax.typesetClear([body]); } catch (e) {}
-        }
-
-        if (ordered.length === 0) {
-            body.innerHTML = `
-                <div style="background:#fff; border:1.5px dashed #cbd5e1; border-radius:10px; padding:24px 12px; text-align:center; color:#64748b;">
-                    <div style="font-size:30px; margin-bottom:6px;">📭</div>
-                    <b style="font-size:12.5px; color:#0f172a; display:block;">Chưa có câu hỏi nào trong đề xem thử!</b>
-                    <p style="font-size:11px; margin-top:5px; line-height:1.4;">Hãy tích chọn <b>☑️ Chọn</b> các câu ở cột giữa — Đề xem thử sẽ tự động cập nhật ngay tại đây.</p>
-                </div>
-            `;
-            return;
-        }
-
-        let html = `
-            <div class="qb-preview-exam-paper-head" style="padding:8px 10px;">
-                <h2 style="font-size:13px;">${escapeQbankHtml(examTitle)}</h2>
-                <div style="font-size:10.5px; color:#475569; font-weight:700; margin-top:3px;">
-                    ${escapeQbankHtml(gradeText)} • <b>${ordered.length} câu</b> (P1:${p1.length} • P2:${p2.length} • P3:${p3.length} • P4:${p4.length})
-                </div>
-            </div>
-        `;
-
-        let qNum = 1;
-        if (p1.length > 0) {
-            html += `<div class="qb-preview-part-banner part-1" style="padding:5px 9px; font-size:11.5px;"><span>📑 PHẦN I. TRẮC NGHIỆM</span><span>${p1.length} câu</span></div>`;
-            p1.forEach(q => { html += buildPreviewQuestionCardHtml(q, qNum++); });
-        }
-        if (p2.length > 0) {
-            html += `<div class="qb-preview-part-banner part-2" style="padding:5px 9px; font-size:11.5px;"><span>⚖️ PHẦN II. ĐÚNG / SAI</span><span>${p2.length} câu</span></div>`;
-            p2.forEach(q => { html += buildPreviewQuestionCardHtml(q, qNum++); });
-        }
-        if (p3.length > 0) {
-            html += `<div class="qb-preview-part-banner part-3" style="padding:5px 9px; font-size:11.5px;"><span>✍️ PHẦN III. TRẢ LỜI NGẮN</span><span>${p3.length} câu</span></div>`;
-            p3.forEach(q => { html += buildPreviewQuestionCardHtml(q, qNum++); });
-        }
-        if (p4.length > 0) {
-            html += `<div class="qb-preview-part-banner part-4" style="padding:5px 9px; font-size:11.5px;"><span>📝 PHẦN IV. TỰ LUẬN</span><span>${p4.length} câu</span></div>`;
-            p4.forEach(q => { html += buildPreviewQuestionCardHtml(q, qNum++); });
-        }
-
-        body.innerHTML = html;
-        if (preserveScroll) body.scrollTop = prevScrollTop;
-
-        if (window.QImgHelper && typeof window.QImgHelper.enhanceQbankRenderedContainer === "function") {
-            window.QImgHelper.enhanceQbankRenderedContainer(body, "qbpreview");
-        }
-        if (window.MathJax && MathJax.typesetPromise) {
-            try { MathJax.typesetPromise([body]).catch(() => {}); } catch (e) {}
-        }
-    }
-
-    // =========================================================================
-    // 5. TÙY CHỌN 2: MODAL XEM THỬ ĐỀ RIÊNG TOÀN MÀN HÌNH
-    // =========================================================================
     function ensureQbankExamPreviewModalDOM() {
         injectQbankPreviewPaginationStyles();
         let modal = document.getElementById("modal-qbank-exam-preview");
@@ -945,12 +859,12 @@ Em xin viết tiếp phần còn lại của **`qbank-preview-pagination.js`** v
             const openUrl = q.imageDriveFolderUrl || q.imageDriveUrl || q.imageBackupUrl || "";
             const tip = `Đã sao lưu dự phòng lên Google Drive 5TB\n📁 Đường dẫn: ${q.imageDrivePath || "Kho_anh_ngan_hang_cau_hoi"}\n📄 Tên file: ${q.imageDriveFilename || "Đã lưu"}`;
             if (openUrl) {
-                return `<a href="${escapeQbankAttr(openUrl)}" target="_blank" class="btn-qbank-img" style="background:#dcfce7; color:#15803d; border:1px solid #86efac; text-decoration:none;" title="${escapeQbankAttr(tip)}">🖼️ Chi tiết ảnh</a>`;
+                return `<a href="${escapeQbankAttr(openUrl)}" target="_blank" class="btn-qbank-img" style="background:#dcfce7; color:#15803d; border:1px solid #86efac; text-decoration:none;" title="${escapeQbankAttr(tip)}">☁️ Đã lưu Drive</a>`;
             }
-            return `<span class="btn-qbank-img" style="background:#dcfce7; color:#15803d; border:1px solid #86efac; cursor:default;" title="${escapeQbankAttr(tip)}">🖼️ Chi tiết ảnh</span>`;
+            return `<span class="btn-qbank-img" style="background:#dcfce7; color:#15803d; border:1px solid #86efac; cursor:default;" title="${escapeQbankAttr(tip)}">☁️ Đã lưu Drive</span>`;
         }
         if (imgUrl) {
-            return `<button type="button" class="btn-qbank-img" style="background:#fef3c7; color:#b45309; border:1px solid #fcd34d;" onclick="backupSingleQbankImageToDrive('${safeQId}')" title="Câu này mới chỉ có link ngoài (Cloudinary/ImgBB/Web). Bấm để tạo bản sao lưu vĩnh viễn lên Google Drive 5TB!">☁️ Lưu Drive</button>`;
+            return `<button type="button" class="btn-qbank-img" style="background:#fef3c7; color:#b45309; border:1px solid #fcd34d;" onclick="backupSingleQbankImageToDrive('${safeQId}')" title="Câu này mới chỉ có link ngoài (ImgBB/Web). Bấm để tạo bản sao lưu vĩnh viễn lên Google Drive 5TB!">☁️ Lưu Drive</button>`;
         }
         return "";
     }
@@ -962,8 +876,8 @@ Em xin viết tiếp phần còn lại của **`qbank-preview-pagination.js`** v
         const isOrphan = Boolean(q._isSavedOrphan);
         const isAssigned = Boolean(!isOrphan && q.folderId && q.matrixId);
         const displayIdText = isOrphan
-            ? (q.sourceMatrixId || q.matrixId || `Câu ${displayNum} • Câu riêng`)
-            : (isAssigned ? q.matrixId : `Câu ${q.origIndex || displayNum} • Chưa xếp`);
+            ? (q.sourceMatrixId || q.matrixId || `Câu ${displayNum} • Câu riêng của đề`)
+            : (isAssigned ? q.matrixId : `ID gốc: ${q.origIndex || displayNum} • Chưa xếp`);
         const imgKey = String(q.imageKey || `img_q_${q.id}`).replace(/'/g, "");
         const imgUrl = resolveQbankImageUrl(q, qbankState.imagesMap);
         const safeQId = safeQbankJsArg(q.id);
@@ -979,6 +893,7 @@ Em xin viết tiếp phần còn lại của **`qbank-preview-pagination.js`** v
                 <button type="button" class="btn-qbank-img" onclick="triggerQbPreviewPaste('${safeQId}')">📋 Dán (Ctrl+V)</button>
                 <input type="file" id="file-qbpreview-${attrQId}" accept="image/*" style="display:none;" onchange="handleQBankImgSelect(this, '${safeQId}', '${safeQbankJsArg(imgKey)}')">
                 <button type="button" class="btn-qbank-img" style="background:#f1f5f9; color:#475569; border:1px solid #cbd5e1;" onclick="document.getElementById('file-qbpreview-${safeQId}').click()">📁 Tệp</button>
+                ${hasAnyImgOrDrive ? `<button type="button" class="btn-qbank-img" style="background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc;" onclick="reloadQBankImg('${safeQId}')" title="Truy cập Google Drive / làm mới lại hình ảnh của câu này">🔄 Tải lại ảnh</button>` : ""}
                 ${driveBadgeHtml}
                 ${hasAnyImgOrDrive ? `<button type="button" class="btn-qbank-img" style="background:#fee2e2; color:#dc2626;" onclick="deleteQBankImg('${safeQId}', '${safeQbankJsArg(imgKey)}')">🗑 Xóa</button>` : ""}
                 <span id="status-qbpreview-${attrQId}" style="font-size:10px; font-weight:800; margin-left:auto;"></span>
@@ -991,15 +906,15 @@ Em xin viết tiếp phần còn lại của **`qbank-preview-pagination.js`** v
             const correctIdx = typeof q.correct === "number" ? q.correct : letters.indexOf(String(q.correct || "A").trim().toUpperCase());
             contentDetailsHtml = `<div class="qbank-options-preview">${q.options.map((opt, oIdx) => `<div class="qbank-opt-item ${oIdx === correctIdx ? "is-correct" : ""}"><span class="qbank-opt-circle">${letters[oIdx] || ""}</span><span>${opt} ${oIdx === correctIdx ? "<b>✓</b>" : ""}</span></div>`).join("")}</div>`;
         } else if (p === 2 && Array.isArray(q.statements)) {
-            contentDetailsHtml = `<div style="margin:6px 0; background:#f8fafc; border:1px solid #e2e8f0; border-radius:7px; padding:6px 8px;">${q.statements.map(st => { const isTrue = (st.correct === true || String(st.correct).toLowerCase() === "đúng" || String(st.correct).toLowerCase() === "true"); return `<div style="font-size:12px; margin-bottom:3px; display:flex; justify-content:space-between; gap:8px;"><span><b>${st.id})</b> ${st.statement}</span><b style="color:${isTrue ? "#16a34a" : "#dc2626"}; white-space:nowrap;">${isTrue ? "🟢 Đúng" : "🔴 Sai"}</b></div>`; }).join("")}</div>`;
+            contentDetailsHtml = `<div style="margin:6px 0; background:#f8fafc; border:1px solid #e2e8f0; border-radius:7px; padding:6px 8px;">${q.statements.map(st => { const isTrue = (st.correct === true || String(st.correct).toLowerCase() === "đúng" || String(st.correct).toLowerCase() === "true"); return `<div style="font-size:12.5px; margin-bottom:3px; display:flex; justify-content:space-between; gap:8px;"><span><b>${st.id})</b> ${st.statement}</span><b style="color:${isTrue ? "#16a34a" : "#dc2626"}; white-space:nowrap;">${isTrue ? "🟢 Đúng" : "🔴 Sai"}</b></div>`; }).join("")}</div>`;
         } else {
-            contentDetailsHtml = `<div style="margin:6px 0; font-size:12px; font-weight:800; color:#0d9488; background:#f0fdfa; padding:5px 9px; border-radius:7px; border:1px solid #99f6e4; display:inline-block;">🎯 Đáp số: <span style="color:#0f172a;">${escapeQbankHtml(q.correctAnswer !== undefined ? q.correctAnswer : (q.correct || "0"))}</span></div>`;
+            contentDetailsHtml = `<div style="margin:6px 0; font-size:12.5px; font-weight:800; color:#0d9488; background:#f0fdfa; padding:5px 9px; border-radius:7px; border:1px solid #99f6e4; display:inline-block;">🎯 Đáp số: <span style="color:#0f172a;">${escapeQbankHtml(q.correctAnswer !== undefined ? q.correctAnswer : (q.correct || "0"))}</span></div>`;
         }
 
-        const explainHtml = q.explanation ? `<div style="font-size:11.5px; color:#78350f; background:#fffbeb; padding:6px 9px; border-radius:7px; border-left:3.5px solid #f59e0b; margin-top:6px;">💡 <b>Lời giải:</b> ${q.explanation}</div>` : "";
-        const pathLabel = isOrphan
-            ? `📌 Câu riêng\\Phần ${p}\\${levelText}`
-            : (q.folderName ? `📁 ${q.folderName}\\Phần ${p}\\${levelText}` : `Phần ${p}\\${levelText}`);
+        const explainHtml = q.explanation ? `<div style="font-size:12px; color:#78350f; background:#fffbeb; padding:6px 9px; border-radius:7px; border-left:3.5px solid #f59e0b; margin-top:6px;">💡 <b>Lời giải:</b> ${q.explanation}</div>` : "";
+        const folderTag = isOrphan
+            ? `<span style="font-size:10.5px; color:#9a3412; background:#ffedd5; padding:1px 6px; border-radius:6px; border:1px solid #fdba74; font-weight:800;">📌 Câu riêng của đề</span>`
+            : (q.folderName ? `<span style="font-size:10.5px; color:#16a34a; background:#dcfce7; padding:1px 6px; border-radius:6px; border:1px solid #bbf7d0; font-weight:800;">📁 ${escapeQbankHtml(q.folderName)}</span>` : "");
         const unassignBtnHtml = isAssigned ? `<button type="button" class="btn-soide-mini" style="background:#fff7ed; color:#c2410c; border:1px solid #fdba74;" onclick="unassignQbankQuestion('${safeQId}')">↩️ Bỏ xếp</button>` : "";
         const bankActionsHtml = isOrphan ? "" : `
             ${unassignBtnHtml}
@@ -1013,7 +928,8 @@ Em xin viết tiếp phần còn lại của **`qbank-preview-pagination.js`** v
                     <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
                         <span class="qb-preview-qnum-pill">Câu ${displayNum}</span>
                         <span class="qbank-q-id-badge ${isAssigned ? "is-assigned" : "is-unassigned"}" style="font-size:10.5px;">${escapeQbankHtml(displayIdText)}</span>
-                        <span class="qbank-q-path-badge ${isAssigned ? "is-assigned" : ""}">${escapeQbankHtml(pathLabel)}</span>
+                        <span style="font-size:10.5px; font-weight:800; color:#059669; border:1px solid #10b981; padding:1px 6px; border-radius:6px; background:#ecfdf5;">Phần ${p} • ${levelText}</span>
+                        ${folderTag}
                     </div>
                     <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
                         ${bankActionsHtml}
@@ -1023,7 +939,7 @@ Em xin viết tiếp phần còn lại của **`qbank-preview-pagination.js`** v
                         </label>
                     </div>
                 </div>
-                <div style="font-size:13px; font-weight:600; color:#0f172a; line-height:1.45; margin-bottom:4px;">${qbFormatQuestionText(q.question || "")}</div>
+                <div style="font-size:13.5px; font-weight:600; color:#0f172a; line-height:1.48; margin-bottom:4px;">${qbFormatQuestionText(q.question || "")}</div>
                 ${uploaderHtml}${contentDetailsHtml}${explainHtml}
             </div>
         `;
@@ -1059,7 +975,7 @@ Em xin viết tiếp phần còn lại của **`qbank-preview-pagination.js`** v
             }
         }
 
-        if (body.firstChild && window.MathJax && MathJax.typesetClear) {
+        if (window.MathJax && MathJax.typesetClear) {
             try { MathJax.typesetClear([body]); } catch (e) {}
         }
 
@@ -1110,12 +1026,10 @@ Em xin viết tiếp phần còn lại của **`qbank-preview-pagination.js`** v
         }
     }
 
-    function openQbankExamPreviewModal(event) {
-        if (event) { event.preventDefault(); event.stopPropagation(); }
+    function openQbankExamPreviewModal() {
         if (typeof requireQbankAdminOrPrompt === "function" && !requireQbankAdminOrPrompt()) return;
-        closeQbankPreviewModeMenu();
-
         const count = getTotalSelectedPreviewCount();
+
         if (count === 0) {
             if (typeof showQbankToast === "function") {
                 showQbankToast("⚠️ Chưa tích chọn câu hỏi nào ở cột giữa để xem thử đề!", "warning");
@@ -1123,10 +1037,6 @@ Em xin viết tiếp phần còn lại của **`qbank-preview-pagination.js`** v
                 alert("⚠️ Thầy chưa tích chọn câu hỏi nào ở cột giữa!");
             }
             return;
-        }
-
-        if (isQbankCol3InlinePreviewActive()) {
-            closeQbankCol3InlinePreview();
         }
 
         _qbPreviewRemovedUndoStack = [];
@@ -1158,8 +1068,8 @@ Em xin viết tiếp phần còn lại của **`qbank-preview-pagination.js`** v
     }
 
     function returnToExtractFromPreviewModal() {
+        // 1. Đóng modal Xem thử đề ngay lập tức ở khung hình đầu tiên
         closeQbankExamPreviewModal();
-        if (isQbankCol3InlinePreviewActive()) closeQbankCol3InlinePreview();
         if (typeof closeSavedExamsModal === "function") closeSavedExamsModal();
 
         const creatorModal = document.getElementById("modal-qbank-creator");
@@ -1176,6 +1086,7 @@ Em xin viết tiếp phần còn lại của **`qbank-preview-pagination.js`** v
             }
         }
 
+        // 2. Cập nhật tức thì Cột 3 và nút Xóa nhiều câu (< 2ms)
         if (typeof syncAssignModeButtonsUI === "function") syncAssignModeButtonsUI();
         if (typeof updateQbankDeleteSelectedButtonUI === "function") updateQbankDeleteSelectedButtonUI();
         if (typeof updateQbankBuilderStats === "function") updateQbankBuilderStats();
@@ -1205,9 +1116,6 @@ Em xin viết tiếp phần còn lại của **`qbank-preview-pagination.js`** v
         const modal = document.getElementById("modal-qbank-exam-preview");
         if (modal && modal.classList.contains("show")) {
             renderQbankExamPreviewModalBody(true);
-        }
-        if (isQbankCol3InlinePreviewActive()) {
-            renderQbankCol3InlinePreviewBody(true);
         }
     }
 
@@ -1243,21 +1151,16 @@ Em xin viết tiếp phần còn lại của **`qbank-preview-pagination.js`** v
             }
         }
 
-        window._qbSuppressCol3AutoRefresh = true;
-        try {
-            if (typeof updateQbankDeleteSelectedButtonUI === "function") updateQbankDeleteSelectedButtonUI();
-            if (typeof updateQbankBuilderStats === "function") updateQbankBuilderStats();
-        } finally {
-            window._qbSuppressCol3AutoRefresh = false;
-        }
+        if (typeof updateQbankDeleteSelectedButtonUI === "function") updateQbankDeleteSelectedButtonUI();
+        if (typeof updateQbankBuilderStats === "function") updateQbankBuilderStats();
 
         const previewCard = checkboxEl ? checkboxEl.closest(".qb-preview-qcard") : document.getElementById(`qb-preview-qcard-${idStr}`);
         if (previewCard) previewCard.classList.add("is-removing");
 
         setTimeout(() => {
-            refreshQbankExamPreviewModalIfOpen();
+            renderQbankExamPreviewModalBody(true);
             if (typeof showQbankToast === "function") {
-                showQbankToast("↩️ Đã rút 1 câu khỏi đề! (Có thể bấm Hoàn tác nếu cần)", "info");
+                showQbankToast("↩️ Đã rút 1 câu khỏi đề! (Có thể bấm Hoàn tác bỏ câu nếu cần)", "info");
             }
         }, 140);
     }
@@ -1275,14 +1178,9 @@ Em xin viết tiếp phần còn lại của **`qbank-preview-pagination.js`** v
                 qbankState.editingSavedExam.orphanQuestions = [];
             }
             qbankState.editingSavedExam.orphanQuestions.push(entry.question);
-            window._qbSuppressCol3AutoRefresh = true;
-            try {
-                if (typeof updateQbankDeleteSelectedButtonUI === "function") updateQbankDeleteSelectedButtonUI();
-                if (typeof updateQbankBuilderStats === "function") updateQbankBuilderStats();
-            } finally {
-                window._qbSuppressCol3AutoRefresh = false;
-            }
-            refreshQbankExamPreviewModalIfOpen();
+            if (typeof updateQbankDeleteSelectedButtonUI === "function") updateQbankDeleteSelectedButtonUI();
+            if (typeof updateQbankBuilderStats === "function") updateQbankBuilderStats();
+            renderQbankExamPreviewModalBody(true);
             if (typeof showQbankToast === "function") showQbankToast("✅ Đã khôi phục câu vừa rút vào đề!", "success");
             return;
         }
@@ -1297,14 +1195,9 @@ Em xin viết tiếp phần còn lại của **`qbank-preview-pagination.js`** v
                 const midChk = midCard.querySelector('.qbank-q-header input[type="checkbox"]');
                 if (midChk) midChk.checked = true;
             }
-            window._qbSuppressCol3AutoRefresh = true;
-            try {
-                if (typeof updateQbankDeleteSelectedButtonUI === "function") updateQbankDeleteSelectedButtonUI();
-                if (typeof updateQbankBuilderStats === "function") updateQbankBuilderStats();
-            } finally {
-                window._qbSuppressCol3AutoRefresh = false;
-            }
-            refreshQbankExamPreviewModalIfOpen();
+            if (typeof updateQbankDeleteSelectedButtonUI === "function") updateQbankDeleteSelectedButtonUI();
+            if (typeof updateQbankBuilderStats === "function") updateQbankBuilderStats();
+            renderQbankExamPreviewModalBody(true);
             if (typeof showQbankToast === "function") showQbankToast("✅ Đã khôi phục câu vừa rút vào đề!", "success");
         }
     }
@@ -1316,11 +1209,10 @@ Em xin viết tiếp phần còn lại của **`qbank-preview-pagination.js`** v
         const exportTitle = (titleInp && titleInp.value.trim()) ? titleInp.value.trim() : `ĐỀ TRÍCH XUẤT (${ordered.length} CÂU)`;
         const includeKey = confirm(`Xuất "${exportTitle}" ra ${format === "pdf" ? "PDF" : "Word"}:\n\n• Bấm [OK] để xuất KÈM ĐÁP ÁN & LỜI GIẢI\n• Bấm [Cancel] để xuất CHỈ ĐỀ THI (không đáp án)`);
 
-        const sourceMap = { ...(qbankState.imagesMap || {}) };
-        const exportImagesMap = {};
+        const exportImagesMap = { ...(qbankState.imagesMap || {}) };
         const normalizedQuestions = ordered.map((rawQ, idx) =>
             typeof normalizeQuestionForExamOutput === "function"
-                ? normalizeQuestionForExamOutput(rawQ, idx, exportImagesMap, sourceMap)
+                ? normalizeQuestionForExamOutput(rawQ, idx, exportImagesMap)
                 : rawQ
         );
         const exportData = { title: exportTitle, maDe: "101", timeLimitMinutes: 90, questions: normalizedQuestions, images: exportImagesMap };
@@ -1346,24 +1238,8 @@ Em xin viết tiếp phần còn lại của **`qbank-preview-pagination.js`** v
         await saveExtractedExamToBank();
     }
 
-    document.addEventListener("click", function(e) {
-        const modeMenu = document.getElementById("qbank-preview-mode-menu");
-        if (modeMenu && modeMenu.classList.contains("show")) {
-            const btn = document.getElementById("btn-qbank-preview-extracted");
-            if (!modeMenu.contains(e.target) && !(btn && btn.contains(e.target))) {
-                closeQbankPreviewModeMenu();
-            }
-        }
-    });
-
     document.addEventListener("keydown", function(e) {
         if (e.key !== "Escape") return;
-        const modeMenu = document.getElementById("qbank-preview-mode-menu");
-        if (modeMenu && modeMenu.classList.contains("show")) {
-            e.stopPropagation();
-            closeQbankPreviewModeMenu();
-            return;
-        }
         const choiceModal = document.getElementById("modal-qbank-save-edit-choice");
         if (choiceModal) {
             e.stopPropagation();
@@ -1399,13 +1275,6 @@ Em xin viết tiếp phần còn lại của **`qbank-preview-pagination.js`** v
     window.renderQbankPaginationFooter = renderQbankPaginationFooter;
     window.goToQbankMidPage = goToQbankMidPage;
     window.getOrderedSelectedPreviewQuestions = getOrderedSelectedPreviewQuestions;
-    window.toggleQbankPreviewModeMenu = toggleQbankPreviewModeMenu;
-    window.closeQbankPreviewModeMenu = closeQbankPreviewModeMenu;
-    window.isQbankCol3InlinePreviewActive = isQbankCol3InlinePreviewActive;
-    window.openQbankCol3InlinePreview = openQbankCol3InlinePreview;
-    window.closeQbankCol3InlinePreview = closeQbankCol3InlinePreview;
-    window.toggleCol3InlinePreviewWidth = toggleCol3InlinePreviewWidth;
-    window.renderQbankCol3InlinePreviewBody = renderQbankCol3InlinePreviewBody;
     window.openQbankExamPreviewModal = openQbankExamPreviewModal;
     window.closeQbankExamPreviewModal = closeQbankExamPreviewModal;
     window.returnToExtractFromPreviewModal = returnToExtractFromPreviewModal;

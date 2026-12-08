@@ -4,8 +4,9 @@
 // 1. KHÓA CỨNG ẢNH THEO TỪNG CÂU HỎI (imageLockId + imageSources + _imgLocked)
 // 2. TỰ ĐỘNG CHUYỂN NGUỒN (ƯU TIÊN IMGBB / CLOUDINARY -> LỖI/CHẬM TỰ SANG GOOGLE DRIVE)
 // 3. NÚT CHỌN NGUỒN ẢNH CỐ ĐỊNH HOẶC TỰ ĐỘNG + HIỂN THỊ NGUỒN ĐANG LẤY + NÚT LÀM MỚI ẢNH
-// 4. NÚT ZOOM HÌNH TỪNG CÂU (30% - 200%) + NÚT ZOOM TỔNG TOÀN NGÂN HÀNG
-// 5. TỐI ƯU TỐC ĐỘ QUÉT CÂU CÓ ẢNH & HỖ TRỢ XEM THỬ ĐỀ TẠI CỘT 3
+// 4. NÚT ZOOM HÌNH TỪNG CÂU (30% - 200%) TỰ ĐỘNG LƯU KHÔNG CẦN BẤM LƯU
+// 5. NÚT ZOOM TỔNG Ở THANH CHỨC NĂNG CỘT GIỮA QBANK (CHỈNH 100% TẤT CẢ CÂU CÓ ẢNH)
+// 6. BẢO LƯU ZOOM + GIỮ NGUYÊN CÁC NÚT & HIỂN THỊ ?% XUYÊN SUỐT TỪ QBANK -> NGÂN HÀNG ĐỀ -> CÁC LỚP
 // =========================================================
 
 (function initQuestionImageHelperModule() {
@@ -26,18 +27,15 @@
         const style = document.createElement("style");
         style.id = "qimg-helper-styles";
         style.textContent = `
-            /* Chống nhấp nháy thẻ chứa MathJax, giữ content-visibility: auto cho danh sách dài không có MathJax */
+            /* Chống nhấp nháy 1 phát khi cuộn hoặc MathJax đổi chiều cao thẻ */
             .qbank-q-card,
             .qb-preview-qcard,
+            .saved-exam-item,
+            .qbank-pending-exam-card,
             .soide-editor-qcard,
             .soide-preview-card {
                 content-visibility: visible !important;
                 contain: style !important;
-            }
-            .saved-exam-item,
-            .qbank-pending-exam-card {
-                content-visibility: auto !important;
-                contain-intrinsic-size: auto 74px !important;
             }
 
             .qimg-tools-inline-bar {
@@ -69,10 +67,24 @@
                 user-select: none;
                 transition: background-color 0.12s ease, border-color 0.12s ease;
             }
-            .qimg-action-btn:hover { background: #dbeafe; border-color: #3b82f6; }
-            .qimg-action-btn.is-zoom { background: #f0fdf4; color: #15803d; border-color: #86efac; }
-            .qimg-action-btn.is-zoom:hover { background: #dcfce7; border-color: #22c55e; }
-            .qimg-action-btn.is-fixed-source { background: #fef3c7; color: #92400e; border-color: #f59e0b; }
+            .qimg-action-btn:hover {
+                background: #dbeafe;
+                border-color: #3b82f6;
+            }
+            .qimg-action-btn.is-zoom {
+                background: #f0fdf4;
+                color: #15803d;
+                border-color: #86efac;
+            }
+            .qimg-action-btn.is-zoom:hover {
+                background: #dcfce7;
+                border-color: #22c55e;
+            }
+            .qimg-action-btn.is-fixed-source {
+                background: #fef3c7;
+                color: #92400e;
+                border-color: #f59e0b;
+            }
 
             .qimg-floating-popover {
                 display: none;
@@ -89,7 +101,9 @@
                 color: #0f172a;
                 box-sizing: border-box;
             }
-            .qimg-floating-popover.show { display: block !important; }
+            .qimg-floating-popover.show {
+                display: block !important;
+            }
             .qimg-pop-head {
                 display: flex;
                 align-items: center;
@@ -116,7 +130,10 @@
                 align-items: center;
                 justify-content: center;
             }
-            .qimg-pop-close:hover { background: #ef4444; color: #ffffff; }
+            .qimg-pop-close:hover {
+                background: #ef4444;
+                color: #ffffff;
+            }
 
             .qimg-current-source-info {
                 font-size: 11px;
@@ -133,10 +150,21 @@
                 flex-wrap: wrap;
                 line-height: 1.35;
             }
-            .qimg-current-source-info b { color: #0369a1; font-weight: 900; }
-            .qimg-current-source-info small { color: #64748b; font-size: 10.5px; font-weight: 600; }
+            .qimg-current-source-info b {
+                color: #0369a1;
+                font-weight: 900;
+            }
+            .qimg-current-source-info small {
+                color: #64748b;
+                font-size: 10.5px;
+                font-weight: 600;
+            }
 
-            .qimg-src-list { display: flex; flex-direction: column; gap: 6px; }
+            .qimg-src-list {
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+            }
             .qimg-src-option {
                 display: flex;
                 align-items: center;
@@ -150,64 +178,168 @@
                 text-align: left;
                 transition: border-color 0.12s ease, background-color 0.12s ease;
             }
-            .qimg-src-option:hover:not(.is-disabled) { border-color: #0284c7; background: #f0f9ff; }
+            .qimg-src-option:hover:not(.is-disabled) {
+                border-color: #0284c7;
+                background: #f0f9ff;
+            }
             .qimg-src-option.is-active {
                 border-color: #16a34a;
                 background: #f0fdf4;
                 box-shadow: 0 0 0 1px rgba(22, 163, 74, 0.25);
             }
-            .qimg-src-option.is-disabled { opacity: 0.5; cursor: not-allowed; }
-            .qimg-src-main { min-width: 0; flex: 1; }
-            .qimg-src-title { font-size: 12px; font-weight: 900; color: #0f172a; display: flex; align-items: center; gap: 5px; }
+            .qimg-src-option.is-disabled {
+                opacity: 0.5;
+                cursor: not-allowed;
+            }
+            .qimg-src-main {
+                min-width: 0;
+                flex: 1;
+            }
+            .qimg-src-title {
+                font-size: 12px;
+                font-weight: 900;
+                color: #0f172a;
+                display: flex;
+                align-items: center;
+                gap: 5px;
+            }
             .qimg-src-url {
-                font-size: 10.5px; font-weight: 600; color: #475569; font-family: 'Consolas', monospace;
-                overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px;
+                font-size: 10.5px;
+                font-weight: 600;
+                color: #475569;
+                font-family: 'Consolas', monospace;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                margin-top: 2px;
             }
             .qimg-src-ext {
-                padding: 3px 7px; border-radius: 6px; background: #ffffff; border: 1px solid #cbd5e1;
-                color: #0284c7; font-size: 11px; font-weight: 800; text-decoration: none; flex-shrink: 0;
+                padding: 3px 7px;
+                border-radius: 6px;
+                background: #ffffff;
+                border: 1px solid #cbd5e1;
+                color: #0284c7;
+                font-size: 11px;
+                font-weight: 800;
+                text-decoration: none;
+                flex-shrink: 0;
             }
-            .qimg-src-ext:hover { background: #0284c7; color: #ffffff; }
+            .qimg-src-ext:hover {
+                background: #0284c7;
+                color: #ffffff;
+            }
 
-            .qimg-pop-actions-row { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
-            .qimg-refresh-btn {
-                width: 100%; padding: 6px 10px; border-radius: 8px; border: 1.4px solid #38bdf8;
-                background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%); color: #0369a1;
-                font-size: 12px; font-weight: 900; font-family: inherit; cursor: pointer;
-                display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-                transition: filter 0.12s ease;
+            .qimg-pop-actions-row {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                margin-top: 8px;
             }
-            .qimg-refresh-btn:hover:not(:disabled) { filter: brightness(0.97); border-color: #0284c7; }
-            .qimg-refresh-btn:disabled { opacity: 0.72; cursor: wait; }
+            .qimg-refresh-btn {
+                width: 100%;
+                padding: 6px 10px;
+                border-radius: 8px;
+                border: 1.4px solid #38bdf8;
+                background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%);
+                color: #0369a1;
+                font-size: 12px;
+                font-weight: 900;
+                font-family: inherit;
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 6px;
+                transition: filter 0.12s ease, transform 0.1s ease;
+            }
+            .qimg-refresh-btn:hover:not(:disabled) {
+                filter: brightness(0.97);
+                border-color: #0284c7;
+            }
+            .qimg-refresh-btn:disabled {
+                opacity: 0.72;
+                cursor: wait;
+            }
             .qimg-refresh-btn.is-done {
                 background: linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%);
-                border-color: #22c55e; color: #15803d;
+                border-color: #22c55e;
+                color: #15803d;
             }
 
-            .qimg-zoom-row { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+            .qimg-zoom-row {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                margin: 8px 0;
+            }
             .qimg-zoom-step {
-                width: 30px; height: 30px; border-radius: 8px; border: 1.4px solid #cbd5e1;
-                background: #f8fafc; font-size: 16px; font-weight: 900; color: #0f172a;
-                cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+                width: 30px;
+                height: 30px;
+                border-radius: 8px;
+                border: 1.4px solid #cbd5e1;
+                background: #f8fafc;
+                font-size: 16px;
+                font-weight: 900;
+                color: #0f172a;
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
             }
-            .qimg-zoom-step:hover { background: #e0f2fe; border-color: #38bdf8; color: #0369a1; }
-            .qimg-zoom-slider { flex: 1; accent-color: #0284c7; cursor: pointer; }
-            .qimg-zoom-presets { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
+            .qimg-zoom-step:hover {
+                background: #e0f2fe;
+                border-color: #38bdf8;
+                color: #0369a1;
+            }
+            .qimg-zoom-slider {
+                flex: 1;
+                accent-color: #0284c7;
+                cursor: pointer;
+            }
+            .qimg-zoom-presets {
+                display: flex;
+                gap: 5px;
+                flex-wrap: wrap;
+                margin-top: 6px;
+            }
             .qimg-zoom-preset {
-                flex: 1; min-width: 48px; padding: 5px 6px; border-radius: 7px; border: 1.2px solid #cbd5e1;
-                background: #f8fafc; font-size: 11px; font-weight: 800; color: #334155; cursor: pointer;
+                flex: 1;
+                min-width: 48px;
+                padding: 5px 6px;
+                border-radius: 7px;
+                border: 1.2px solid #cbd5e1;
+                background: #f8fafc;
+                font-size: 11px;
+                font-weight: 800;
+                color: #334155;
+                cursor: pointer;
             }
-            .qimg-zoom-preset.is-active { background: #0284c7; color: #ffffff; border-color: #0369a1; }
+            .qimg-zoom-preset.is-active {
+                background: #0284c7;
+                color: #ffffff;
+                border-color: #0369a1;
+            }
             .qimg-autosave-note {
-                margin-top: 8px; font-size: 11px; font-weight: 800; color: #15803d;
-                background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 7px; padding: 4px 8px; text-align: center;
+                margin-top: 8px;
+                font-size: 11px;
+                font-weight: 800;
+                color: #15803d;
+                background: #f0fdf4;
+                border: 1px solid #bbf7d0;
+                border-radius: 7px;
+                padding: 4px 8px;
+                text-align: center;
             }
         `;
         document.head.appendChild(style);
     }
 
     function escHtml(str) {
-        return String(str ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+        return String(str ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
     }
 
     function escJs(str) {
@@ -268,7 +400,14 @@
     }
 
     function collectSources(q, imageMap = null) {
-        const out = { imgbb: "", cloudinary: "", drive: "", driveMirrors: [], other: "", hasDriveRef: false };
+        const out = {
+            imgbb: "",
+            cloudinary: "",
+            drive: "",
+            driveMirrors: [],
+            other: "",
+            hasDriveRef: false
+        };
         if (!q || typeof q !== "object") return out;
 
         const mapObj = (imageMap && typeof imageMap === "object") ? imageMap : {};
@@ -278,15 +417,31 @@
         const explicitKey = (q.imageKey && String(q.imageKey).trim()) ? String(q.imageKey).trim() : "";
         const bm = (explicitKey && backupMap[explicitKey]) ? backupMap[explicitKey] : {};
         const srcObj = (q.imageSources && typeof q.imageSources === "object") ? q.imageSources : {};
+
+        // Nếu câu đã khóa cứng ảnh thì chỉ đọc đúng khóa của chính nó, không mò key của câu khác
         const mappedByOwnKey = (explicitKey && mapObj[explicitKey]) ? String(mapObj[explicitKey]).trim() : "";
 
         const candidates = q._isReplacingImage
-            ? [q.imageCloudinaryUrl, q.imageUrl, q.imageBackupUrl, q.imageDriveUrl]
+            ? [
+                q.imageCloudinaryUrl,
+                q.imageUrl,
+                q.imageBackupUrl,
+                q.imageDriveUrl
+            ]
             : [
-                srcObj.imgbb, q.imageImgbbUrl, bm.imgbbUrl,
-                srcObj.cloudinary, q.imageCloudinaryUrl, bm.cloudinaryUrl,
-                q.imageUrl, mappedByOwnKey, bm.primaryUrl,
-                srcObj.drive, q.imageBackupUrl, bm.backupUrl, q.imageDriveUrl,
+                srcObj.imgbb,
+                q.imageImgbbUrl,
+                bm.imgbbUrl,
+                srcObj.cloudinary,
+                q.imageCloudinaryUrl,
+                bm.cloudinaryUrl,
+                q.imageUrl,
+                mappedByOwnKey,
+                bm.primaryUrl,
+                srcObj.drive,
+                q.imageBackupUrl,
+                bm.backupUrl,
+                q.imageDriveUrl,
                 srcObj.other
             ];
 
@@ -299,9 +454,11 @@
             if (!isValidImageUrl(raw)) return;
             const clean = String(raw).trim();
             const kind = classifyUrl(clean);
-            if (kind === "imgbb") { if (!out.imgbb) out.imgbb = clean; }
-            else if (kind === "cloudinary") { if (!out.cloudinary) out.cloudinary = clean; }
-            else if (kind === "drive") {
+            if (kind === "imgbb") {
+                if (!out.imgbb) out.imgbb = clean;
+            } else if (kind === "cloudinary") {
+                if (!out.cloudinary) out.cloudinary = clean;
+            } else if (kind === "drive") {
                 const direct = toDirectDrive(clean);
                 if (!out.drive) out.drive = direct;
                 if (!out.driveMirrors.includes(direct)) out.driveMirrors.push(direct);
@@ -317,12 +474,19 @@
             if (!out.drive && out.driveMirrors.length > 0) out.drive = out.driveMirrors[0];
         }
 
-        out.hasDriveRef = Boolean(driveId || out.driveMirrors.length > 0 || (q.imageDrivePath && q.imageDriveFilename));
+        out.hasDriveRef = Boolean(
+            driveId ||
+            out.driveMirrors.length > 0 ||
+            (q.imageDrivePath && q.imageDriveFilename)
+        );
+
         return out;
     }
 
     function generateLockId(q, fallbackIdx = 0) {
-        if (q && q.imageLockId && String(q.imageLockId).trim() !== "") return String(q.imageLockId).trim();
+        if (q && q.imageLockId && String(q.imageLockId).trim() !== "") {
+            return String(q.imageLockId).trim();
+        }
         const base = (q && (q.sourceBankQId || q.id)) ? String(q.sourceBankQId || q.id).replace(/[^a-zA-Z0-9_-]/g, "") : String(fallbackIdx);
         return `qlock_${base}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
     }
@@ -365,6 +529,7 @@
         return sources;
     }
 
+    // Dùng khi xuất đề / lưu đề / chuyển lớp: KHÓA CỨNG ẢNH THEO TỪNG CÂU, CÂU KHÔNG CÓ ẢNH XÓA SẠCH KEY
     function ensureQuestionImageLock(rawQ, targetQ, idx, sourceImagesMap = null, outputImagesMap = null) {
         const sources = collectSources(rawQ, sourceImagesMap);
         const hasAny = Boolean(sources.imgbb || sources.cloudinary || sources.drive || sources.other || sources.hasDriveRef);
@@ -455,7 +620,9 @@
         const addEntry = (url, sourceType) => {
             if (!isValidImageUrl(url)) return;
             const clean = String(url).trim();
-            if (!chain.some(x => x.url === clean)) chain.push({ url: clean, sourceType });
+            if (!chain.some(x => x.url === clean)) {
+                chain.push({ url: clean, sourceType });
+            }
         };
 
         if (pref === "imgbb" && sources.imgbb) {
@@ -467,6 +634,7 @@
         } else if (/^https?:\/\//i.test(pref)) {
             addEntry(pref, classifyUrl(pref));
         } else {
+            // Chế độ TỰ ĐỘNG: ưu tiên ImgBB cũ / Cloudinary (nhanh) -> Google Drive (vĩnh cửu)
             const curKind = classifyUrl(q && q.imageUrl);
             if (curKind === "imgbb" && sources.imgbb) {
                 addEntry(sources.imgbb, "imgbb");
@@ -499,17 +667,17 @@
         imgEl.dataset.imgZoom = String(z);
 
         if (z === 100) {
-            if (imgEl.style.width) imgEl.style.width = "";
-            if (imgEl.style.maxHeight) imgEl.style.maxHeight = "";
-            if (imgEl.style.height) imgEl.style.height = "";
+            imgEl.style.width = "";
+            imgEl.style.maxHeight = "";
+            imgEl.style.height = "";
             return;
         }
 
         let baseW = parseFloat(imgEl.dataset.baseZoomWidth || "0");
         if ((!baseW || baseW <= 0) || (imgEl.naturalWidth > 0 && imgEl.dataset.baseZoomNaturalReady !== "1")) {
             if (imgEl.naturalWidth > 0) {
-                const parentW = (imgEl.closest(".question-card, .qbank-q-card, .qb-preview-qcard, .saved-exam-item, #qbank-preview-body, #qb-col3-preview-body")?.clientWidth || 620) - 48;
-                baseW = Math.min(imgEl.naturalWidth, Math.max(180, Math.min(parentW, 560)));
+                const parentW = (imgEl.closest(".question-card, .qbank-q-card, .qb-preview-qcard, .saved-exam-item, #qbank-preview-body")?.clientWidth || 620) - 48;
+                baseW = Math.min(imgEl.naturalWidth, Math.max(220, Math.min(parentW, 560)));
                 imgEl.dataset.baseZoomWidth = String(Math.round(baseW));
                 imgEl.dataset.baseZoomNaturalReady = "1";
             } else if (!baseW || baseW <= 0) {
@@ -550,21 +718,67 @@
             : "Tự động";
 
         if (!imgEl || imgEl.style.display === "none") {
-            return { sourceKey: "none", label: "⚠️ Ảnh hiện tại chưa tải được", modeText, actualSrc: "" };
+            return {
+                sourceKey: "none",
+                label: "⚠️ Ảnh hiện tại chưa tải được",
+                modeText,
+                actualSrc: ""
+            };
         }
 
         const actualSrc = String(imgEl.currentSrc || imgEl.getAttribute("src") || imgEl.src || "").trim();
-        if (!actualSrc) return { sourceKey: "none", label: "⚠️ Chưa có đường dẫn ảnh", modeText, actualSrc: "" };
-        if (/^data:/i.test(actualSrc)) return { sourceKey: "drive", label: "🟢 Google Drive (Khôi phục Base64 từ GAS)", modeText, actualSrc };
+        if (!actualSrc) {
+            return {
+                sourceKey: "none",
+                label: "⚠️ Chưa có đường dẫn ảnh",
+                modeText,
+                actualSrc: ""
+            };
+        }
+
+        if (/^data:/i.test(actualSrc)) {
+            return {
+                sourceKey: "drive",
+                label: "🟢 Google Drive (Khôi phục Base64 từ GAS)",
+                modeText,
+                actualSrc
+            };
+        }
 
         const kind = classifyUrl(actualSrc);
-        if (kind === "cloudinary") return { sourceKey: "cloudinary", label: "☁️ Cloudinary", modeText, actualSrc };
-        if (kind === "imgbb") return { sourceKey: "imgbb", label: "🟠 ImgBB cũ", modeText, actualSrc };
-        if (kind === "drive") {
-            const extra = (!plan.isFixed && (plan.sources.cloudinary || plan.sources.imgbb)) ? " (Đã tự chuyển dự phòng)" : "";
-            return { sourceKey: "drive", label: `🟢 Google Drive vĩnh cửu${extra}`, modeText, actualSrc };
+        if (kind === "cloudinary") {
+            return {
+                sourceKey: "cloudinary",
+                label: "☁️ Cloudinary",
+                modeText,
+                actualSrc
+            };
         }
-        return { sourceKey: "other", label: "🔗 Link gốc khác", modeText, actualSrc };
+        if (kind === "imgbb") {
+            return {
+                sourceKey: "imgbb",
+                label: "🟠 ImgBB cũ",
+                modeText,
+                actualSrc
+            };
+        }
+        if (kind === "drive") {
+            const extra = (!plan.isFixed && (plan.sources.cloudinary || plan.sources.imgbb))
+                ? " (Đã tự chuyển dự phòng)"
+                : "";
+            return {
+                sourceKey: "drive",
+                label: `🟢 Google Drive vĩnh cửu${extra}`,
+                modeText,
+                actualSrc
+            };
+        }
+        return {
+            sourceKey: "other",
+            label: "🔗 Link gốc khác",
+            modeText,
+            actualSrc
+        };
     }
 
     function updateSourcePickerCurrentInfoInDOM(rawQId, ctx) {
@@ -618,6 +832,7 @@
         let tried = [];
         try { tried = JSON.parse(imgEl.dataset.qimgTriedUrls || "[]"); } catch (e) { tried = []; }
 
+        // Nếu đang ở chế độ chọn CỐ ĐỊNH link ImgBB/Cloudinary mà không phải Drive -> giữ đúng yêu cầu cố định, không tự nhảy sang link khác
         if (plan.isFixed && plan.preferredSource !== "drive") {
             showFixedOrFinalErrorBox(imgEl, qObj, opts);
             return;
@@ -627,13 +842,16 @@
         if (nextCandidate) {
             tried.push(nextCandidate.url);
             imgEl.dataset.qimgTriedUrls = JSON.stringify(tried);
-            if (nextCandidate.sourceType === "drive") imgEl.dataset.imgSourceOverride = "D";
+            if (nextCandidate.sourceType === "drive") {
+                imgEl.dataset.imgSourceOverride = "D";
+            }
             imgEl.src = nextCandidate.url;
             syncBadgeAfterSrcChange(imgEl, opts.qId || qObj.id, opts.ctx || "exam");
             armFailoverWatchdog(imgEl, qObj, opts);
             return;
         }
 
+        // Hết link trực tiếp -> thử kéo Base64 vĩnh cửu qua Google Apps Script (GAS) nếu có bản sao Drive
         if (plan.sources.hasDriveRef && imgEl.dataset.gasTried !== "1" && typeof window.fetchDriveImageViaGAS === "function") {
             imgEl.dataset.gasTried = "1";
             try {
@@ -688,7 +906,9 @@
 
     function handleImgError(imgEl, qObj, opts = {}) {
         if (!imgEl) return;
-        if (!qObj) qObj = findQuestionByContext(opts.qId || imgEl.dataset.qid || "", opts.ctx || "exam");
+        if (!qObj) {
+            qObj = findQuestionByContext(opts.qId || imgEl.dataset.qid || "", opts.ctx || "exam");
+        }
         if (!qObj) return;
         advanceToNextSource(imgEl, qObj, opts);
     }
@@ -704,7 +924,9 @@
         if (ctx === "savedpreview") {
             const ex = getActiveSavedExamForPreview();
             const idx = parseInt(rawQId, 10);
-            if (ex && Array.isArray(ex.questions) && Number.isFinite(idx) && ex.questions[idx]) return ex.questions[idx];
+            if (ex && Array.isArray(ex.questions) && Number.isFinite(idx) && ex.questions[idx]) {
+                return ex.questions[idx];
+            }
             return null;
         }
 
@@ -728,7 +950,9 @@
     }
 
     function getContextImageMap(ctx) {
-        if (ctx === "exam") return (typeof examData !== "undefined" && examData && examData.images) ? examData.images : {};
+        if (ctx === "exam") {
+            return (typeof examData !== "undefined" && examData && examData.images) ? examData.images : {};
+        }
         if (ctx === "savedpreview") {
             const ex = getActiveSavedExamForPreview();
             return (ex && ex.images) ? ex.images : {};
@@ -741,7 +965,9 @@
     }
 
     function isAdminInCurrentContext(ctx) {
-        if (ctx === "exam") return typeof window.checkIsAdminPreviewMode === "function" && window.checkIsAdminPreviewMode();
+        if (ctx === "exam") {
+            return typeof window.checkIsAdminPreviewMode === "function" && window.checkIsAdminPreviewMode();
+        }
         return true;
     }
 
@@ -827,22 +1053,61 @@
         const curInfo = getActualDisplayedSourceInfo(rawQId, ctx, q);
 
         const rows = [
-            { key: "auto", icon: "⚡", title: "Tự động (Ưu tiên nhanh ➔ Google Drive)", urlText: "Mặc định lấy ImgBB / Cloudinary, nếu hỏng tự chuyển ngay qua Drive", url: "", available: true },
-            { key: "imgbb", icon: "🟠", title: "ImgBB cũ (Cố định link này)", urlText: s.imgbb || "Câu này chưa có link ImgBB", url: s.imgbb, available: Boolean(s.imgbb) },
-            { key: "cloudinary", icon: "☁️", title: "Cloudinary (Cố định link này)", urlText: s.cloudinary || "Câu này chưa có link Cloudinary", url: s.cloudinary, available: Boolean(s.cloudinary) },
-            { key: "drive", icon: "🟢", title: "Google Drive vĩnh cửu (Cố định link này)", urlText: s.drive || (s.hasDriveRef ? "Đã lưu trên Google Drive 5TB" : "Câu này chưa lưu bản sao Google Drive"), url: s.drive || q.imageDriveUrl || "", available: Boolean(s.drive || s.hasDriveRef) }
+            {
+                key: "auto",
+                icon: "⚡",
+                title: "Tự động (Ưu tiên nhanh ➔ Google Drive)",
+                urlText: "Mặc định lấy ImgBB / Cloudinary, nếu hỏng tự chuyển ngay qua Drive",
+                url: "",
+                available: true
+            },
+            {
+                key: "imgbb",
+                icon: "🟠",
+                title: "ImgBB cũ (Cố định link này)",
+                urlText: s.imgbb || "Câu này chưa có link ImgBB",
+                url: s.imgbb,
+                available: Boolean(s.imgbb)
+            },
+            {
+                key: "cloudinary",
+                icon: "☁️",
+                title: "Cloudinary (Cố định link này)",
+                urlText: s.cloudinary || "Câu này chưa có link Cloudinary",
+                url: s.cloudinary,
+                available: Boolean(s.cloudinary)
+            },
+            {
+                key: "drive",
+                icon: "🟢",
+                title: "Google Drive vĩnh cửu (Cố định link này)",
+                urlText: s.drive || (s.hasDriveRef ? "Đã lưu trên Google Drive 5TB" : "Câu này chưa lưu bản sao Google Drive"),
+                url: s.drive || q.imageDriveUrl || "",
+                available: Boolean(s.drive || s.hasDriveRef)
+            }
         ];
 
         if (s.other) {
-            rows.push({ key: s.other, icon: "🔗", title: "Link gốc khác (Cố định link này)", urlText: s.other, url: s.other, available: true });
+            rows.push({
+                key: s.other,
+                icon: "🔗",
+                title: "Link gốc khác (Cố định link này)",
+                urlText: s.other,
+                url: s.other,
+                available: true
+            });
         }
 
         const rowsHtml = rows.map(r => {
             const isAct = (pref === r.key);
             const disCls = r.available ? "" : " is-disabled";
             const actCls = isAct ? " is-active" : "";
-            const clickAttr = r.available ? `onclick="window.QImgHelper.selectQuestionImageSource('${safeQId}', '${escJs(r.key)}', '${safeCtx}')"` : "";
-            const extHtml = (r.available && r.url) ? `<a href="${escHtml(r.url)}" target="_blank" rel="noopener noreferrer" class="qimg-src-ext" onclick="event.stopPropagation()" title="Mở ảnh ở tab mới">↗</a>` : "";
+            const clickAttr = r.available
+                ? `onclick="window.QImgHelper.selectQuestionImageSource('${safeQId}', '${escJs(r.key)}', '${safeCtx}')"`
+                : "";
+            const extHtml = (r.available && r.url)
+                ? `<a href="${escHtml(r.url)}" target="_blank" rel="noopener noreferrer" class="qimg-src-ext" onclick="event.stopPropagation()" title="Mở ảnh ở tab mới">↗</a>`
+                : "";
             return `
                 <div class="qimg-src-option${actCls}${disCls}" ${clickAttr}>
                     <div class="qimg-src-main">
@@ -1003,7 +1268,9 @@
                         }
                     }
                 });
-                if (!res || !res.ok) retryCurrentSource(rawQId, ctx);
+                if (!res || !res.ok) {
+                    retryCurrentSource(rawQId, ctx);
+                }
             } else {
                 retryCurrentSource(rawQId, ctx);
             }
@@ -1066,7 +1333,8 @@
     function adjustZoom(rawQId, delta, ctx = "exam") {
         const q = findQuestionByContext(rawQId, ctx);
         if (!q) return;
-        setQuestionZoom(rawQId, clampZoom(clampZoom(q.imageZoom) + delta), ctx);
+        const next = clampZoom(clampZoom(q.imageZoom) + delta);
+        setQuestionZoom(rawQId, next, ctx);
     }
 
     function syncSingleQuestionZoomToMidEdit(q) {
@@ -1145,6 +1413,7 @@
             const urlParams = new URLSearchParams(window.location.search);
             const quizId = urlParams.get("id") || (typeof examData !== "undefined" && examData && examData.id);
 
+            // Đồng bộ sang ORIGINAL_EXAM_DATA + cache local
             if (window.ORIGINAL_EXAM_DATA && Array.isArray(window.ORIGINAL_EXAM_DATA.questions)) {
                 const origQ = window.ORIGINAL_EXAM_DATA.questions.find(x => x && String(x.id) === String(q.id));
                 if (origQ) {
@@ -1206,6 +1475,7 @@
             return;
         }
 
+        // Context QBank / Preview
         if (typeof qbankState !== "undefined") {
             syncSingleQuestionZoomToMidEdit(q);
             if (typeof syncDriveMetadataToAllActiveStores === "function") {
@@ -1235,49 +1505,36 @@
         }
     }
 
-    // Kiểm tra nhanh O(1) mỗi câu xem có ảnh hay không (không tạo object rác trên 4.500+ câu)
-    function hasFastImageReference(q, map) {
-        if (!q) return false;
-        if (q.imageUrl && isValidImageUrl(q.imageUrl)) return true;
-        if (q.imageCloudinaryUrl && isValidImageUrl(q.imageCloudinaryUrl)) return true;
-        if (q.imageImgbbUrl && isValidImageUrl(q.imageImgbbUrl)) return true;
-        if (q.imageBackupUrl && isValidImageUrl(q.imageBackupUrl)) return true;
-        if (q.imageDriveFileId && String(q.imageDriveFileId).trim() !== "") return true;
-        if (q.imageKey && map && map[q.imageKey] && isValidImageUrl(map[q.imageKey])) return true;
-        if (q.imageDrivePath && q.imageDriveFilename) return true;
-        if (q.imageSources && (q.imageSources.cloudinary || q.imageSources.imgbb || q.imageSources.drive || q.imageSources.other)) return true;
-        return false;
-    }
-
+    // =========================================================
+    // NÚT ZOOM ẢNH TỔNG Ở THANH CHỨC NĂNG TRÊN CÙNG CỘT GIỮA QBANK
+    // (ĐIỀU CHỈNH 100% TẤT CẢ CÁC CÂU CÓ ẢNH TRONG TOÀN NGÂN HÀNG)
+    // =========================================================
     function getAllQbankImageQuestions() {
         const list = [];
         const seenIds = new Set();
         if (typeof qbankState === "undefined") return list;
         const map = qbankState.imagesMap || {};
 
-        const raw = qbankState.rawQuestions || [];
-        for (let i = 0; i < raw.length; i++) {
-            const q = raw[i];
-            if (!q || !q.id) continue;
+        const checkAndPush = (q) => {
+            if (!q || !q.id) return;
             const idKey = String(q.id);
-            if (seenIds.has(idKey)) continue;
-            if (hasFastImageReference(q, map)) {
+            if (seenIds.has(idKey)) return;
+
+            const s = collectSources(q, map);
+            let hasImg = Boolean(s.imgbb || s.cloudinary || s.drive || s.other || s.hasDriveRef);
+            if (!hasImg && typeof window.resolveQbankImageUrl === "function") {
+                const resolved = window.resolveQbankImageUrl(q, map);
+                if (resolved && isValidImageUrl(resolved)) hasImg = true;
+            }
+            if (hasImg) {
                 seenIds.add(idKey);
                 list.push(q);
             }
-        }
+        };
+
+        (qbankState.rawQuestions || []).forEach(checkAndPush);
         if (qbankState.editingSavedExam && Array.isArray(qbankState.editingSavedExam.orphanQuestions)) {
-            const orph = qbankState.editingSavedExam.orphanQuestions;
-            for (let i = 0; i < orph.length; i++) {
-                const q = orph[i];
-                if (!q || !q.id) continue;
-                const idKey = String(q.id);
-                if (seenIds.has(idKey)) continue;
-                if (hasFastImageReference(q, map)) {
-                    seenIds.add(idKey);
-                    list.push(q);
-                }
-            }
+            qbankState.editingSavedExam.orphanQuestions.forEach(checkAndPush);
         }
         return list;
     }
@@ -1312,19 +1569,14 @@
         if (imgQuestions.length === 0) {
             return { count: 0, uniformZoom: 100, isMixed: false, currentVal: 100 };
         }
+        const zoomSet = new Set();
+        imgQuestions.forEach(q => zoomSet.add(clampZoom(q.imageZoom)));
         const firstZoom = clampZoom(imgQuestions[0].imageZoom);
-        let isMixed = false;
-        for (let i = 1; i < imgQuestions.length; i++) {
-            if (clampZoom(imgQuestions[i].imageZoom) !== firstZoom) {
-                isMixed = true;
-                break;
-            }
-        }
         return {
             count: imgQuestions.length,
-            uniformZoom: isMixed ? null : firstZoom,
-            isMixed: isMixed,
-            currentVal: isMixed ? 100 : firstZoom
+            uniformZoom: zoomSet.size === 1 ? firstZoom : null,
+            isMixed: zoomSet.size > 1,
+            currentVal: zoomSet.size === 1 ? firstZoom : 100
         };
     }
 
@@ -1332,9 +1584,13 @@
         const lbl = document.getElementById("lbl-qbank-global-zoom");
         if (!lbl) return;
         const info = getGlobalZoomSummary();
-        if (info.count === 0) lbl.textContent = "Zoom ảnh";
-        else if (info.isMixed) lbl.textContent = "Zoom ảnh (Nhiều cỡ)";
-        else lbl.textContent = `Zoom ảnh: ${info.uniformZoom}%`;
+        if (info.count === 0) {
+            lbl.textContent = "Zoom ảnh";
+        } else if (info.isMixed) {
+            lbl.textContent = "Zoom ảnh (Nhiều cỡ)";
+        } else {
+            lbl.textContent = `Zoom ảnh: ${info.uniformZoom}%`;
+        }
     }
 
     function toggleGlobalQbankZoomPopover(anchorEl, event = null) {
@@ -1378,7 +1634,8 @@
                 ${presets.map(p => `<button type="button" class="qimg-zoom-preset ${(!summary.isMixed && curZoom === p) ? "is-active" : ""}" data-preset="${p}" onclick="window.QImgHelper.setGlobalQbankZoom(${p})">${p}%</button>`).join("")}
             </div>
             <div class="qimg-autosave-note" id="qimg-zoom-save-status">✅ Điều chỉnh 100% (${summary.count}) câu có ảnh trong ngân hàng &amp; tự động lưu</div>
- pop.classList.add("show");
+        `;
+        pop.classList.add("show");
         _activePopoverCtx = { type: "global_zoom" };
         positionPopoverNearAnchor(pop, anchorEl);
     }
@@ -1427,6 +1684,7 @@
             updatedIdSet.add(String(q.id));
         });
 
+        // Đồng bộ sang chế độ Sửa đề chia đôi ở cột giữa nếu đang mở
         if (typeof qbankMidEditState !== "undefined" && Array.isArray(qbankMidEditState.questions)) {
             qbankMidEditState.questions.forEach(mq => {
                 if (!mq) return;
@@ -1437,6 +1695,7 @@
             });
         }
 
+        // Cập nhật tức thì toàn bộ hình và nhãn % đang hiển thị trong QBank & Preview
         updatedIdSet.forEach(idStr => {
             ["qbank", "qbpreview"].forEach(ctxName => {
                 const imgEl = getImgElementByContext(idStr, ctxName);
@@ -1446,6 +1705,7 @@
             });
         });
 
+        // Nếu đang bật Sửa trang/câu ở cột giữa, cập nhật luôn thẻ img trong chế độ sửa nếu có
         const midList = document.getElementById("qbank-questions-list");
         if (midList && typeof qbankMidEditState !== "undefined" && qbankMidEditState.isActive) {
             midList.querySelectorAll("img").forEach(imgEl => {
@@ -1486,6 +1746,7 @@
         }, 420);
     }
 
+    // Tăng cường tự động cho QBank cột giữa & Modal Xem thử đề
     function enhanceQbankRenderedContainer(container, ctx = "qbank") {
         if (!container || typeof qbankState === "undefined") return;
         const prefix = ctx === "qbpreview" ? "qb-preview-qcard-" : "qbank-card-";
@@ -1512,6 +1773,7 @@
             imgEl.onerror = () => handleImgError(imgEl, q, { ctx, qId: rawQId, imageMap: qbankState.imagesMap });
             armFailoverWatchdog(imgEl, q, { ctx, qId: rawQId, imageMap: qbankState.imagesMap });
 
+            // Gắn nút Nguồn ảnh & Zoom ngay trong thẻ QBank nếu chưa có
             const zoneId = `${ctx === "qbpreview" ? "zone-qbpreview-" : "zone-qbank-"}${rawQId}`;
             const zone = document.getElementById(zoneId);
             if (zone && !document.getElementById(`btn-qimg-source-${ctx}-${rawQId}`)) {
@@ -1556,6 +1818,7 @@
         });
     }
 
+    // Tăng cường cho Modal "👁️ Xem đề" trong Ngân hàng đề (Đã lưu) -> vẫn giữ nút Nguồn & Zoom: ?%
     function enhanceSavedExamPreviewModal(examId) {
         if (typeof qbankState === "undefined" || !Array.isArray(qbankState.savedExams)) return;
         const exam = qbankState.savedExams.find(e => e && String(e.id) === String(examId));
@@ -1660,10 +1923,6 @@
                 const res = origRef.apply(this, args);
                 const body = document.getElementById("qb-preview-modal-body");
                 if (body) enhanceQbankRenderedContainer(body, "qbpreview");
-                const col3Body = document.getElementById("qb-col3-preview-body");
-                if (col3Body && typeof window.isQbankCol3InlinePreviewActive === "function" && window.isQbankCol3InlinePreviewActive()) {
-                    enhanceQbankRenderedContainer(col3Body, "qbpreview");
-                }
                 return res;
             };
             wrapped._hasQImgHelperHook = true;
@@ -1719,6 +1978,7 @@
             window.applyBackupMetadataToQuestion = wrapped;
         }
 
+        // Hook đồng bộ nhãn Zoom / Nguồn khi có cập nhật Realtime trong phòng thi (thi.html)
         if (typeof window.applyRealtimeImageUpdate === "function" && !window.applyRealtimeImageUpdate._hasQImgHelperHook) {
             const origRtApply = window.applyRealtimeImageUpdate;
             const wrapped = function(syncData) {
@@ -1802,10 +2062,3 @@
         clampZoom
     };
 })();
-
-
-
-
-
-
-            
