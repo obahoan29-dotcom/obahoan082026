@@ -1,12 +1,12 @@
 // =========================================================
 // FILE: question-image-helper.js
 // MODULE ĐỘC LẬP QUẢN LÝ ẢNH THÔNG MINH CHO CẢ PHÒNG THI & NGÂN HÀNG ĐỀ:
-// 1. KHÓA CỨNG ẢNH THEO TỪNG CÂU HỎI (imageLockId + imageSources + _imgLocked)
+// 1. KHÓA CỨNG ẢNH THEO TỪNG CÂU HỎI (imageLockId + imageBoundQId + imageBoundMatrixId + _imgLocked)
 // 2. TỰ ĐỘNG CHUYỂN NGUỒN (ƯU TIÊN IMGBB / CLOUDINARY -> LỖI/CHẬM TỰ SANG GOOGLE DRIVE)
 // 3. NÚT CHỌN NGUỒN ẢNH CỐ ĐỊNH HOẶC TỰ ĐỘNG + HIỂN THỊ NGUỒN ĐANG LẤY + NÚT LÀM MỚI ẢNH
 // 4. NÚT ZOOM HÌNH TỪNG CÂU (30% - 200%) TỰ ĐỘNG LƯU KHÔNG CẦN BẤM LƯU
 // 5. NÚT ZOOM TỔNG Ở THANH CHỨC NĂNG CỘT GIỮA QBANK (CHỈNH 100% TẤT CẢ CÂU CÓ ẢNH)
-// 6. BẢO LƯU ZOOM + GIỮ NGUYÊN CÁC NÚT & HIỂN THỊ ?% XUYÊN SUỐT TỪ QBANK -> CỘT 3 INLINE -> NGÂN HÀNG ĐỀ -> CÁC LỚP
+// 6. BẢO LƯU ZOOM + KHÓA CỨNG ẢNH XUYÊN SUỐT TỪ 4 KHO -> THƯ MỤC -> CỘT 3 -> PDF -> CÁC LỚP
 // =========================================================
 
 (function initQuestionImageHelperModule() {
@@ -355,7 +355,23 @@
         return /^https?:\/\/|^blob:/i.test(s);
     }
 
-    function fastCheckQuestionHasImage(q, map) {
+    function isGenericShortImageKey(key) {
+        if (!key || typeof key !== "string") return false;
+        return /^(?:img_q_|q|cau_?)?\d{1,4}$/i.test(key.trim());
+    }
+
+    function isMultiExamQbankQuestion(q) {
+        if (!q || typeof q !== "object") return false;
+        return Boolean(
+            /^qb_/i.test(String(q.id || "")) ||
+            q.pendingExamId ||
+            q.folderId ||
+            q.imageLockId ||
+            q.sourceBankQId
+        );
+    }
+
+    function hasDirectImageFieldsOnQ(q) {
         if (!q || typeof q !== "object") return false;
         if (
             isValidImageUrl(q.imageUrl) ||
@@ -369,10 +385,23 @@
             return true;
         }
         const s = q.imageSources;
-        if (s && typeof s === "object" && (s.imgbb || s.cloudinary || s.drive || s.other || s.driveFileId)) {
-            return true;
+        if (s && typeof s === "object") {
+            if (isValidImageUrl(s.imgbb) || isValidImageUrl(s.cloudinary) || isValidImageUrl(s.drive) || isValidImageUrl(s.other) || (s.driveFileId && String(s.driveFileId).trim() !== "")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function fastCheckQuestionHasImage(q, map) {
+        if (!q || typeof q !== "object") return false;
+        if (hasDirectImageFieldsOnQ(q)) return true;
+        if (q._imgLocked === true) {
+            if (q.imageLockId && map && isValidImageUrl(map[`img_lock_${q.imageLockId}`])) return true;
+            return false;
         }
         if (q.imageKey && map && isValidImageUrl(map[q.imageKey])) {
+            if (isMultiExamQbankQuestion(q) && isGenericShortImageKey(q.imageKey)) return false;
             return true;
         }
         return false;
@@ -437,11 +466,37 @@
         const backupMap = (typeof qbankState !== "undefined" && qbankState && qbankState.imagesBackupMap)
             ? qbankState.imagesBackupMap : {};
 
-        const explicitKey = (q.imageKey && String(q.imageKey).trim()) ? String(q.imageKey).trim() : "";
-        const bm = (explicitKey && backupMap[explicitKey]) ? backupMap[explicitKey] : {};
-        const srcObj = (q.imageSources && typeof q.imageSources === "object") ? q.imageSources : {};
+        const hasDirect = hasDirectImageFieldsOnQ(q);
+        const lockKey = q.imageLockId ? `img_lock_${String(q.imageLockId).trim()}` : "";
+        const mappedByLock = (lockKey && isValidImageUrl(mapObj[lockKey])) ? String(mapObj[lockKey]).trim() : "";
 
-        const mappedByOwnKey = (explicitKey && mapObj[explicitKey]) ? String(mapObj[explicitKey]).trim() : "";
+        // Nếu câu đã khóa cứng là KHÔNG CÓ ẢNH -> tuyệt đối không đi mò từ key khác
+        if (q._imgLocked === true && !hasDirect && !mappedByLock) {
+            return out;
+        }
+
+        const explicitKey = (q.imageKey && String(q.imageKey).trim()) ? String(q.imageKey).trim() : "";
+        const multiExamQ = isMultiExamQbankQuestion(q);
+        const allowExplicitKeyLookup = Boolean(
+            explicitKey && (
+                explicitKey.startsWith("img_lock_") ||
+                !multiExamQ ||
+                !isGenericShortImageKey(explicitKey)
+            )
+        );
+
+        let bm = {};
+        if (explicitKey && backupMap[explicitKey]) {
+            const rawBm = backupMap[explicitKey];
+            const canonicalQId = String(q.sourceBankQId || q.id || "");
+            const bmOwnerMatches = !rawBm.questionId || !canonicalQId || String(rawBm.questionId) === canonicalQId;
+            if (bmOwnerMatches && (allowExplicitKeyLookup || String(rawBm.questionId) === canonicalQId)) {
+                bm = rawBm;
+            }
+        }
+
+        const srcObj = (q.imageSources && typeof q.imageSources === "object") ? q.imageSources : {};
+        const mappedByOwnKey = mappedByLock || ((allowExplicitKeyLookup && mapObj[explicitKey]) ? String(mapObj[explicitKey]).trim() : "");
 
         const candidates = q._isReplacingImage
             ? [
@@ -528,6 +583,10 @@
         if (!q.imageLockId) q.imageLockId = generateLockId(q);
         q._imgLocked = true;
 
+        const canonicalQId = String(q.sourceBankQId || q.id || "");
+        if (canonicalQId && !q.imageBoundQId) q.imageBoundQId = canonicalQId;
+        if (q.matrixId) q.imageBoundMatrixId = String(q.matrixId);
+
         if (!q._isReplacingImage) {
             if (sources.imgbb && !q.imageImgbbUrl) q.imageImgbbUrl = sources.imgbb;
             if (sources.cloudinary && !q.imageCloudinaryUrl) q.imageCloudinaryUrl = sources.cloudinary;
@@ -548,18 +607,114 @@
         if (!isValidImageUrl(q.imageUrl)) {
             q.imageUrl = sources.cloudinary || sources.imgbb || sources.other || sources.drive || "";
         }
+
+        const lockKey = `img_lock_${q.imageLockId}`;
+        q.imageKey = lockKey;
+        if (imageMap && typeof imageMap === "object" && q.imageUrl) {
+            imageMap[lockKey] = q.imageUrl;
+        }
         return sources;
     }
 
-    function ensureQuestionImageLock(rawQ, targetQ, idx, sourceImagesMap = null, outputImagesMap = null) {
+    // Khóa cứng O(1) ngay trên từng câu trong Ngân hàng / 4 Kho chờ xếp (không làm chậm load)
+    function lockQuestionImageIdentity(q, imageMap = null, options = {}) {
+        if (!q || typeof q !== "object") return "";
+        const canonicalQId = String(q.sourceBankQId || q.id || "");
+        const expectedLockKey = q.imageLockId ? `img_lock_${q.imageLockId}` : "";
+
+        // Fast-path O(1): câu đã khóa đúng chuẩn thì thoát ngay không tính toán lại
+        if (
+            !options.force &&
+            q._imgLocked === true &&
+            (!q.imageBoundQId || !canonicalQId || q.imageBoundQId === canonicalQId)
+        ) {
+            if (!hasDirectImageFieldsOnQ(q)) {
+                if (expectedLockKey && imageMap && isValidImageUrl(imageMap[expectedLockKey])) {
+                    q.imageUrl = imageMap[expectedLockKey];
+                } else {
+                    if (q.imageKey) q.imageKey = "";
+                    if (q.imageLockId) q.imageLockId = "";
+                    if (canonicalQId) q.imageBoundQId = canonicalQId;
+                    q.imageBoundMatrixId = q.matrixId ? String(q.matrixId) : "";
+                    return "";
+                }
+            }
+            if (q.imageLockId && q.imageKey === expectedLockKey && isValidImageUrl(q.imageUrl)) {
+                if (canonicalQId && !q.imageBoundQId) q.imageBoundQId = canonicalQId;
+                q.imageBoundMatrixId = q.matrixId ? String(q.matrixId) : "";
+                if (imageMap && typeof imageMap === "object" && !imageMap[expectedLockKey]) {
+                    imageMap[expectedLockKey] = q.imageUrl;
+                }
+                return q.imageUrl;
+            }
+        }
+
+        const sources = collectSources(q, imageMap);
+        const hasAny = Boolean(sources.imgbb || sources.cloudinary || sources.drive || sources.other || sources.hasDriveRef);
+
+        if (!hasAny) {
+            q.imageUrl = "";
+            q.imageKey = "";
+            q.imageLockId = "";
+            q._imgLocked = true;
+            if (canonicalQId) q.imageBoundQId = canonicalQId;
+            q.imageBoundMatrixId = q.matrixId ? String(q.matrixId) : "";
+            return "";
+        }
+
+        // Nếu câu được nhân bản thành ID mới khác imageBoundQId cũ, cấp mã khóa ảnh mới riêng cho câu mới
+        if (q.imageBoundQId && canonicalQId && q.imageBoundQId !== canonicalQId) {
+            q.imageLockId = "";
+        }
+
+        const lockId = generateLockId(q);
+        const lockKey = `img_lock_${lockId}`;
+        const primaryUrl = (isValidImageUrl(q.imageUrl) ? String(q.imageUrl).trim() : "") ||
+            sources.cloudinary || sources.imgbb || sources.other || sources.drive || "";
+
+        q.imageLockId = lockId;
+        q._imgLocked = true;
+        q.imageKey = lockKey;
+        q.imageUrl = primaryUrl;
+        if (canonicalQId) q.imageBoundQId = canonicalQId;
+        q.imageBoundMatrixId = q.matrixId ? String(q.matrixId) : "";
+
+        if (!q._isReplacingImage) {
+            if (sources.imgbb && !q.imageImgbbUrl) q.imageImgbbUrl = sources.imgbb;
+            if (sources.cloudinary && !q.imageCloudinaryUrl) q.imageCloudinaryUrl = sources.cloudinary;
+            if (sources.drive && !q.imageBackupUrl) q.imageBackupUrl = sources.drive;
+        }
+        q.imageDriveFileId = String(q.imageDriveFileId || extractDriveId(sources.drive) || "").trim();
+        q.imageSources = {
+            imgbb: q.imageImgbbUrl || sources.imgbb || "",
+            cloudinary: q.imageCloudinaryUrl || sources.cloudinary || "",
+            drive: q.imageBackupUrl || sources.drive || "",
+            driveFileId: q.imageDriveFileId,
+            other: sources.other || ""
+        };
+        if (!q.preferredImageSource) q.preferredImageSource = "auto";
+        q.imageZoom = clampZoom(q.imageZoom);
+
+        if (imageMap && typeof imageMap === "object" && primaryUrl) {
+            imageMap[lockKey] = primaryUrl;
+        }
+        return primaryUrl;
+    }
+
+    function ensureQuestionImageLock(rawQ, targetQ, idx, sourceImagesMap = null, outputImagesMap = null, usedLockIds = null) {
         const sources = collectSources(rawQ, sourceImagesMap);
         const hasAny = Boolean(sources.imgbb || sources.cloudinary || sources.drive || sources.other || sources.hasDriveRef);
+        const canonicalQId = String((rawQ && (rawQ.sourceBankQId || rawQ.id)) || (targetQ && (targetQ.sourceBankQId || targetQ.id)) || "");
+        const matrixTag = String((rawQ && rawQ.matrixId) || (targetQ && targetQ.matrixId) || "");
 
         if (!hasAny) {
             targetQ.imageUrl = "";
             targetQ.imageKey = "";
             targetQ.imageLockId = "";
             targetQ._imgLocked = true;
+            if (canonicalQId) targetQ.imageBoundQId = canonicalQId;
+            if (matrixTag) targetQ.imageBoundMatrixId = matrixTag;
+            else delete targetQ.imageBoundMatrixId;
             delete targetQ.imageImgbbUrl;
             delete targetQ.imageCloudinaryUrl;
             delete targetQ.imageBackupUrl;
@@ -574,7 +729,14 @@
             return "";
         }
 
-        const lockId = (rawQ && rawQ.imageLockId) ? String(rawQ.imageLockId) : generateLockId(rawQ, idx + 1);
+        let lockId = (rawQ && rawQ.imageLockId) ? String(rawQ.imageLockId).trim() : generateLockId(rawQ, idx + 1);
+        if (usedLockIds instanceof Set) {
+            if (!lockId || usedLockIds.has(lockId)) {
+                lockId = `qlock_${idx + 1}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+            }
+            usedLockIds.add(lockId);
+        }
+
         const lockedKey = `img_lock_${lockId}`;
         const primaryUrl = (isValidImageUrl(rawQ.imageUrl) ? String(rawQ.imageUrl).trim() : "") ||
             sources.cloudinary || sources.imgbb || sources.other || sources.drive || "";
@@ -583,6 +745,8 @@
         targetQ._imgLocked = true;
         targetQ.imageKey = lockedKey;
         targetQ.imageUrl = primaryUrl;
+        if (canonicalQId) targetQ.imageBoundQId = canonicalQId;
+        targetQ.imageBoundMatrixId = matrixTag;
         targetQ.imageImgbbUrl = sources.imgbb || "";
         targetQ.imageCloudinaryUrl = sources.cloudinary || "";
         targetQ.imageBackupUrl = sources.drive || rawQ.imageBackupUrl || "";
@@ -606,6 +770,26 @@
             outputImagesMap[lockedKey] = primaryUrl;
         }
         return primaryUrl;
+    }
+
+    // Dựng từ điển images sạch hoàn toàn cho 1 đề xuất ra (PDF / Word / Soi đề / Chuyển lớp)
+    function cleanExamImagesPayload(questions, sourceImagesMap = null, cloneQuestions = true) {
+        const cleanImagesMap = {};
+        const usedLockIds = new Set();
+        const srcMap = (sourceImagesMap && typeof sourceImagesMap === "object") ? sourceImagesMap : {};
+        const list = Array.isArray(questions) ? questions : [];
+
+        const cleanQuestions = list.map((rawQ, idx) => {
+            if (!rawQ || typeof rawQ !== "object") return rawQ;
+            const targetQ = cloneQuestions ? JSON.parse(JSON.stringify(rawQ)) : rawQ;
+            if (!targetQ.sourceBankQId && rawQ.id && /^qb_/i.test(String(rawQ.id))) {
+                targetQ.sourceBankQId = String(rawQ.id);
+            }
+            ensureQuestionImageLock(rawQ, targetQ, idx, srcMap, cleanImagesMap, usedLockIds);
+            return targetQ;
+        });
+
+        return { questions: cleanQuestions, images: cleanImagesMap };
     }
 
     function clearQuestionImageLock(q, imagesMap = null, preserveZoom = false) {
@@ -1369,6 +1553,8 @@
                 if (q.preferredImageSource) qInMid.preferredImageSource = q.preferredImageSource;
                 if (q.imageSources) qInMid.imageSources = { ...q.imageSources };
                 if (q.imageLockId) qInMid.imageLockId = q.imageLockId;
+                if (q.imageBoundQId) qInMid.imageBoundQId = q.imageBoundQId;
+                if (q.imageBoundMatrixId) qInMid.imageBoundMatrixId = q.imageBoundMatrixId;
                 qInMid._imgLocked = true;
             }
         }
@@ -1713,9 +1899,6 @@
                 const resolved = window.resolveQbankImageUrl(q, map);
                 if (resolved && isValidImageUrl(resolved)) {
                     q.imageUrl = resolved;
-                    const effKey = q.imageKey || `img_q_${q.id}`;
-                    q.imageKey = effKey;
-                    if (map && !map[effKey]) map[effKey] = resolved;
                 }
             }
             q.imageZoom = z;
@@ -1791,6 +1974,8 @@
             const rawQId = card.id.slice(prefix.length);
             const q = findQuestionByContext(rawQId, ctx);
             if (!q) return;
+
+            if (!fastCheckQuestionHasImage(q, qbankState.imagesMap)) return;
 
             const sources = syncQuestionSourcesFields(q, qbankState.imagesMap);
             const imgEl = card.querySelector(ctx === "qbpreview" ? "img" : `#qbank-img-el-${CSS.escape(rawQId)}`);
@@ -2005,12 +2190,26 @@
                         if (prevImgbb && !q.imageImgbbUrl && (!primaryUrl || isValidImageUrl(primaryUrl))) q.imageImgbbUrl = prevImgbb;
                         if (prevCloud && !q.imageCloudinaryUrl) q.imageCloudinaryUrl = prevCloud;
                     }
-                    syncQuestionSourcesFields(q, typeof qbankState !== "undefined" ? qbankState.imagesMap : null);
+                    lockQuestionImageIdentity(q, typeof qbankState !== "undefined" ? qbankState.imagesMap : null, { force: true });
                 }
                 return res;
             };
             wrapped._hasQImgHelperHook = true;
             window.applyBackupMetadataToQuestion = wrapped;
+        }
+
+        if (typeof window.normalizeQuestionForExamOutput === "function" && !window.normalizeQuestionForExamOutput._hasQImgHelperHook) {
+            const origNorm = window.normalizeQuestionForExamOutput;
+            const wrapped = function(rawQ, idx, imagesMap, ...rest) {
+                const normQ = origNorm.apply(this, [rawQ, idx, imagesMap, ...rest]);
+                if (normQ && typeof normQ === "object") {
+                    const srcMap = (typeof qbankState !== "undefined" && qbankState && qbankState.imagesMap) ? qbankState.imagesMap : imagesMap;
+                    ensureQuestionImageLock(rawQ || normQ, normQ, idx, srcMap, imagesMap);
+                }
+                return normQ;
+            };
+            wrapped._hasQImgHelperHook = true;
+            window.normalizeQuestionForExamOutput = wrapped;
         }
 
         if (typeof window.applyRealtimeImageUpdate === "function" && !window.applyRealtimeImageUpdate._hasQImgHelperHook) {
@@ -2062,11 +2261,16 @@
 
     window.QImgHelper = {
         isValidImageUrl,
+        isGenericShortImageKey,
+        isMultiExamQbankQuestion,
+        fastCheckQuestionHasImage,
         classifyUrl,
         extractDriveId,
         collectSources,
         syncQuestionSourcesFields,
+        lockQuestionImageIdentity,
         ensureQuestionImageLock,
+        cleanExamImagesPayload,
         clearQuestionImageLock,
         resolveDisplayPlan,
         getActualDisplayedSourceInfo,
