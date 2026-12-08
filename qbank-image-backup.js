@@ -1,8 +1,9 @@
 // =========================================================
 // FILE: qbank-image-backup.js (BẢN CHUẨN CLOUDINARY + GOOGLE DRIVE 5TB)
-// - NHÃN PHÍA TRÊN (CẠNH TÊN BÀI): "✅ Đã lưu Drive"
-// - NÚT PHÍA DƯỚI (THANH CÔNG CỤ ẢNH): "🔗 Xem đường dẫn"
-//   (HIỆN ĐỦ LINK CLOUDINARY + IMGBB CŨ + DRIVE, ĐÁNH DẤU TÍCH ĐÚNG ĐƯỜNG DẪN ĐANG HIỂN THỊ)
+// - NHÃN PHÍA TRÊN (CẠNH TÊN BÀI): HIỆN ID MÃ HÓA CỦA CÂU HỎI (BẤM COPY NHANH)
+// - NÚT PHÍA DƯỚI (THANH CÔNG CỤ ẢNH): "🖼️ Chi tiết ảnh"
+//   (DI CHUỘT HOẶC CLICK HIỆN ĐỦ LINK CLOUDINARY + IMGBB CŨ + DRIVE CÓ TÍCH XANH ĐANG HIỂN THỊ,
+//    ĐƯỜNG DẪN THƯ MỤC DRIVE BẤM MỞ THẲNG THƯ MỤC CHỨA FILE ẢNH, VÀ NÚT MỞ ẢNH TRÊN DRIVE)
 // - HUY HIỆU NGUỒN NGOÀI GÓC TRÊN PHẢI ẢNH: C / B / D / C+D / B+D
 // - THANH NGẮN TRÊN CÙNG CỘT GIỮA "☁️ Cập nhật Drive:":
 //   CHẠY TIẾN TRÌNH THEO THỜI GIAN THỰC -> XONG TỰ ĐỘNG ẨN ĐI
@@ -41,7 +42,7 @@
                 box-shadow: 0 2px 6px rgba(16, 185, 129, 0.28) !important;
             }
 
-            /* NÚT XEM ĐƯỜNG DẪN Ở THANH CÔNG CỤ ẢNH PHÍA TRÊN/DƯỚI */
+            /* NÚT "🖼️ Chi tiết ảnh" Ở THANH CÔNG CỤ ẢNH */
             .btn-drive-saved-status {
                 background: #dcfce7 !important;
                 color: #15803d !important;
@@ -65,7 +66,35 @@
                 cursor: wait !important;
             }
 
-            /* NHÃN "✅ Đã lưu Drive" Ở TIÊU ĐỀ PHÍA TRÊN */
+            /* NHÃN ID MÃ HÓA CÂU HỎI Ở TIÊU ĐỀ PHÍA TRÊN */
+            .qb-hdr-encoded-id-badge {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                padding: 1.5px 7px;
+                border-radius: 6px;
+                font-size: 10.5px;
+                font-weight: 800;
+                font-family: 'Consolas', monospace;
+                line-height: 1.3;
+                background: #f1f5f9;
+                color: #475569;
+                border: 1px solid #cbd5e1;
+                cursor: pointer;
+                user-select: text;
+                max-width: 260px;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+            }
+            .qb-hdr-encoded-id-badge:hover {
+                background: #e0f2fe;
+                color: #0369a1;
+                border-color: #7dd3fc;
+            }
+
+            /* NHÃN TRẠNG THÁI DRIVE Ở HEADER (CHỈ DÙNG KHI ĐANG LƯU HOẶC LỖI) */
             .qb-hdr-drive-badge {
                 display: inline-flex;
                 align-items: center;
@@ -89,19 +118,6 @@
                 color: #ffffff;
                 border: 1px solid #7dd3fc;
                 animation: qbDrivePulse 1.1s ease-in-out infinite;
-            }
-            .qb-hdr-drive-badge.is-saved {
-                background: #dcfce7 !important;
-                color: #15803d !important;
-                border: 1.2px solid #22c55e !important;
-                cursor: default !important;
-            }
-            .qb-hdr-drive-badge.is-saved.just-saved {
-                background: linear-gradient(135deg, #16a34a, #059669) !important;
-                color: #ffffff !important;
-                border: 1.5px solid #86efac !important;
-                box-shadow: 0 3px 12px rgba(22, 163, 74, 0.42) !important;
-                animation: qbDrivePopFlash 0.6s ease-out;
             }
             .qb-hdr-drive-badge.is-pending {
                 background: #fef3c7;
@@ -222,12 +238,12 @@
             }
 
             /* =========================================================
-               POPOVER XEM ĐƯỜNG DẪN ẢNH KHI HOVER HOẶC CLICK
+               POPOVER "🖼️ Chi tiết ảnh" KHI HOVER HOẶC CLICK
             ========================================================= */
             .qb-drive-path-popover {
                 display: none;
                 position: fixed !important;
-                width: 440px;
+                width: 445px;
                 max-width: 94vw;
                 background: #ffffff;
                 border: 1.8px solid #16a34a;
@@ -327,6 +343,11 @@
             a.qb-dp-code.qb-dp-link:hover {
                 filter: brightness(0.97);
                 border-color: #0284c7 !important;
+            }
+            a.qb-dp-code.qb-dp-link.is-folder-link {
+                background: #f0fdf4;
+                border-color: #86efac;
+                color: #15803d;
             }
             a.qb-dp-code.qb-dp-link.is-cloud {
                 background: #f0f9ff;
@@ -479,11 +500,6 @@
                 0%, 100% { opacity: 1; }
                 50% { opacity: 0.72; }
             }
-            @keyframes qbDrivePopFlash {
-                0% { transform: scale(0.92); }
-                50% { transform: scale(1.06); }
-                100% { transform: scale(1); }
-            }
         `;
     }
     injectQbankAutoDriveStyles();
@@ -575,23 +591,23 @@
         if (cloudinaryUrl && hasDrive) {
             code = "C+D";
             badgeClass = "is-cd";
-            tooltip = "Ảnh đã up lên Cloudinary (C) và sao lưu dự phòng Google Drive (D) • Bấm để xem đường dẫn";
+            tooltip = "Ảnh đã up lên Cloudinary (C) và sao lưu dự phòng Google Drive (D) • Bấm để xem Chi tiết ảnh";
         } else if (cloudinaryUrl) {
             code = "C";
             badgeClass = "is-c";
-            tooltip = "Ảnh đã up lên Cloudinary (C) • Bấm để xem đường dẫn";
+            tooltip = "Ảnh đã up lên Cloudinary (C) • Bấm để xem Chi tiết ảnh";
         } else if (imgbbUrl && hasDrive) {
             code = "B+D";
             badgeClass = "is-bd";
-            tooltip = "Ảnh ImgBB trước đây (B) và đã sao lưu dự phòng Google Drive (D) • Bấm để xem đường dẫn";
+            tooltip = "Ảnh ImgBB trước đây (B) và đã sao lưu dự phòng Google Drive (D) • Bấm để xem Chi tiết ảnh";
         } else if (imgbbUrl) {
             code = "B";
             badgeClass = "is-b";
-            tooltip = "Ảnh ImgBB trước đây (B) • Bấm để xem đường dẫn";
+            tooltip = "Ảnh ImgBB trước đây (B) • Bấm để xem Chi tiết ảnh";
         } else if (hasDrive) {
             code = "D";
             badgeClass = "is-d";
-            tooltip = "Ảnh lưu trên dự phòng Google Drive (D) • Bấm để xem đường dẫn";
+            tooltip = "Ảnh lưu trên dự phòng Google Drive (D) • Bấm để xem Chi tiết ảnh";
         }
 
         return {
@@ -734,7 +750,7 @@
     }
 
     // =========================================================================
-    // 2. BẢNG NỔI (POPOVER) "🔗 Xem đường dẫn" KHI RÊ CHUỘT HOẶC CLICK
+    // 2. BẢNG NỔI (POPOVER) "🖼️ Chi tiết ảnh" KHI RÊ CHUỘT HOẶC CLICK
     // =========================================================================
     let _pathPopoverHideTimer = null;
     let _pathPopoverCurrentQId = null;
@@ -907,6 +923,10 @@
         const activeBadgeHtml = `<span class="qb-dp-active-pill">✓ Đang hiển thị</span>`;
         const activeDriveGasBadgeHtml = `<span class="qb-dp-active-pill">✓ Đang hiển thị${disp.isBase64Gas ? " (GAS Base64)" : ""}</span>`;
 
+        const folderPathRowHtml = info.folderUrl
+            ? `<a href="${escHtmlLocal(info.folderUrl)}" target="_blank" rel="noopener noreferrer" class="qb-dp-code qb-dp-link is-folder-link" title="Bấm để mở thẳng thư mục chứa file ảnh này trên Google Drive">${escHtmlLocal(info.folderPath)}</a>`
+            : `<code class="qb-dp-code">${escHtmlLocal(info.folderPath)}</code>`;
+
         const folderBtnHtml = info.folderUrl
             ? `<a href="${escHtmlLocal(info.folderUrl)}" target="_blank" rel="noopener noreferrer" class="qb-dp-btn is-folder">📁 Mở thư mục Drive</a>`
             : "";
@@ -940,14 +960,15 @@
             </div>`
             : "";
 
-        const driveDirectRowHtml = info.directUrl
+        const driveLinkTarget = info.directUrl || info.fileUrl;
+        const driveDirectRowHtml = driveLinkTarget
             ? `
             <div class="qb-dp-row">
                 <span class="qb-dp-lbl">
-                    <span>🌐 Link ảnh trực tiếp (Drive — bấm để mở ngay):</span>
+                    <span>🌐 Link ảnh Google Drive (bấm để mở ngay):</span>
                     ${isDriveActive ? activeDriveGasBadgeHtml : ""}
                 </span>
-                <a href="${escHtmlLocal(info.directUrl)}" target="_blank" rel="noopener noreferrer" class="qb-dp-code qb-dp-link is-drive${isDriveActive ? " is-active-display" : ""}" style="font-size:10.5px;" title="${isDriveActive ? "Ảnh trên màn hình đang lấy trực tiếp từ đường dẫn này" : "Bấm để mở ảnh trực tiếp từ Google Drive trong tab mới"}">${escHtmlLocal(info.directUrl)}</a>
+                <a href="${escHtmlLocal(driveLinkTarget)}" target="_blank" rel="noopener noreferrer" class="qb-dp-code qb-dp-link is-drive${isDriveActive ? " is-active-display" : ""}" style="font-size:10.5px;" title="${isDriveActive ? "Ảnh trên màn hình đang lấy trực tiếp từ đường dẫn này" : "Bấm để mở ảnh trực tiếp từ Google Drive trong tab mới"}">${escHtmlLocal(driveLinkTarget)}</a>
             </div>`
             : "";
 
@@ -964,12 +985,12 @@
 
         return `
             <div class="qb-dp-head">
-                <span class="qb-dp-head-title">🔗 Đường dẫn lưu ảnh • ${escHtmlLocal(info.qLabel)}</span>
+                <span class="qb-dp-head-title">🖼️ Chi tiết ảnh • ${escHtmlLocal(info.qLabel)}</span>
                 <button type="button" class="qb-dp-close" onclick="hideDrivePathPopover()" title="Đóng">✕</button>
             </div>
             <div class="qb-dp-row">
-                <span class="qb-dp-lbl"><span>📁 Thư mục Google Drive 5TB:</span></span>
-                <code class="qb-dp-code">${escHtmlLocal(info.folderPath)}</code>
+                <span class="qb-dp-lbl"><span>📁 Đường dẫn thư mục trên Drive (bấm để mở thư mục):</span></span>
+                ${folderPathRowHtml}
             </div>
             <div class="qb-dp-row">
                 <span class="qb-dp-lbl"><span>📄 Tên file ảnh dự phòng:</span></span>
@@ -1009,8 +1030,8 @@
         const targetAnchor = anchorEl || _pathPopoverAnchorEl;
         if (targetAnchor && targetAnchor.getBoundingClientRect) {
             const rect = targetAnchor.getBoundingClientRect();
-            const popW = Math.min(440, window.innerWidth - 16);
-            const popH = pop.offsetHeight || 260;
+            const popW = Math.min(445, window.innerWidth - 16);
+            const popH = pop.offsetHeight || 270;
             let left = Math.max(8, Math.min(rect.left, window.innerWidth - popW - 8));
             let top = rect.bottom + 6;
             if (top + popH > window.innerHeight - 8 && rect.top > popH + 10) {
@@ -1046,6 +1067,19 @@
             navigator.clipboard.writeText(textToCopy).then(() => {
                 if (typeof showQbankToast === "function") {
                     showQbankToast("📋 Đã sao chép đầy đủ đường dẫn ảnh!", "success");
+                }
+            }).catch(() => {});
+        }
+    }
+
+    function copyEncodedQuestionId(qId) {
+        const q = findQuestionAnywhereById(qId);
+        const val = (q && q.id) ? String(q.id) : String(qId || "");
+        if (!val) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(val).then(() => {
+                if (typeof showQbankToast === "function") {
+                    showQbankToast(`📋 Đã copy ID mã hóa: ${val}`, "success");
                 }
             }).catch(() => {});
         }
@@ -1754,7 +1788,7 @@
             box.innerHTML = `
                 <span>⚠️ Ảnh chưa tải được từ link hiện tại.</span>
                 <button type="button" onclick="${reloadFn}('${qIdArg}')" style="background:#0284c7; color:#fff; border:none; border-radius:6px; padding:4px 9px; font-size:11px; font-weight:800; cursor:pointer;">🔄 Làm mới ảnh</button>
-                ${driveLink ? `<a href="${String(driveLink).replace(/"/g, "&quot;")}" target="_blank" style="background:#16a34a; color:#fff; text-decoration:none; border-radius:6px; padding:4px 9px; font-size:11px; font-weight:800;">🔗 Xem đường dẫn</a>` : ""}
+                ${driveLink ? `<a href="${String(driveLink).replace(/"/g, "&quot;")}" target="_blank" style="background:#16a34a; color:#fff; text-decoration:none; border-radius:6px; padding:4px 9px; font-size:11px; font-weight:800;">🖼️ Chi tiết ảnh</a>` : ""}
             `;
             parent.appendChild(box);
         }
@@ -1939,10 +1973,11 @@
 
     // =========================================================================
     // 5. GHI ĐÈ (OVERRIDE):
-    //    - NHÃN PHÍA TRÊN (isHeader = true): "✅ Đã lưu Drive"
-    //    - NÚT PHÍA DƯỚI (isHeader = false): "🔗 Xem đường dẫn" (MỞ POPOVER ĐƯỜNG DẪN)
+    //    - NHÃN PHÍA TRÊN (isHeader = true): HIỆN ID MÃ HÓA CỦA CÂU HỎI (BỎ NÚT ĐÃ LƯU NGẦM)
+    //    - NÚT PHÍA DƯỚI (isHeader = false): "🖼️ Chi tiết ảnh" (HOVER / CLICK HIỆN BẢNG ĐẦY ĐỦ)
     // =========================================================================
     function buildViewPathBadgeHtml(q, imgUrl, safeQId, badgePrefix = "qbank", isHeader = false) {
+        if (!q) return "";
         const attrQId = escHtmlLocal(q.id);
         const domId = isHeader
             ? (badgePrefix === "qbedit" ? `qb-edit-hdr-drive-badge-${attrQId}` : `hdr-drive-badge-${badgePrefix}-${attrQId}`)
@@ -1950,43 +1985,46 @@
 
         const isBackedUp = isQuestionImageBackedUpOnDrive(q);
 
+        // 1. NHÃN PHÍA TRÊN (CẠNH TÊN BÀI): BỎ "Đã lưu ngầm lên Drive", HIỆN ID MÃ HÓA CỦA CÂU HỎI
+        if (isHeader) {
+            if (q._driveBackingUp) {
+                return `<span id="${domId}" class="qb-hdr-drive-badge is-saving">⏳ Đang lưu lên Drive...</span>`;
+            }
+            if (q._driveSaveFailed) {
+                const backupFn = badgePrefix === "qbedit" ? "qbEditBackupSingleImageToDrive" : "backupSingleQbankImageToDrive";
+                return `<button type="button" id="${domId}" class="qb-hdr-drive-badge is-failed" onclick="event.stopPropagation(); ${backupFn}('${safeQId}')">⚠️ Lỗi lưu Drive (Thử lại)</button>`;
+            }
+            const encodedId = String(q.id || "");
+            const lockPart = q.imageLockId ? ` • Khóa ảnh: ${q.imageLockId}` : "";
+            const matrixPart = q.matrixId ? ` • Ma trận: ${q.matrixId}` : "";
+            const tip = `ID mã hóa của câu hỏi: ${encodedId}${lockPart}${matrixPart}\n(Bấm để sao chép ID)`;
+            return `<span id="${domId}" class="qb-hdr-encoded-id-badge" onclick="event.stopPropagation(); copyEncodedQuestionId('${safeQId}')" title="${escHtmlLocal(tip)}">🆔 ${escHtmlLocal(encodedId)}</span>`;
+        }
+
+        // 2. NÚT PHÍA DƯỚI (THANH CÔNG CỤ ẢNH): "🖼️ Chi tiết ảnh"
         if (!imgUrl && !isBackedUp && !q._driveBackingUp && !q._driveSaveFailed) {
-            return isHeader ? `<span id="${domId}" style="display:none;"></span>` : "";
+            return "";
         }
 
         if (q._driveBackingUp) {
-            return isHeader
-                ? `<span id="${domId}" class="qb-hdr-drive-badge is-saving">⏳ Đang lưu lên Drive...</span>`
-                : `<span id="${domId}" class="btn-qbank-img btn-drive-saving-status">⏳ Đang lưu Drive...</span>`;
+            return `<span id="${domId}" class="btn-qbank-img btn-drive-saving-status">⏳ Đang lưu Drive...</span>`;
         }
 
         if (isBackedUp) {
-            const justCls = q._driveJustSaved ? " just-saved" : "";
-
-            // 1. NHÃN PHÍA TRÊN (CẠNH TÊN BÀI): "✅ Đã lưu Drive"
-            if (isHeader) {
-                return `<span id="${domId}" class="qb-hdr-drive-badge is-saved${justCls}" title="Ảnh của câu này đã được sao lưu an toàn trên Google Drive 5TB">✅ Đã lưu Drive</span>`;
-            }
-
-            // 2. NÚT PHÍA DƯỚI (THANH CÔNG CỤ ẢNH): "🔗 Xem đường dẫn" (HOVER HOẶC CLICK HIỆN BẢNG ĐƯỜNG DẪN)
             return `<span id="${domId}" class="btn-qbank-img btn-drive-saved-status js-drive-path-trigger"
                 onmouseenter="showQuestionDrivePathPopover(this, '${safeQId}', false, event)"
                 onmouseleave="scheduleHideDrivePathPopover(260)"
-                onclick="showQuestionDrivePathPopover(this, '${safeQId}', true, event)">🔗 Xem đường dẫn</span>`;
+                onclick="showQuestionDrivePathPopover(this, '${safeQId}', true, event)">🖼️ Chi tiết ảnh</span>`;
         }
 
         if (q._driveSaveFailed) {
             const backupFn = badgePrefix === "qbedit" ? "qbEditBackupSingleImageToDrive" : "backupSingleQbankImageToDrive";
-            return isHeader
-                ? `<button type="button" id="${domId}" class="qb-hdr-drive-badge is-failed" onclick="event.stopPropagation(); ${backupFn}('${safeQId}')">⚠️ Lỗi lưu Drive (Thử lại)</button>`
-                : `<button type="button" id="${domId}" class="btn-qbank-img" style="background:#fee2e2; color:#b91c1c; border:1px solid #f87171;" onclick="${backupFn}('${safeQId}')">⚠️ Thử lưu lại</button>`;
+            return `<button type="button" id="${domId}" class="btn-qbank-img" style="background:#fee2e2; color:#b91c1c; border:1px solid #f87171;" onclick="${backupFn}('${safeQId}')">⚠️ Thử lưu lại</button>`;
         }
 
         if (imgUrl) {
             const backupFn = badgePrefix === "qbedit" ? "qbEditBackupSingleImageToDrive" : "backupSingleQbankImageToDrive";
-            return isHeader
-                ? `<button type="button" id="${domId}" class="qb-hdr-drive-badge is-pending" onclick="event.stopPropagation(); ${backupFn}('${safeQId}')">☁️ Chờ lưu Drive (Bấm lưu)</button>`
-                : `<button type="button" id="${domId}" class="btn-qbank-img" style="background:#fef3c7; color:#b45309; border:1px solid #fcd34d;" onclick="${backupFn}('${safeQId}')">☁️ Lưu Drive</button>`;
+            return `<button type="button" id="${domId}" class="btn-qbank-img" style="background:#fef3c7; color:#b45309; border:1px solid #fcd34d;" onclick="${backupFn}('${safeQId}')">☁️ Lưu Drive</button>`;
         }
 
         return "";
@@ -2052,12 +2090,6 @@
                 const origFn = window[fn];
                 const wrappedFn = function(...args) {
                     const res = origFn.apply(this, args);
-                    if (_pendingDriveFolderMoves.size === 0
-                        actionHooks.forEach(({ fn, msg }) => {
-            if (typeof window[fn] === "function" && !window[fn]._hasMiniBarHook) {
-                const origFn = window[fn];
-                const wrappedFn = function(...args) {
-                    const res = origFn.apply(this, args);
                     if (_pendingDriveFolderMoves.size === 0 && !_isMovingDriveFolders) {
                         flashQuickDriveActionBar(msg, "Đã cập nhật xong!");
                     }
@@ -2101,4 +2133,5 @@
     window.scheduleHideDrivePathPopover = scheduleHideDrivePathPopover;
     window.hideDrivePathPopover = hideDrivePathPopover;
     window.copyQuestionDrivePath = copyQuestionDrivePath;
+    window.copyEncodedQuestionId = copyEncodedQuestionId;
 })();
