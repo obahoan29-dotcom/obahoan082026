@@ -27,6 +27,20 @@ function isPart4Question(q) {
 // =========================================================
 // BỘ CHUẨN HÓA MỌI DẠNG BẢNG THỐNG KÊ ĐỒNG BỘ VỚI NGÂN HÀNG ĐỀ
 // =========================================================
+function unwrapLatexTextCommandsSafe(str) {
+    let s = String(str || "");
+    s = s.replace(/\\(?:cellcolor|rowcolor|columncolor)\s*(?:\[[^\]]*\])?\s*\{[^{}]*\}/gi, "");
+    for (let pass = 0; pass < 3; pass++) {
+        const next = s.replace(/\\(?:text|textrm|textup|textnormal|mathrm|mbox)\{([^{}]*)\}/g, "$1");
+        if (next === s) break;
+        s = next;
+    }
+    s = s.replace(/\\textbf\{([^{}]*)\}/g, "<b>$1</b>");
+    s = s.replace(/\\textit\{([^{}]*)\}/g, "<i>$1</i>");
+    s = s.replace(/\\centering\b/g, "");
+    return s;
+}
+
 function cleanExamCellLatexTextOutsideMath(rawCell) {
     if (!rawCell) return "";
     let s = String(rawCell).trim();
@@ -36,10 +50,7 @@ function cleanExamCellLatexTextOutsideMath(rawCell) {
         mathTokens.push(m);
         return tok;
     });
-    s = s.replace(/\\textbf\{([^{}]*)\}/g, "<b>$1</b>");
-    s = s.replace(/\\textit\{([^{}]*)\}/g, "<i>$1</i>");
-    s = s.replace(/\\(?:text|textrm|textup|mathrm|mbox)\{([^{}]*)\}/g, "$1");
-    s = s.replace(/\\centering\b/g, "");
+    s = unwrapLatexTextCommandsSafe(s);
     s = s.replace(/\s+/g, " ").trim();
     return s.replace(/__EXM_(\d+)__/g, (_, i) => mathTokens[Number(i)] || "");
 }
@@ -49,10 +60,7 @@ function formatExamArrayCellToHtml(rawCell) {
     let s = String(rawCell).trim();
     if (!s) return "";
 
-    s = s.replace(/\\textbf\{([^{}]*)\}/g, "<b>$1</b>");
-    s = s.replace(/\\textit\{([^{}]*)\}/g, "<i>$1</i>");
-    s = s.replace(/\\(?:text|textrm|textup|mathrm|mbox)\{([^{}]*)\}/g, "$1");
-    s = s.replace(/\\centering\b/g, "").replace(/\s+/g, " ").trim();
+    s = unwrapLatexTextCommandsSafe(s).replace(/\s+/g, " ").trim();
     if (!s) return "";
 
     // Nếu ô đã tự bọc sẵn $...$ hoặc \(...\) thì giữ nguyên
@@ -73,10 +81,9 @@ function formatExamArrayCellToHtml(rawCell) {
 
     if (hasVietnamese) {
         // Ô có chữ tiếng Việt: giữ nguyên dấu cách tiếng Việt, chỉ bọc $...$ cho phần đơn vị/toán có ^, _, \
-        let out = s.replace(/([a-zA-Z0-9]+(?:[\^_](?:\{[^{}]+\}|[a-zA-Z0-9+-]+))+|\\[a-zA-Z]+(?:\{[^{}]*\})*)/g, (m) => {
+        return s.replace(/([a-zA-Z0-9]+(?:[\^_](?:\{[^{}]+\}|[a-zA-Z0-9+-]+))+|\\[a-zA-Z]+(?:\{[^{}]*\})*)/g, (m) => {
             return `$${m}$`;
         });
-        return out;
     }
 
     // Ô thuần số liệu, khoảng [5; 8), biến toán học -> bọc $...$ để MathJax render giống hệt Ngân hàng đề
@@ -157,7 +164,6 @@ function splitExamLatexTableRowsSafe(bodyStr) {
 function parseExamLatexTabularColAligns(colSpec) {
     const aligns = [];
     let s = String(colSpec || "");
-    // Mở rộng cú pháp lặp cột LaTeX như *{5}{c|}
     for (let pass = 0; pass < 3 && /\*\{\d+\}\{/.test(s); pass++) {
         s = s.replace(/\*\{(\d+)\}\{([^{}]*)\}/g, (_, n, pat) => pat.repeat(Math.min(30, parseInt(n, 10) || 1)));
     }
@@ -248,7 +254,7 @@ function convertExamLatexTabularToHtmlTable(text) {
     if (!text || !/\\begin\{(?:tabularx|tabular\*|tabular|longtable)\}/i.test(text)) return text;
     let out = String(text);
 
-    // Gỡ bỏ $$...$$ hoặc \[...\] bọc ngoài bảng tabular (kể cả khi có \centering / \renewcommand trước đó)
+    out = out.replace(/\\begin\{table\}(?:\[[^\]]*\])?/gi, "").replace(/\\end\{table\}/gi, "");
     out = out.replace(/\$\$\s*(?:\\centering\b|\\renewcommand\{[^{}]*\}\{[^{}]*\}|\s)*(\\begin\{(?:tabularx|tabular\*|tabular|longtable)\}[\s\S]*?\\end\{(?:tabularx|tabular\*|tabular|longtable)\})\s*\$\$/gi, "$1");
     out = out.replace(/\\\[\s*(?:\\centering\b|\\renewcommand\{[^{}]*\}\{[^{}]*\}|\s)*(\\begin\{(?:tabularx|tabular\*|tabular|longtable)\}[\s\S]*?\\end\{(?:tabularx|tabular\*|tabular|longtable)\})\s*\\\]/gi, "$1");
 
@@ -269,7 +275,6 @@ function convertExamLatexTabularToHtmlTable(text) {
         let cursor = absStart + m[0].length;
         while (cursor < out.length && /\s/.test(out[cursor])) cursor++;
 
-        // tabularx / tabular* có thêm tham số {width} trước {colSpec}
         if (/^tabular(?:x|\*)$/i.test(envName) && out[cursor] === "{") {
             const widthGrp = readBalancedBraceGroup(out, cursor);
             if (widthGrp) cursor = widthGrp.endIdx;
@@ -369,7 +374,6 @@ function convertExamLatexArrayTableToHtmlTable(text) {
         const bodyRaw = out.slice(cursor, endInfo.bodyEnd);
         const afterText = out.slice(endInfo.afterEnd);
 
-        // Kiểm tra xem ngay trước \begin{array} có dấu mở ma trận/hệ PT (\left(, \left[, \left\{, \left|) không
         const trimmedBefore = beforeText.replace(/(?:\\centering\b|\\renewcommand\{[^{}]*\}\{[^{}]*\}|\s)+$/g, "");
         const isMathBracketed = /(?:\\left\s*(?:\(|\[|\\\{|\||\\\||\\langle)|\\(?:Bigl|biggl|Biggl|bigl)\s*(?:\(|\[|\\\{|\|))\s*$/i.test(trimmedBefore);
 
@@ -402,7 +406,6 @@ function convertExamLatexArrayTableToHtmlTable(text) {
             continue;
         }
 
-        // Gỡ bỏ cặp $$...$$ hoặc \[...\] hoặc $...$ chỉ bọc quanh riêng bảng array này
         let cleanBefore = beforeText;
         let nextIdx = endInfo.afterEnd;
 
@@ -657,7 +660,6 @@ function convertExamGroupedBulletsToHtmlTables(text) {
 
 function normalizeExistingExamTableBlock(rawBlock) {
     if (!rawBlock || /class\s*=\s*["'][^"']*tf-table/i.test(rawBlock)) return rawBlock;
-    // Loại bỏ xuống dòng giữa các thẻ HTML của bảng để white-space: pre-line không tạo khoảng trắng/ngắt dòng ảo
     let tbl = String(rawBlock).replace(/>\s*[\r\n]+\s*</g, "><").trim();
     if (!/class\s*=\s*["'][^"']*qb-data-table/i.test(tbl)) {
         if (/<table[^>]*\bclass\s*=\s*["']/i.test(tbl)) {
@@ -721,10 +723,8 @@ function formatExamInlineHtml(text) {
 function formatQuestionText(text) {
     if (!text) return "";
 
-    // 1. Dựng và chuẩn hóa mọi dạng bảng (HTML <table>, \begin{tabular}, \begin{array} bảng, Markdown |...|, Mẫu ghép nhóm)
     let prepared = convertExamTablesToHtml(String(text));
 
-    // 2. Bảo vệ toàn bộ khối bảng để xử lý center, **bold** và comment // không làm hỏng HTML bảng
     const tableBlocks = [];
     prepared = prepared.replace(/<div[^>]*class=["'][^"']*(?:qb-table-scroll|exam-table-scroll)[^"']*["'][^>]*>\s*<table[\s\S]*?<\/table>\s*<\/div>|<table[\s\S]*?<\/table>|<div[^>]*class=["'][^"']*qb-table-caption[^"']*["'][^>]*>[\s\S]*?<\/div>/gi, (m) => {
         const tok = `__EXAM_PROTECTED_TBL_${tableBlocks.length}__`;
@@ -732,22 +732,18 @@ function formatQuestionText(text) {
         return tok;
     });
 
-    // 3. Chuyển **in đậm** ngoài công thức toán và chuẩn hóa \begin{center}
     prepared = formatExamBoldMarkdownOutsideMath(prepared);
     let formatted = prepared.replace(/\\begin\{center\}/gi, '<div class="exam-center-wrap">');
     formatted = formatted.replace(/\\end\{center\}/gi, "</div>");
 
-    // 4. Làm nổi bật comment // (không đụng tới bảng đã được bảo vệ)
     formatted = formatted.replace(/(^|[^:])\/\/\s*([^\r\n<]+)/g, function(match, prefix, content) {
         return prefix + '<span style="color: #78350f; font-weight: 800;">// ' + content.trim() + "</span>";
     });
 
-    // 5. Loại bỏ 1 dấu xuống dòng sát mép trên/dưới khối bảng để white-space: pre-line không tạo khoảng trắng thừa
     formatted = formatted
         .replace(/\r?\n\s*(?=(?:__EXAM_PROTECTED_TBL_\d+__|<div class="exam-center-wrap">))/g, "")
         .replace(/(?:__EXAM_PROTECTED_TBL_\d+__|<\/div>)\s*\r?\n/g, (m) => m.replace(/\r?\n/g, ""));
 
-    // 6. Trả lại các khối bảng hoàn chỉnh
     return formatted.replace(/__EXAM_PROTECTED_TBL_(\d+)__/g, (_, i) => tableBlocks[Number(i)] || "");
 }
 
