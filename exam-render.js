@@ -1,8 +1,10 @@
 // =========================================================
-// FILE: exam-render.js (BẢN FIX ĐỒNG BỘ ẢNH 4 PHẦN VÀ HIỂN THỊ BẢNG CHUẨN ĐẸP)
+// FILE: exam-render.js (BẢN FIX ĐỒNG BỘ ẢNH 4 PHẦN VÀ MỌI DẠNG BẢNG THỐNG KÊ)
 // ĐÃ SỬA:
-// - ĐỒNG BỘ BỘ DỰNG & CHUẨN HÓA BẢNG THỐNG KÊ GIỐNG 100% NGÂN HÀNG ĐỀ
-//   (HTML <table>, LaTeX \begin{tabular}, Markdown |...|, Mẫu số liệu gạch đầu dòng)
+// - ĐỒNG BỘ MỌI DẠNG BẢNG THỐNG KÊ GIỐNG 100% NGÂN HÀNG ĐỀ:
+//   HTML <table>, \begin{tabular/tabularx/tabular*/longtable},
+//   \begin{array}{|...| / \hline} (KHÔNG ĐỤNG MA TRẬN/HỆ PT),
+//   Markdown |...|, Mẫu số liệu gạch đầu dòng
 // - BỌC KHUNG CUỘN NGANG CHỐNG VỠ CỘT TRÊN ĐIỆN THOẠI & BẢO VỆ KHỎI white-space: pre-line
 // - BẢO LƯU 100% CHẤM ĐIỂM, UPLOAD ẢNH ADMIN, PADLET, DRIVE, PALETTE 4 PHẦN
 // =========================================================
@@ -23,7 +25,7 @@ function isPart4Question(q) {
 }
 
 // =========================================================
-// BỘ CHUẨN HÓA BẢNG THỐNG KÊ / SỐ LIỆU ĐỒNG BỘ VỚI NGÂN HÀNG ĐỀ
+// BỘ CHUẨN HÓA MỌI DẠNG BẢNG THỐNG KÊ ĐỒNG BỘ VỚI NGÂN HÀNG ĐỀ
 // =========================================================
 function cleanExamCellLatexTextOutsideMath(rawCell) {
     if (!rawCell) return "";
@@ -36,11 +38,58 @@ function cleanExamCellLatexTextOutsideMath(rawCell) {
     });
     s = s.replace(/\\textbf\{([^{}]*)\}/g, "<b>$1</b>");
     s = s.replace(/\\textit\{([^{}]*)\}/g, "<i>$1</i>");
-    s = s.replace(/\\text\{([^{}]*)\}/g, "$1");
-    s = s.replace(/\\mathrm\{([^{}]*)\}/g, "$1");
+    s = s.replace(/\\(?:text|textrm|textup|mathrm|mbox)\{([^{}]*)\}/g, "$1");
     s = s.replace(/\\centering\b/g, "");
     s = s.replace(/\s+/g, " ").trim();
     return s.replace(/__EXM_(\d+)__/g, (_, i) => mathTokens[Number(i)] || "");
+}
+
+function formatExamArrayCellToHtml(rawCell) {
+    if (!rawCell) return "";
+    let s = String(rawCell).trim();
+    if (!s) return "";
+
+    s = s.replace(/\\textbf\{([^{}]*)\}/g, "<b>$1</b>");
+    s = s.replace(/\\textit\{([^{}]*)\}/g, "<i>$1</i>");
+    s = s.replace(/\\(?:text|textrm|textup|mathrm|mbox)\{([^{}]*)\}/g, "$1");
+    s = s.replace(/\\centering\b/g, "").replace(/\s+/g, " ").trim();
+    if (!s) return "";
+
+    // Nếu ô đã tự bọc sẵn $...$ hoặc \(...\) thì giữ nguyên
+    if (/\$|\\\(/.test(s)) return s;
+
+    // Tách thẻ HTML <b>/<i> tạm thời để kiểm tra nội dung chữ tiếng Việt hay công thức
+    const htmlTags = [];
+    const plain = s.replace(/<\/?(?:b|i|strong|em|sub|sup)\b[^>]*>/gi, (tag) => {
+        const tok = `__EXTAG_${htmlTags.length}__`;
+        htmlTags.push(tag);
+        return tok;
+    }).trim();
+
+    if (!plain) return s;
+
+    const noCmds = plain.replace(/__EXTAG_\d+__/g, " ").replace(/\\[a-zA-Z]+/g, " ");
+    const hasVietnamese = /[À-ỹ]/.test(plain) || /\b[a-zA-Z]{2,}\s+[a-zA-Z]{2,}\b/.test(noCmds);
+
+    if (hasVietnamese) {
+        // Ô có chữ tiếng Việt: giữ nguyên dấu cách tiếng Việt, chỉ bọc $...$ cho phần đơn vị/toán có ^, _, \
+        let out = s.replace(/([a-zA-Z0-9]+(?:[\^_](?:\{[^{}]+\}|[a-zA-Z0-9+-]+))+|\\[a-zA-Z]+(?:\{[^{}]*\})*)/g, (m) => {
+            return `$${m}$`;
+        });
+        return out;
+    }
+
+    // Ô thuần số liệu, khoảng [5; 8), biến toán học -> bọc $...$ để MathJax render giống hệt Ngân hàng đề
+    if (htmlTags.length > 0) {
+        const restored = plain.replace(/__EXTAG_(\d+)__/g, (_, i) => htmlTags[Number(i)] || "");
+        if (/^<(?:b|i|strong)>([\s\S]*)<\/(?:b|i|strong)>$/i.test(restored)) {
+            return restored.replace(/^(<(?:b|i|strong)>)([\s\S]*)(<\/(?:b|i|strong)>)$/i, (_, o, inner, c) => {
+                const tr = inner.trim();
+                return tr ? `${o}$${tr}$${c}` : "";
+            });
+        }
+    }
+    return `$${s}$`;
 }
 
 function splitExamLatexRowCellsSafe(rowStr) {
@@ -107,7 +156,11 @@ function splitExamLatexTableRowsSafe(bodyStr) {
 
 function parseExamLatexTabularColAligns(colSpec) {
     const aligns = [];
-    const s = String(colSpec || "");
+    let s = String(colSpec || "");
+    // Mở rộng cú pháp lặp cột LaTeX như *{5}{c|}
+    for (let pass = 0; pass < 3 && /\*\{\d+\}\{/.test(s); pass++) {
+        s = s.replace(/\*\{(\d+)\}\{([^{}]*)\}/g, (_, n, pat) => pat.repeat(Math.min(30, parseInt(n, 10) || 1)));
+    }
     for (let i = 0; i < s.length; i++) {
         const ch = s[i];
         if (ch === "{") {
@@ -126,52 +179,126 @@ function parseExamLatexTabularColAligns(colSpec) {
     return aligns;
 }
 
+function readBalancedBraceGroup(str, startIdx) {
+    if (!str || str[startIdx] !== "{") return null;
+    let depth = 1;
+    let i = startIdx;
+    while (i + 1 < str.length && depth > 0) {
+        i++;
+        if (str[i] === "{") depth++;
+        else if (str[i] === "}") depth--;
+    }
+    if (depth !== 0) return null;
+    return { content: str.slice(startIdx + 1, i), endIdx: i + 1 };
+}
+
+function findMatchingLatexEnvEnd(str, fromIdx, envName) {
+    const openRe = new RegExp(`\\\\begin\\{${envName}\\}`, "gi");
+    const closeRe = new RegExp(`\\\\end\\{${envName}\\}`, "gi");
+    let depth = 1;
+    let pos = fromIdx;
+    while (pos < str.length) {
+        openRe.lastIndex = pos;
+        closeRe.lastIndex = pos;
+        const mOpen = openRe.exec(str);
+        const mClose = closeRe.exec(str);
+        if (!mClose) return null;
+        if (mOpen && mOpen.index < mClose.index) {
+            depth++;
+            pos = mOpen.index + mOpen[0].length;
+        } else {
+            depth--;
+            if (depth === 0) {
+                return { bodyEnd: mClose.index, afterEnd: mClose.index + mClose[0].length };
+            }
+            pos = mClose.index + mClose[0].length;
+        }
+    }
+    return null;
+}
+
+function buildHtmlTableFromParsedLatexRows(parsedRows, aligns, isArrayMode = false) {
+    let html = `<div class="exam-table-scroll qb-table-scroll"><table class="qb-data-table">`;
+    parsedRows.forEach((cells, rIdx) => {
+        html += "<tr>";
+        cells.forEach((rawCell, cIdx) => {
+            let cellContent = rawCell;
+            let colspanAttr = "";
+            const mcMatch = cellContent.match(/^\\multicolumn\{(\d+)\}\{[^{}]*\}\{([\s\S]*)\}$/);
+            if (mcMatch) {
+                colspanAttr = ` colspan="${parseInt(mcMatch[1], 10) || 1}"`;
+                cellContent = mcMatch[2];
+            }
+            const renderedCell = isArrayMode
+                ? formatExamArrayCellToHtml(cellContent)
+                : cleanExamCellLatexTextOutsideMath(cellContent);
+            const tag = (rIdx === 0 || cIdx === 0) ? "th" : "td";
+            const align = aligns[cIdx] || (cIdx === 0 ? "left" : "center");
+            const clsAttr = (cIdx === 0) ? ` class="qb-row-label"` : "";
+            const styleAlign = (align && align !== "center" && cIdx > 0) ? ` style="text-align:${align};"` : "";
+            html += `<${tag}${colspanAttr}${clsAttr}${styleAlign}>${renderedCell}</${tag}>`;
+        });
+        html += "</tr>";
+    });
+    html += `</table></div>`;
+    return html;
+}
+
 function convertExamLatexTabularToHtmlTable(text) {
-    if (!text || !/\\begin\{tabular\}/i.test(text)) return text;
+    if (!text || !/\\begin\{(?:tabularx|tabular\*|tabular|longtable)\}/i.test(text)) return text;
     let out = String(text);
 
-    out = out.replace(/\$\$\s*(\\begin\{tabular\}[\s\S]*?\\end\{tabular\})\s*\$\$/gi, "$1");
-    out = out.replace(/\\\[\s*(\\begin\{tabular\}[\s\S]*?\\end\{tabular\})\s*\\\]/gi, "$1");
+    // Gỡ bỏ $$...$$ hoặc \[...\] bọc ngoài bảng tabular (kể cả khi có \centering / \renewcommand trước đó)
+    out = out.replace(/\$\$\s*(?:\\centering\b|\\renewcommand\{[^{}]*\}\{[^{}]*\}|\s)*(\\begin\{(?:tabularx|tabular\*|tabular|longtable)\}[\s\S]*?\\end\{(?:tabularx|tabular\*|tabular|longtable)\})\s*\$\$/gi, "$1");
+    out = out.replace(/\\\[\s*(?:\\centering\b|\\renewcommand\{[^{}]*\}\{[^{}]*\}|\s)*(\\begin\{(?:tabularx|tabular\*|tabular|longtable)\}[\s\S]*?\\end\{(?:tabularx|tabular\*|tabular|longtable)\})\s*\\\]/gi, "$1");
 
     let idx = 0;
     let result = "";
+    const envStartRe = /\\begin\{(tabularx|tabular\*|tabular|longtable)\}/i;
+
     while (idx < out.length) {
-        const startPos = out.slice(idx).search(/\\begin\{tabular\}/i);
-        if (startPos === -1) {
+        const m = envStartRe.exec(out.slice(idx));
+        if (!m) {
             result += out.slice(idx);
             break;
         }
-        const absStart = idx + startPos;
+        const envName = m[1];
+        const absStart = idx + m.index;
         result += out.slice(idx, absStart);
 
-        let cursor = absStart + "\\begin{tabular}".length;
+        let cursor = absStart + m[0].length;
         while (cursor < out.length && /\s/.test(out[cursor])) cursor++;
+
+        // tabularx / tabular* có thêm tham số {width} trước {colSpec}
+        if (/^tabular(?:x|\*)$/i.test(envName) && out[cursor] === "{") {
+            const widthGrp = readBalancedBraceGroup(out, cursor);
+            if (widthGrp) cursor = widthGrp.endIdx;
+            while (cursor < out.length && /\s/.test(out[cursor])) cursor++;
+        }
+
         if (out[cursor] === "[") {
             const endOpt = out.indexOf("]", cursor);
             if (endOpt !== -1) cursor = endOpt + 1;
+            while (cursor < out.length && /\s/.test(out[cursor])) cursor++;
         }
-        while (cursor < out.length && /\s/.test(out[cursor])) cursor++;
 
         let colSpec = "";
         if (out[cursor] === "{") {
-            let depth = 1;
-            const specStart = cursor + 1;
-            while (cursor + 1 < out.length && depth > 0) {
-                cursor++;
-                if (out[cursor] === "{") depth++;
-                else if (out[cursor] === "}") depth--;
+            const specGrp = readBalancedBraceGroup(out, cursor);
+            if (specGrp) {
+                colSpec = specGrp.content;
+                cursor = specGrp.endIdx;
             }
-            colSpec = out.slice(specStart, cursor);
-            cursor++;
         }
 
-        const endTagRel = out.slice(cursor).search(/\\end\{tabular\}/i);
-        if (endTagRel === -1) {
+        const endInfo = findMatchingLatexEnvEnd(out, cursor, envName.replace(/\*/g, "\\*"));
+        if (!endInfo) {
             result += out.slice(absStart);
             break;
         }
-        const bodyRaw = out.slice(cursor, cursor + endTagRel);
-        idx = cursor + endTagRel + "\\end{tabular}".length;
+
+        const bodyRaw = out.slice(cursor, endInfo.bodyEnd);
+        idx = endInfo.afterEnd;
 
         const aligns = parseExamLatexTabularColAligns(colSpec);
         const rawRows = splitExamLatexTableRowsSafe(bodyRaw);
@@ -195,29 +322,107 @@ function convertExamLatexTabularToHtmlTable(text) {
             continue;
         }
 
-        let html = `<div class="exam-table-scroll qb-table-scroll"><table class="qb-data-table">`;
-        parsedRows.forEach((cells, rIdx) => {
-            html += "<tr>";
-            cells.forEach((rawCell, cIdx) => {
-                let cellContent = rawCell;
-                let colspanAttr = "";
-                const mcMatch = cellContent.match(/^\\multicolumn\{(\d+)\}\{[^{}]*\}\{([\s\S]*)\}$/);
-                if (mcMatch) {
-                    colspanAttr = ` colspan="${parseInt(mcMatch[1], 10) || 1}"`;
-                    cellContent = mcMatch[2];
-                }
-                const renderedCell = cleanExamCellLatexTextOutsideMath(cellContent);
-                const tag = (rIdx === 0 || cIdx === 0) ? "th" : "td";
-                const align = aligns[cIdx] || (cIdx === 0 ? "left" : "center");
-                const clsAttr = (cIdx === 0) ? ` class="qb-row-label"` : "";
-                const styleAlign = (align && align !== "center" && cIdx > 0) ? ` style="text-align:${align};"` : "";
-                html += `<${tag}${colspanAttr}${clsAttr}${styleAlign}>${renderedCell}</${tag}>`;
-            });
-            html += "</tr>";
-        });
-        html += `</table></div>`;
-        result += html;
+        result += buildHtmlTableFromParsedLatexRows(parsedRows, aligns, false);
     }
+    return result;
+}
+
+function convertExamLatexArrayTableToHtmlTable(text) {
+    if (!text || !/\\begin\{array\}/i.test(text)) return text;
+    let out = String(text);
+
+    let idx = 0;
+    let result = "";
+    const arrayStartRe = /\\begin\{array\}/i;
+
+    while (idx < out.length) {
+        const m = arrayStartRe.exec(out.slice(idx));
+        if (!m) {
+            result += out.slice(idx);
+            break;
+        }
+        const absStart = idx + m.index;
+        let cursor = absStart + m[0].length;
+        while (cursor < out.length && /\s/.test(out[cursor])) cursor++;
+        if (out[cursor] === "[") {
+            const endOpt = out.indexOf("]", cursor);
+            if (endOpt !== -1) cursor = endOpt + 1;
+            while (cursor < out.length && /\s/.test(out[cursor])) cursor++;
+        }
+
+        let colSpec = "";
+        if (out[cursor] === "{") {
+            const specGrp = readBalancedBraceGroup(out, cursor);
+            if (specGrp) {
+                colSpec = specGrp.content;
+                cursor = specGrp.endIdx;
+            }
+        }
+
+        const endInfo = findMatchingLatexEnvEnd(out, cursor, "array");
+        if (!endInfo) {
+            result += out.slice(idx);
+            break;
+        }
+
+        const beforeText = out.slice(idx, absStart);
+        const bodyRaw = out.slice(cursor, endInfo.bodyEnd);
+        const afterText = out.slice(endInfo.afterEnd);
+
+        // Kiểm tra xem ngay trước \begin{array} có dấu mở ma trận/hệ PT (\left(, \left[, \left\{, \left|) không
+        const trimmedBefore = beforeText.replace(/(?:\\centering\b|\\renewcommand\{[^{}]*\}\{[^{}]*\}|\s)+$/g, "");
+        const isMathBracketed = /(?:\\left\s*(?:\(|\[|\\\{|\||\\\||\\langle)|\\(?:Bigl|biggl|Biggl|bigl)\s*(?:\(|\[|\\\{|\|))\s*$/i.test(trimmedBefore);
+
+        const hasPipe = colSpec.includes("|");
+        const hasHline = /\\(?:hline|toprule|midrule|bottomrule|cline)\b/i.test(bodyRaw);
+
+        const aligns = parseExamLatexTabularColAligns(colSpec);
+        const rawRows = splitExamLatexTableRowsSafe(bodyRaw);
+        const parsedRows = [];
+
+        rawRows.forEach(r => {
+            let rowClean = r
+                .replace(/\\(?:hline|toprule|midrule|bottomrule)\b/gi, "")
+                .replace(/\\cline\{[^{}]*\}/gi, "")
+                .replace(/\\noalign\{[^{}]*\}/gi, "")
+                .trim();
+            if (!rowClean) return;
+            const cells = splitExamLatexRowCellsSafe(rowClean);
+            if (cells.length > 0 && cells.some(c => c !== "")) {
+                parsedRows.push(cells);
+            }
+        });
+
+        const maxCols = parsedRows.reduce((mx, row) => Math.max(mx, row.length), 0);
+        const isDataTable = !isMathBracketed && (hasPipe || hasHline) && parsedRows.length >= 2 && maxCols >= 2;
+
+        if (!isDataTable) {
+            result += out.slice(idx, endInfo.afterEnd);
+            idx = endInfo.afterEnd;
+            continue;
+        }
+
+        // Gỡ bỏ cặp $$...$$ hoặc \[...\] hoặc $...$ chỉ bọc quanh riêng bảng array này
+        let cleanBefore = beforeText;
+        let nextIdx = endInfo.afterEnd;
+
+        const openDelimMatch = cleanBefore.match(/(\$\$|\\\[|\$)(?:\s|\\centering\b|\\renewcommand\{[^{}]*\}\{[^{}]*\})*$/);
+        if (openDelimMatch) {
+            const openDelim = openDelimMatch[1];
+            const closeDelimRe = openDelim === "$$"
+                ? /^(?:\s)*\$\$/
+                : (openDelim === "\\[" ? /^(?:\s)*\\\]/ : /^(?:\s)*\$/);
+            const closeMatch = afterText.match(closeDelimRe);
+            if (closeMatch) {
+                cleanBefore = cleanBefore.slice(0, cleanBefore.length - openDelimMatch[0].length);
+                nextIdx = endInfo.afterEnd + closeMatch[0].length;
+            }
+        }
+
+        result += cleanBefore + buildHtmlTableFromParsedLatexRows(parsedRows, aligns, true);
+        idx = nextIdx;
+    }
+
     return result;
 }
 
@@ -481,6 +686,7 @@ function convertExamTablesToHtml(text) {
     });
 
     s = convertExamLatexTabularToHtmlTable(s);
+    s = convertExamLatexArrayTableToHtmlTable(s);
     s = convertExamMarkdownTablesToHtml(s);
     s = convertExamGroupedBulletsToHtmlTables(s);
 
@@ -502,7 +708,7 @@ function formatExamBoldMarkdownOutsideMath(str) {
 function formatExamInlineHtml(text) {
     if (!text) return "";
     const str = String(text);
-    const mayHaveTable = str.includes("<table") || str.includes("|") || /\\begin\{(?:tabular|center)\}/i.test(str) || /[\[\(][^\]\)\r\n]+;[^\]\)\r\n]+[\]\)]/.test(str);
+    const mayHaveTable = str.includes("<table") || str.includes("|") || /\\begin\{(?:tabularx|tabular\*|tabular|longtable|array|center)\}/i.test(str) || /[\[\(][^\]\)\r\n]+;[^\]\)\r\n]+[\]\)]/.test(str);
     if (!mayHaveTable && !str.includes("**")) return str;
 
     let out = convertExamTablesToHtml(str);
@@ -515,7 +721,7 @@ function formatExamInlineHtml(text) {
 function formatQuestionText(text) {
     if (!text) return "";
 
-    // 1. Dựng và chuẩn hóa mọi dạng bảng (HTML <table>, \begin{tabular}, Markdown |...|, Mẫu ghép nhóm)
+    // 1. Dựng và chuẩn hóa mọi dạng bảng (HTML <table>, \begin{tabular}, \begin{array} bảng, Markdown |...|, Mẫu ghép nhóm)
     let prepared = convertExamTablesToHtml(String(text));
 
     // 2. Bảo vệ toàn bộ khối bảng để xử lý center, **bold** và comment // không làm hỏng HTML bảng
