@@ -5,6 +5,7 @@
 // - TIÊM CSS GIAO DIỆN & KHỞI TẠO MODAL SOI ĐỀ 2 CỘT
 // - KÉO CHIA TỶ LỆ MÀN HÌNH & ĐỒNG BỘ CUỘN 2 CHIỀU TRÁI <-> PHẢI
 // - NẠP ĐỀ TỪ PHÒNG THI (thi.html) & PHÂN TÍCH CÚ PHÁP THÔNG MINH
+// - ĐÃ FIX: KHÔNG GHI ĐÈ window.formatQuestionText / window.isPart4Question CỦA exam-render.js
 // =========================================================
 
 let soiDeState = {
@@ -69,7 +70,7 @@ function checkIsAdminModeSafe() {
     return false;
 }
 
-function isPart4Question(q) {
+function soideIsPart4Question(q) {
     if (!q) return false;
     const explicitPart = parseInt(q.part, 10);
     if (explicitPart >= 1 && explicitPart <= 4) return explicitPart === 4;
@@ -88,7 +89,8 @@ function getQuestionPartType(q) {
     if (!q) return 1;
     const explicitPart = parseInt(q.part, 10);
     if (explicitPart >= 1 && explicitPart <= 4) return explicitPart;
-    if (isPart4Question(q)) return 4;
+    const checkP4 = (typeof window.isPart4Question === "function") ? window.isPart4Question : soideIsPart4Question;
+    if (checkP4(q)) return 4;
     if (q.type === "true_false") return 2;
     if (q.type === "short_answer") return 3;
     return 1;
@@ -123,8 +125,19 @@ function insertQuestionsOrganizedByPart(newQuestions) {
     return newQuestions;
 }
 
-function formatQuestionText(text) {
+function soideFormatQuestionText(text) {
     if (!text) return "";
+    if (typeof window.convertExamTablesToHtml === "function" && typeof window.formatQuestionText === "function" && window.formatQuestionText !== soideFormatQuestionText) {
+        return window.formatQuestionText(text);
+    }
+    if (typeof window.convertQbankTablesToHtml === "function") {
+        let s = window.convertQbankTablesToHtml(String(text));
+        s = s.replace(/\\begin\{center\}/gi, '<div style="width:100%; overflow-x:auto; text-align:center; margin: 10px 0; padding-bottom: 5px;">');
+        s = s.replace(/\\end\{center\}/gi, "</div>");
+        return s.replace(/(^|[^:])\/\/\s*([^\r\n<]+)/g, function(match, prefix, content) {
+            return prefix + '<span style="color: #78350f; font-weight: 800;">// ' + content.trim() + "</span>";
+        });
+    }
     let formatted = String(text).replace(/\\begin\{center\}/gi, '<div style="width:100%; overflow-x:auto; text-align:center; margin: 10px 0; padding-bottom: 5px;">');
     formatted = formatted.replace(/\\end\{center\}/gi, "</div>");
     formatted = formatted.replace(/\\begin\{tabular\}([\s\S]*?)\\end\{tabular\}/gi, function(match, tabularContent) {
@@ -182,8 +195,9 @@ function extractQuestionAnswersRobustly(q, fallbackVault = {}) {
     const letters = ["A", "B", "C", "D"];
     const qIdKey = `q${q.id}`;
     const result = { correct: 0, statementsCorrect: {}, correctAnswer: "", explanation: q.explanation || "" };
+    const checkP4 = (typeof window.isPart4Question === "function") ? window.isPart4Question : soideIsPart4Question;
 
-    if (q.type === "multiple_choice" && !isPart4Question(q)) {
+    if (q.type === "multiple_choice" && !checkP4(q)) {
         let rawVal;
         if (fallbackVault && fallbackVault[qIdKey] !== undefined) rawVal = fallbackVault[qIdKey];
         else if (q.correct !== undefined) rawVal = q.correct;
@@ -199,7 +213,7 @@ function extractQuestionAnswersRobustly(q, fallbackVault = {}) {
             const match = String(q.question || "").match(/(?:đáp\s*án|chọn|đ\/a|đa)\s*[:：\-]?\s*([A-D])/i);
             result.correct = match ? letters.indexOf(match[1].toUpperCase()) : 0;
         }
-    } else if (q.type === "true_false" && !isPart4Question(q)) {
+    } else if (q.type === "true_false" && !checkP4(q)) {
         (q.statements || []).forEach(st => {
             const subKey = `q${q.id}_${st.id}`;
             let stVal;
@@ -683,14 +697,15 @@ async function switchToSoiDeFromExam() {
         sourceQuestions = [...examData.questions].sort((a, b) => (parseInt(a.id, 10) || 0) - (parseInt(b.id, 10) || 0));
     }
 
+    const checkP4 = (typeof window.isPart4Question === "function") ? window.isPart4Question : soideIsPart4Question;
     const clonedQuestions = sourceQuestions.map(q => {
         const item = JSON.parse(JSON.stringify(q));
         const dbQ = dbQuestions ? dbQuestions.find(dq => String(dq.id) === String(q.id)) : null;
         const vaultAnswers = (window.SECURE_VAULT && window.SECURE_VAULT.answers) ? window.SECURE_VAULT.answers : {};
         const extracted = extractQuestionAnswersRobustly(dbQ || q, vaultAnswers);
 
-        if (item.type === "multiple_choice" && !isPart4Question(item)) item.correct = extracted.correct;
-        else if (item.type === "true_false" && !isPart4Question(item)) {
+        if (item.type === "multiple_choice" && !checkP4(item)) item.correct = extracted.correct;
+        else if (item.type === "true_false" && !checkP4(item)) {
             if (Array.isArray(item.statements)) {
                 item.statements.forEach(st => {
                     if (extracted.statementsCorrect[st.id] !== undefined) st.correct = extracted.statementsCorrect[st.id];
@@ -920,17 +935,23 @@ document.addEventListener("DOMContentLoaded", function() {
     setTimeout(checkAndDisplayAdminSoiDeButton, 1000);
 });
 
-// Xuất ra window scope
+// Xuất ra window scope (KHÔNG ghi đè hàm của exam-render.js nếu đã nạp trước)
 window.soiDeState = soiDeState;
 window.SOI_DE_AVAILABLE_CLASSES = SOI_DE_AVAILABLE_CLASSES;
 window.SOI_DE_THEME_PALETTES = SOI_DE_THEME_PALETTES;
 window.safeSoiDeJsArg = safeSoiDeJsArg;
 window.checkIsAdminModeSafe = checkIsAdminModeSafe;
-window.isPart4Question = isPart4Question;
+window.soideIsPart4Question = soideIsPart4Question;
+if (typeof window.isPart4Question !== "function") {
+    window.isPart4Question = soideIsPart4Question;
+}
 window.getQuestionPartType = getQuestionPartType;
 window.reorganizeAllQuestionsByParts = reorganizeAllQuestionsByParts;
 window.insertQuestionsOrganizedByPart = insertQuestionsOrganizedByPart;
-window.formatQuestionText = formatQuestionText;
+window.soideFormatQuestionText = soideFormatQuestionText;
+if (typeof window.formatQuestionText !== "function") {
+    window.formatQuestionText = soideFormatQuestionText;
+}
 window.soideResolveImgUrl = soideResolveImgUrl;
 window.soideHandleImgError = soideHandleImgError;
 window.autoResizeTextarea = autoResizeTextarea;
