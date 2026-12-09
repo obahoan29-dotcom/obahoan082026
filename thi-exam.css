@@ -217,6 +217,13 @@ table.qb-data-table,
     box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
 }
 
+table.qb-data-table col,
+.q-content-text table:not(.tf-table) col,
+.opt-text table:not(.tf-table) col,
+.explanation-box table:not(.tf-table) col {
+    width: auto !important;
+}
+
 table.qb-data-table th,
 table.qb-data-table td,
 .q-content-text table:not(.tf-table) th,
@@ -234,19 +241,25 @@ table.qb-data-table td,
     overflow-wrap: normal !important;
 }
 
-/* Hàng tiêu đề đầu tiên: nền xanh nhạt chuẩn như Ngân hàng đề */
-table.qb-data-table thead th,
-table.qb-data-table thead td,
-table.qb-data-table tr:first-child > th,
-table.qb-data-table tr:first-child > td,
-.q-content-text table:not(.tf-table) thead th,
-.q-content-text table:not(.tf-table) thead td,
-.q-content-text table:not(.tf-table) tr:first-child > th,
-.q-content-text table:not(.tf-table) tr:first-child > td,
-.opt-text table:not(.tf-table) tr:first-child > th,
-.opt-text table:not(.tf-table) tr:first-child > td,
-.explanation-box table:not(.tf-table) tr:first-child > th,
-.explanation-box table:not(.tf-table) tr:first-child > td {
+/* Hàng tiêu đề đầu tiên: chỉ tô xanh hàng 1 (hỗ trợ cả có <thead> và chỉ <tbody>) */
+table.qb-data-table > thead > tr:first-child > th,
+table.qb-data-table > thead > tr:first-child > td,
+table.qb-data-table > tbody:first-child > tr:first-child > th,
+table.qb-data-table > tbody:first-child > tr:first-child > td,
+table.qb-data-table > tr:first-child > th,
+table.qb-data-table > tr:first-child > td,
+.q-content-text table:not(.tf-table) > thead > tr:first-child > th,
+.q-content-text table:not(.tf-table) > thead > tr:first-child > td,
+.q-content-text table:not(.tf-table) > tbody:first-child > tr:first-child > th,
+.q-content-text table:not(.tf-table) > tbody:first-child > tr:first-child > td,
+.q-content-text table:not(.tf-table) > tr:first-child > th,
+.q-content-text table:not(.tf-table) > tr:first-child > td,
+.opt-text table:not(.tf-table) > thead > tr:first-child > th,
+.opt-text table:not(.tf-table) > tbody:first-child > tr:first-child > th,
+.opt-text table:not(.tf-table) > tbody:first-child > tr:first-child > td,
+.explanation-box table:not(.tf-table) > thead > tr:first-child > th,
+.explanation-box table:not(.tf-table) > tbody:first-child > tr:first-child > th,
+.explanation-box table:not(.tf-table) > tbody:first-child > tr:first-child > td {
     background: #e0f2fe !important;
     color: #0f172a !important;
 }
@@ -258,7 +271,7 @@ table.qb-data-table th,
     font-weight: 800;
 }
 
-/* Cột đầu tiên (nhãn hàng như Thời gian (phút), Số học sinh): căn trái, không bao giờ bẻ chữ từng ký tự */
+/* Cột đầu tiên (nhãn hàng): căn trái, giữ nguyên chữ không bao giờ rớt từng ký tự */
 table.qb-data-table td.qb-row-label,
 table.qb-data-table th.qb-row-label,
 table.qb-data-table tr > th:first-child,
@@ -271,19 +284,22 @@ table.qb-data-table tr > td:first-child,
     font-weight: 800;
     color: #0f172a;
     min-width: 112px;
-    max-width: 240px;
+    max-width: 260px;
     white-space: normal;
     word-break: normal !important;
     overflow-wrap: break-word;
 }
 
-table.qb-data-table tr:not(:first-child) > td.qb-row-label,
-table.qb-data-table tr:not(:first-child) > th.qb-row-label {
+table.qb-data-table > tbody > tr:not(:first-child) > td.qb-row-label,
+table.qb-data-table > tbody > tr:not(:first-child) > th.qb-row-label,
+table.qb-data-table > thead + tbody > tr > td.qb-row-label,
+table.qb-data-table > thead + tbody > tr > th.qb-row-label {
     background: #f8fafc !important;
 }
 
-/* Bảng từ 3 hàng trở lên tô xen kẽ nhẹ các hàng chẵn thân bảng, giữ hàng 2 trắng sạch */
-table.qb-data-table tbody > tr:nth-child(odd):not(:first-child) > td:not(.qb-row-label),
+/* Tô xen kẽ nhẹ từ hàng thứ 3 trở đi, giữ hàng 2 trắng sạch */
+table.qb-data-table > thead + tbody > tr:nth-child(even) > td:not(.qb-row-label),
+table.qb-data-table > tbody:first-child > tr:nth-child(odd):not(:first-child) > td:not(.qb-row-label),
 table.qb-data-table > tr:nth-child(odd):not(:first-child) > td:not(.qb-row-label) {
     background: #f8fafc;
 }
