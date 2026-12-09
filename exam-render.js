@@ -3,6 +3,7 @@
 // ĐÃ SỬA:
 // - TỰ TIÊM CSS BẢNG THỐNG KÊ (.qb-data-table, .exam-table-scroll, .exam-center-wrap)
 //   GIỐNG 100% NGÂN HÀNG ĐỀ, CHỐNG LỖI white-space: pre-line TỪ .q-content-text
+// - TỰ ĐỘNG CO VỪA KHÍT 100% BẢNG THỐNG KÊ TRÊN MÀN HÌNH ĐIỆN THOẠI (KHÔNG CẮT CỘT CUỐI)
 // - ĐỒNG BỘ BỘ DỰNG & CHUẨN HÓA BẢNG THỐNG KÊ / SỐ LIỆU
 //   (HTML <table>, LaTeX \begin{tabular}, LaTeX thống kê \begin{array}{|...|}, Markdown |...|, Mẫu ghép nhóm)
 // - BẢO LƯU 100% CHẤM ĐIỂM, UPLOAD ẢNH ADMIN, PADLET, DRIVE, PALETTE 4 PHẦN
@@ -29,6 +30,7 @@ function ensureExamTableStylesInDOM() {
         .exam-table-scroll,
         .qb-table-scroll {
             width: 100%;
+            max-width: 100%;
             overflow-x: auto;
             -webkit-overflow-scrolling: touch;
             margin: 10px 0;
@@ -92,24 +94,95 @@ function ensureExamTableStylesInDOM() {
             vertical-align: middle;
         }
         @media (max-width: 640px) {
-            .qb-data-table {
-                font-size: 0.86rem;
+            .question-card .q-header .q-content-text {
                 min-width: 0;
+                max-width: 100%;
+            }
+            .exam-table-scroll,
+            .qb-table-scroll {
+                margin: 8px 0;
+                padding-bottom: 2px;
+            }
+            .qb-data-table {
+                width: 100% !important;
+                min-width: 0 !important;
+                max-width: 100% !important;
+                font-size: clamp(10px, 2.8vw, 12.5px);
+                line-height: 1.3;
             }
             .qb-data-table th,
             .qb-data-table td {
-                padding: 5px 8px;
+                padding: 4px 3px;
+                white-space: nowrap;
+            }
+            .qb-data-table th.qb-row-label,
+            .qb-data-table td.qb-row-label {
+                white-space: normal;
+                word-break: normal;
+                overflow-wrap: break-word;
+                max-width: 96px;
+                padding: 4px 5px;
+                line-height: 1.22;
             }
         }
     `;
     target.appendChild(style);
 }
 
+function fitExamTablesToMobileContainer() {
+    if (typeof document === "undefined" || typeof window === "undefined") return;
+    const isMobileViewport = window.innerWidth <= 768;
+    const wrappers = document.querySelectorAll(".exam-table-scroll, .qb-table-scroll");
+    if (!wrappers || wrappers.length === 0) return;
+
+    wrappers.forEach(wrap => {
+        const tbl = wrap.querySelector("table.qb-data-table");
+        if (!tbl) return;
+
+        tbl.style.zoom = "";
+        tbl.style.transform = "";
+        tbl.style.transformOrigin = "";
+        wrap.style.height = "";
+
+        if (!isMobileViewport) return;
+
+        const availW = wrap.clientWidth;
+        const needW = tbl.scrollWidth;
+        if (!availW || !needW || needW <= availW + 1) return;
+
+        const scale = Math.max(0.55, (availW - 1) / needW);
+        if ("zoom" in tbl.style) {
+            tbl.style.zoom = scale.toFixed(3);
+        } else {
+            tbl.style.transformOrigin = "top left";
+            tbl.style.transform = `scale(${scale.toFixed(3)})`;
+            const rect = tbl.getBoundingClientRect();
+            if (rect && rect.height) {
+                wrap.style.height = `${Math.ceil(rect.height + 6)}px`;
+            }
+        }
+    });
+}
+
 if (typeof document !== "undefined") {
     ensureExamTableStylesInDOM();
     if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", ensureExamTableStylesInDOM);
+        document.addEventListener("DOMContentLoaded", () => {
+            ensureExamTableStylesInDOM();
+            fitExamTablesToMobileContainer();
+        });
     }
+}
+
+if (typeof window !== "undefined" && !window.__examTableResizeHooked) {
+    window.__examTableResizeHooked = true;
+    let _examTableResizeTimer = null;
+    const scheduleFitExamTables = () => {
+        if (_examTableResizeTimer) clearTimeout(_examTableResizeTimer);
+        _examTableResizeTimer = setTimeout(fitExamTablesToMobileContainer, 150);
+    };
+    window.addEventListener("resize", scheduleFitExamTables, { passive: true });
+    window.addEventListener("orientationchange", scheduleFitExamTables, { passive: true });
 }
 
 function isPart4Question(q) {
@@ -1014,6 +1087,16 @@ function renderQuizLayout(questions, imageMap) {
     setupScrollObserver(); 
     if (typeof updateProgress === 'function') updateProgress(); 
 
+    if (typeof window !== "undefined" && window.innerWidth <= 768) {
+        if (typeof requestAnimationFrame === "function") {
+            requestAnimationFrame(fitExamTablesToMobileContainer);
+        } else {
+            fitExamTablesToMobileContainer();
+        }
+        setTimeout(fitExamTablesToMobileContainer, 300);
+        setTimeout(fitExamTablesToMobileContainer, 1200);
+    }
+
     if (isAdminMode && typeof setupAdminClipboardPasteListener === 'function') {
         setupAdminClipboardPasteListener();
     }
@@ -1134,8 +1217,9 @@ function setupScrollObserver() {
     document.querySelectorAll('.question-card').forEach(card => window._qCardObserver.observe(card)); 
 }
 
-window.__EXAM_RENDER_VERSION = "20261209_v4";
+window.__EXAM_RENDER_VERSION = "20261209_v5";
 window.ensureExamTableStylesInDOM = ensureExamTableStylesInDOM;
+window.fitExamTablesToMobileContainer = fitExamTablesToMobileContainer;
 window.isPart4Question = isPart4Question;
 window.scrollToSection = scrollToSection;
 window.renderQuestionPalette = renderQuestionPalette;
