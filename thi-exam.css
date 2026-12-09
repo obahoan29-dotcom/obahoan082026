@@ -171,6 +171,11 @@
     -webkit-overflow-scrolling: touch;
 }
 
+.exam-center-wrap .exam-table-scroll,
+.exam-center-wrap .qb-table-scroll {
+    margin: 0;
+}
+
 .exam-table-scroll,
 .qb-table-scroll {
     display: block;
