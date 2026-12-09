@@ -2,9 +2,9 @@
 // FILE: soide-core-modal.js
 // MODULE 1/3 CỦA HỆ THỐNG SOI ĐỀ THỜI GIAN THỰC:
 // - QUẢN LÝ STATE soiDeState & BẢNG MÀU / DANH SÁCH LỚP
-// - TIÊM CSS GIAO DIỆN & KHỞI TẠO MODAL SOI ĐỀ 2 CỘT
+// - TIÊM CSS GIAO DIỆN (GỒM CSS BẢNG ĐẸP .qb-data-table) & MODAL SOI ĐỀ 2 CỘT
 // - KÉO CHIA TỶ LỆ MÀN HÌNH & ĐỒNG BỘ CUỘN 2 CHIỀU TRÁI <-> PHẢI
-// - NẠP ĐỀ TỪ PHÒNG THI (thi.html) & PHÂN TÍCH CÚ PHÁP THÔNG MINH
+// - NẠP ĐỀ TỪ PHÒNG THI (thi.html) & KHÔNG GHI ĐÈ formatQuestionText CỦA exam-render.js
 // =========================================================
 
 let soiDeState = {
@@ -123,8 +123,12 @@ function insertQuestionsOrganizedByPart(newQuestions) {
     return newQuestions;
 }
 
-function formatQuestionText(text) {
+// Dùng tên hàm riêng để KHÔNG bao giờ hoisting đè lên window.formatQuestionText của exam-render.js
+function soideFormatQuestionTextFallback(text) {
     if (!text) return "";
+    if (typeof window.qbFormatQuestionText === "function") {
+        return window.qbFormatQuestionText(text);
+    }
     let formatted = String(text).replace(/\\begin\{center\}/gi, '<div style="width:100%; overflow-x:auto; text-align:center; margin: 10px 0; padding-bottom: 5px;">');
     formatted = formatted.replace(/\\end\{center\}/gi, "</div>");
     formatted = formatted.replace(/\\begin\{tabular\}([\s\S]*?)\\end\{tabular\}/gi, function(match, tabularContent) {
@@ -503,6 +507,12 @@ function injectSoiDeStyles() {
 
         /* CSS PREVIEW DỰ PHÒNG KHI MỞ TRÊN index.html (NƠI KHÔNG NẠP thi-exam.css) */
         .soide-preview-card .q-content-text, .qb-edit-left-pane .q-content-text { font-size: 1.02rem; line-height: 1.45; color: #0f172a; font-weight: 600; white-space: pre-line; word-break: break-word; }
+        .soide-preview-card .exam-table-scroll, .soide-preview-card .qb-table-scroll { display: block; width: 100%; overflow-x: auto; margin: 6px 0; text-align: center; white-space: normal; }
+        .soide-preview-card table.qb-data-table, .soide-preview-card .q-content-text table:not(.tf-table) { border-collapse: collapse; margin: 0 auto; background: #fff; font-size: 0.92rem; white-space: normal; }
+        .soide-preview-card table.qb-data-table th, .soide-preview-card table.qb-data-table td,
+        .soide-preview-card .q-content-text table:not(.tf-table) th, .soide-preview-card .q-content-text table:not(.tf-table) td { border: 1px solid #94a3b8; padding: 5px 10px; text-align: center; white-space: nowrap; }
+        .soide-preview-card table.qb-data-table tr:first-child > th, .soide-preview-card table.qb-data-table tr:first-child > td { background: #e0f2fe; color: #0f172a; font-weight: 800; }
+        .soide-preview-card table.qb-data-table tr:not(:first-child) > th:first-child, .soide-preview-card table.qb-data-table tr:not(:first-child) > td:first-child { background: #f1f5f9; color: #0f172a; font-weight: 800; text-align: left; }
         .soide-preview-card .opt-label, .qb-edit-left-pane .opt-label { display: flex; align-items: center; gap: 8px; background: #ffffff; border: 1.5px solid #e2e8f0; border-radius: 10px; }
         .soide-preview-card .opt-label.selected, .qb-edit-left-pane .opt-label.selected { border-color: #0d9488; background: #f0fdfa; }
         .soide-preview-card .opt-circle, .qb-edit-left-pane .opt-circle { border-radius: 50%; background: #f1f5f9; color: #334155; font-weight: 900; display: flex; align-items: center; justify-content: center; flex-shrink: 0; border: 1.5px solid #cbd5e1; }
@@ -920,7 +930,7 @@ document.addEventListener("DOMContentLoaded", function() {
     setTimeout(checkAndDisplayAdminSoiDeButton, 1000);
 });
 
-// Xuất ra window scope
+// Xuất ra window scope (KHÔNG ghi đè formatQuestionText nếu exam-render.js đã nạp sẵn)
 window.soiDeState = soiDeState;
 window.SOI_DE_AVAILABLE_CLASSES = SOI_DE_AVAILABLE_CLASSES;
 window.SOI_DE_THEME_PALETTES = SOI_DE_THEME_PALETTES;
@@ -930,7 +940,9 @@ window.isPart4Question = isPart4Question;
 window.getQuestionPartType = getQuestionPartType;
 window.reorganizeAllQuestionsByParts = reorganizeAllQuestionsByParts;
 window.insertQuestionsOrganizedByPart = insertQuestionsOrganizedByPart;
-window.formatQuestionText = formatQuestionText;
+if (typeof window.formatQuestionText !== "function" || !window.__EXAM_RENDER_VERSION) {
+    window.formatQuestionText = soideFormatQuestionTextFallback;
+}
 window.soideResolveImgUrl = soideResolveImgUrl;
 window.soideHandleImgError = soideHandleImgError;
 window.autoResizeTextarea = autoResizeTextarea;
