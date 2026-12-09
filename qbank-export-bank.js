@@ -7,7 +7,7 @@
 // - MODAL NGÂN HÀNG ĐỀ ĐÃ LƯU (RỘNG/CAO 75% MÀN HÌNH, ĐỔI NÚT THÀNH "Chuyển vào lớp thi",
 //   XÓA VĨNH VIỄN TRÊN SUPABASE + CHỐNG HỒI SINH, TÌM KIẾM, ĐỔI TÊN, COPY ĐỀ,
 //   XUẤT PDF/WORD, XEM TRƯỚC, QUAY LẠI XEM THỬ ĐỀ, SOI ĐỀ, JSON)
-// - KHÓA CỨNG ẢNH THEO TỪNG CÂU, TẠO quizId ĐỘC LẬP & BẢO LƯU BẢNG ĐẸP KHI CHUYỂN LỚP
+// - KHÓA CỨNG ẢNH THEO TỪNG CÂU & TẠO quizId ĐỘC LẬP KHI CHUYỂN VÀO CÁC LỚP THI
 // =========================================================
 
 const QBANK_SAVED_EXAMS_LS_KEY = "qbank_saved_exams";
@@ -780,29 +780,6 @@ function normalizeQuestionForExamOutput(rawQ, idx, imagesMap, sourceImagesMap = 
     const q = JSON.parse(JSON.stringify(rawQ));
     const p = getQbankQuestionPart(q);
 
-    // Bảo lưu bảng đẹp chuẩn HTML (.qb-data-table) ngay khi lưu / chuyển vào lớp thi
-    const tblConvertFn = (typeof convertQuestionTablesToHtml === "function")
-        ? convertQuestionTablesToHtml
-        : ((typeof window.convertExamTablesToHtml === "function") ? window.convertExamTablesToHtml : null);
-    if (tblConvertFn) {
-        if (typeof q.question === "string" && q.question.trim() !== "") {
-            q.question = tblConvertFn(q.question);
-        }
-        if (Array.isArray(q.options)) {
-            q.options = q.options.map(o => typeof o === "string" ? tblConvertFn(o) : o);
-        }
-        if (Array.isArray(q.statements)) {
-            q.statements.forEach(st => {
-                if (st && typeof st.statement === "string") {
-                    st.statement = tblConvertFn(st.statement);
-                }
-            });
-        }
-        if (typeof q.explanation === "string" && q.explanation.trim() !== "") {
-            q.explanation = tblConvertFn(q.explanation);
-        }
-    }
-
     if (rawQ._isSavedOrphan) {
         if (rawQ.sourceBankQId) q.sourceBankQId = String(rawQ.sourceBankQId);
         if (rawQ.sourceMatrixId) q.sourceMatrixId = String(rawQ.sourceMatrixId);
@@ -978,7 +955,7 @@ function updateQbankBuilderStats() {
         </div>
         <div style="font-size:11px; color:#334155; margin-bottom:4px;"><b>Phần:</b> P1(${pCounts[1]}) • P2(${pCounts[2]}) • P3(${pCounts[3]}) • P4(${pCounts[4]})</div>
         <div style="font-size:11px; color:#334155; margin-bottom:4px;"><b>Mức độ:</b> NB(${lvlCounts.nb}) • TH(${lvlCounts.th}) • VD(${lvlCounts.vdt}) • VDC(${lvlCounts.vdc})</div>
-        <div style="font-size:10.5px; color:#64748b;">Hệ thống sẽ tự động xếp lại câu từ 1 ➔ ${total} và bảo toàn đầy đủ phương án A,B,C,D, bảng thống kê, hình vẽ khóa cứng &amp; lời giải.</div>
+        <div style="font-size:10.5px; color:#64748b;">Hệ thống sẽ tự động xếp lại câu từ 1 ➔ ${total} và bảo toàn đầy đủ phương án A,B,C,D, hình vẽ khóa cứng &amp; lời giải.</div>
     `;
 }
 
@@ -1430,7 +1407,7 @@ async function confirmTransferExamToClasses() {
         _savedExamsLoadEpoch++;
         await saveSavedExamsToCloud(qbankState.savedExams);
 
-        alert(`🎉 ĐÃ CHUYỂN ĐỀ "${exam.title}" THÀNH CÔNG VÀO ${checked.length} LỚP!\n(Mỗi lớp đều có mã đề độc lập 100%, bảo lưu bảng thống kê đẹp, khóa cứng hình ảnh theo từng câu & toàn bộ đáp án)`);
+        alert(`🎉 ĐÃ CHUYỂN ĐỀ "${exam.title}" THÀNH CÔNG VÀO ${checked.length} LỚP!\n(Mỗi lớp đều có mã đề độc lập 100%, khóa cứng hình ảnh theo từng câu & bảo lưu toàn bộ đáp án)`);
         document.getElementById("modal-transfer-exam").style.display = "none";
         filterSavedExamsList(qbankState.savedExamFilter);
         if (typeof loadDataFromSupabase === "function") loadDataFromSupabase();
