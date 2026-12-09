@@ -3,7 +3,8 @@
 // BỔ SUNG NÂNG CẤP CHO MODAL NGÂN HÀNG CÂU HỎI & ĐỀ THI:
 // 1. THANH CHẠY NGANG LOAD TRANG THÔNG MINH (TỰ KHỚP TỐC ĐỘ NHANH / CHẬM THỰC TẾ)
 // 2. PHÂN TRANG TÙY CHỈNH SỐ CÂU / TRANG Ở DÒNG CUỐI CỘT GIỮA (MẶC ĐỊNH 20, TỰ GÕ 5..100)
-//    + CỐ ĐỊNH CHÂN TRANG SỐ TRANG (1, 2, 3...) KỂ CẢ KHI ZOOM TRÊN ĐIỆN THOẠI (visualViewport + dvh)
+//    + CHÂN TRANG STICKY BÁM ĐÁY MÀN HÌNH ĐIỆN THOẠI MƯỢT MÀ KHI LƯỚT CỘT GIỮA (KHÔNG NHẢY LUNG TUNG)
+//    + TỰ CUỘN VỀ ĐẦU CỘT GIỮA KHI BẤM ĐỔI TRANG TRÊN MOBILE + NÚT ⬆️ LÊN ĐẦU
 // 3. NÚT "👁️ Xem thử đề" Ở CỘT 3 XÒE RA 2 TÙY CHỌN:
 //    - TÙY CHỌN 1: HIỆN XEM THỬ NGAY TẠI CỘT 3 (BẢNG TRÍCH XUẤT CO RÚT SIÊU GỌN XUỐNG ĐÁY CỘT 3)
 //      + MÔ TẢ CHI TIẾT (X câu (P1..P4)) HIỆN CỐ ĐỊNH, NHỎ GỌN CÙNG DÒNG PDF/WORD/LƯU
@@ -27,8 +28,6 @@
     let _qbCol3InlineActive = false;
     let _qbCol3InlineSyncTimer = null;
     let _qbSavedCol3SizeBeforeInline = null;
-    let _qbPinnedPaginationTy = 0;
-    let _qbPinRafId = 0;
 
     function clampQbankPageSize(val) {
         const parsed = parseInt(String(val || "").replace(/[^\d]/g, ""), 10);
@@ -60,6 +59,24 @@
         return qbankState.pageSize;
     }
 
+    function scrollQbankMidToTop(smooth = false) {
+        const listEl = document.getElementById("qbank-questions-list");
+        if (listEl) listEl.scrollTop = 0;
+
+        if (window.innerWidth <= 900) {
+            const body3Cols = document.getElementById("qbank-body-3cols");
+            const colMid = document.getElementById("qbank-col-mid");
+            if (body3Cols && colMid) {
+                const targetTop = Math.max(0, colMid.offsetTop - 2);
+                try {
+                    body3Cols.scrollTo({ top: targetTop, behavior: smooth ? "smooth" : "auto" });
+                } catch (e) {
+                    body3Cols.scrollTop = targetTop;
+                }
+            }
+        }
+    }
+
     function setQbankMidPageSize(rawValue) {
         const inputEl = document.getElementById("qbank-mid-pagesize-input");
         const nextSize = clampQbankPageSize(rawValue);
@@ -83,8 +100,7 @@
         if (typeof renderQbankQuestions === "function") {
             renderQbankQuestions();
         }
-        const listEl = document.getElementById("qbank-questions-list");
-        if (listEl) listEl.scrollTop = 0;
+        scrollQbankMidToTop(false);
 
         if (typeof showQbankToast === "function") {
             showQbankToast(`📄 Đã chuyển sang hiển thị ${nextSize} câu / trang!`, "info");
@@ -92,7 +108,7 @@
     }
 
     // =========================================================================
-    // 0. TIÊM CSS RIÊNG CHO THANH LOAD, PHÂN TRANG, MENU 2 TÙY CHỌN & CỘT 3 INLINE
+    // 0. TIÊM CSS RIÊNG CHO THANH LOAD, PHÂN TRANG STICKY MOBILE, MENU & CỘT 3
     // =========================================================================
     function injectQbankPreviewPaginationStyles() {
         const styleId = "qbank-preview-pagination-styles";
@@ -161,7 +177,7 @@
                 background: linear-gradient(90deg, #16a34a, #22c55e);
             }
 
-            /* 2. THANH PHÂN TRANG SIÊU NHỎ DÒNG CUỐI CỘT GIỮA (GHIM CỐ ĐỊNH KỂ CẢ KHI ZOOM) */
+            /* 2. THANH PHÂN TRANG DÒNG CUỐI CỘT GIỮA */
             .qbank-mid-pagination-bar {
                 display: none;
                 align-items: center;
@@ -173,14 +189,12 @@
                 border-top: 1.5px solid #cbd5e1;
                 box-shadow: 0 -2px 8px rgba(15, 23, 42, 0.08);
                 flex-shrink: 0;
-                position: sticky;
-                bottom: 0;
                 font-size: 10.5px;
                 font-weight: 700;
                 color: #475569;
-                z-index: 25;
+                z-index: 40;
                 flex-wrap: wrap;
-                will-change: transform;
+                box-sizing: border-box;
             }
             .qbank-mid-pagination-bar.show {
                 display: flex;
@@ -277,12 +291,51 @@
                 border-color: #1e40af !important;
                 font-weight: 900 !important;
             }
+            .qbank-page-top-btn {
+                background: #ecfdf5;
+                color: #047857;
+                border-color: #6ee7b7;
+                font-weight: 900;
+            }
             .qbank-page-ellipsis {
                 font-size: 10px;
                 color: #94a3b8;
                 font-weight: 900;
                 padding: 0 2px;
                 user-select: none;
+            }
+
+            /* MOBILE: CHÂN TRANG LUÔN TRƯỢT & BÁM SÁT ĐÁY MÀN HÌNH KHI LƯỚT CỘT GIỮA */
+            @media (max-width: 900px) {
+                .qbank-mid-pagination-bar {
+                    position: -webkit-sticky !important;
+                    position: sticky !important;
+                    bottom: 0 !important;
+                    left: 0;
+                    right: 0;
+                    width: 100%;
+                    z-index: 60 !important;
+                    background: rgba(255, 255, 255, 0.98) !important;
+                    border-top: 2px solid #0284c7 !important;
+                    box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.18) !important;
+                    padding: 5px 8px calc(5px + env(safe-area-inset-bottom, 0px)) 8px !important;
+                    gap: 4px !important;
+                    transform: none !important;
+                }
+                .qbank-mid-pagination-bar .qbank-page-left-meta {
+                    width: 100%;
+                    justify-content: space-between;
+                }
+                .qbank-mid-pagination-bar .qbank-page-btns-row {
+                    width: 100%;
+                    justify-content: center;
+                    gap: 3px;
+                }
+                .qbank-mid-pagination-bar .qbank-page-btn {
+                    min-width: 26px;
+                    height: 24px;
+                    font-size: 11px;
+                }
             }
 
             /* 3. NÚT XEM THỬ ĐỀ Ở CỘT 3 & MENU XÒE 2 TÙY CHỌN */
@@ -836,59 +889,6 @@
     // =========================================================================
     // 2. PHÂN TRANG TÙY CHỈNH SỐ CÂU / TRANG Ở DÒNG CUỐI CỘT GIỮA
     // =========================================================================
-    function syncPaginationPinToVisualViewport() {
-        _qbPinRafId = 0;
-        const bar = document.getElementById("qbank-mid-pagination-bar");
-        if (!bar) return;
-
-        const modal = document.getElementById("modal-qbank-creator");
-        const colMid = document.getElementById("qbank-col-mid");
-        if (!modal || modal.style.display !== "flex" || !colMid || !bar.classList.contains("show")) {
-            if (_qbPinnedPaginationTy !== 0) {
-                _qbPinnedPaginationTy = 0;
-                bar.style.transform = "";
-            }
-            return;
-        }
-
-        const rect = bar.getBoundingClientRect();
-        if (rect.width === 0 && rect.height === 0) {
-            if (_qbPinnedPaginationTy !== 0) {
-                _qbPinnedPaginationTy = 0;
-                bar.style.transform = "";
-            }
-            return;
-        }
-
-        const vv = window.visualViewport;
-        if (!vv) return;
-
-        const visibleBottom = vv.offsetTop + vv.height;
-        const naturalBottom = rect.bottom - _qbPinnedPaginationTy;
-        const naturalTop = rect.top - _qbPinnedPaginationTy;
-
-        let targetTy = Math.min(0, (visibleBottom - 2) - naturalBottom);
-        const colRect = colMid.getBoundingClientRect();
-        const minAllowedTop = colRect.top + 56;
-        const minTy = minAllowedTop - naturalTop;
-        if (targetTy < minTy) targetTy = minTy;
-        if (targetTy > -1.5) targetTy = 0;
-
-        if (Math.abs(targetTy - _qbPinnedPaginationTy) >= 0.5) {
-            _qbPinnedPaginationTy = targetTy;
-            bar.style.transform = targetTy === 0 ? "" : `translate3d(0, ${Math.round(targetTy)}px, 0)`;
-        }
-    }
-
-    function schedulePinPaginationToViewport() {
-        if (typeof requestAnimationFrame !== "function") {
-            syncPaginationPinToVisualViewport();
-            return;
-        }
-        if (_qbPinRafId) return;
-        _qbPinRafId = requestAnimationFrame(syncPaginationPinToVisualViewport);
-    }
-
     function ensureQbankPaginationFooterDOM() {
         injectQbankPreviewPaginationStyles();
         const colMid = document.getElementById("qbank-col-mid");
@@ -906,6 +906,7 @@
                 colMid.appendChild(bar);
             }
         }
+        bar.style.transform = "";
         return bar;
     }
 
@@ -957,7 +958,6 @@
         if (!totalItems || totalItems <= 0) {
             bar.classList.remove("show");
             bar.innerHTML = "";
-            _qbPinnedPaginationTy = 0;
             bar.style.transform = "";
             return;
         }
@@ -976,9 +976,10 @@
         }).join("");
 
         bar.classList.add("show");
+        bar.style.transform = "";
         bar.innerHTML = `
             <div class="qbank-page-left-meta">
-                <span class="qbank-page-info-txt">Trang <b>${safePage}/${totalPages}</b> • Hiển thị <b>${fromItem}–${toItem}</b> / ${totalItems.toLocaleString("vi-VN")} câu</span>
+                <span class="qbank-page-info-txt">Trang <b>${safePage}/${totalPages}</b> • <b>${fromItem}–${toItem}</b>/${totalItems.toLocaleString("vi-VN")}</span>
                 <label class="qbank-pagesize-picker" title="Tự gõ số câu hiển thị trên 1 trang (5–100) rồi nhấn Enter hoặc bấm ra ngoài">
                     <input type="text" inputmode="numeric" id="qbank-mid-pagesize-input" class="qbank-pagesize-input"
                            value="${safeSize}"
@@ -992,9 +993,9 @@
                 <button type="button" class="qbank-page-btn" ${safePage <= 1 ? "disabled" : ""} onclick="goToQbankMidPage(${safePage - 1})" title="Trang trước">◀</button>
                 ${pagesHtml}
                 <button type="button" class="qbank-page-btn" ${safePage >= totalPages ? "disabled" : ""} onclick="goToQbankMidPage(${safePage + 1})" title="Trang sau">▶</button>
+                <button type="button" class="qbank-page-btn qbank-page-top-btn" onclick="scrollQbankMidToTop(true)" title="Cuộn nhanh lên đầu danh sách câu hỏi">⬆️</button>
             </div>
         `;
-        schedulePinPaginationToViewport();
     }
 
     function goToQbankMidPage(pageNum) {
@@ -1004,9 +1005,7 @@
         if (typeof renderQbankQuestions === "function") {
             renderQbankQuestions();
         }
-        const listEl = document.getElementById("qbank-questions-list");
-        if (listEl) listEl.scrollTop = 0;
-        schedulePinPaginationToViewport();
+        scrollQbankMidToTop(false);
     }
 
     // =========================================================================
@@ -1322,7 +1321,6 @@
         ensureQbankPaginationFooterDOM();
         ensurePreviewButtonInRightColumn();
         hookUpdateQbankBuilderStats();
-        schedulePinPaginationToViewport();
     }
 
     function ensureQbankExamPreviewModalDOM() {
@@ -1906,12 +1904,6 @@
         }
     });
 
-    if (window.visualViewport) {
-        window.visualViewport.addEventListener("resize", schedulePinPaginationToViewport, { passive: true });
-        window.visualViewport.addEventListener("scroll", schedulePinPaginationToViewport, { passive: true });
-    }
-    window.addEventListener("resize", schedulePinPaginationToViewport, { passive: true });
-
     document.addEventListener("keydown", function(e) {
         if (e.key !== "Escape") return;
         const choiceModal = document.getElementById("modal-qbank-save-edit-choice");
@@ -1947,6 +1939,7 @@
 
     window.getQbankMidPageSize = getQbankMidPageSize;
     window.setQbankMidPageSize = setQbankMidPageSize;
+    window.scrollQbankMidToTop = scrollQbankMidToTop;
     window.ensureQbankPreviewAndPaginationUI = ensureQbankPreviewAndPaginationUI;
     window.startQbankProgressBar = startQbankProgressBar;
     window.updateQbankProgressBar = updateQbankProgressBar;
