@@ -1,5 +1,6 @@
 /* ========================================================= */
-/* FILE: thi-exam.css (BẢN ĐẦY ĐỦ 100% CÓ BỘ STYLE PHẦN I-IV)*/
+/* FILE: thi-exam.css (BẢN ĐẦY ĐỦ 100% CÓ BỘ STYLE PHẦN I-IV */
+/* + ĐỒNG BỘ BẢNG THỐNG KÊ CHUẨN ĐẸP GIỐNG NGÂN HÀNG ĐỀ)     */
 /* ========================================================= */
 
 .container { 
@@ -135,19 +136,163 @@
 
 .q-content-text::-webkit-scrollbar,
 .opt-text::-webkit-scrollbar,
-.explanation-box::-webkit-scrollbar {
-    height: 3px;
+.explanation-box::-webkit-scrollbar,
+.exam-table-scroll::-webkit-scrollbar,
+.qb-table-scroll::-webkit-scrollbar {
+    height: 4px;
 }
 .q-content-text::-webkit-scrollbar-track,
 .opt-text::-webkit-scrollbar-track,
-.explanation-box::-webkit-scrollbar-track {
+.explanation-box::-webkit-scrollbar-track,
+.exam-table-scroll::-webkit-scrollbar-track,
+.qb-table-scroll::-webkit-scrollbar-track {
     background: transparent;
 }
 .q-content-text::-webkit-scrollbar-thumb,
 .opt-text::-webkit-scrollbar-thumb,
-.explanation-box::-webkit-scrollbar-thumb {
-    background: #cbd5e1;
-    border-radius: 3px;
+.explanation-box::-webkit-scrollbar-thumb,
+.exam-table-scroll::-webkit-scrollbar-thumb,
+.qb-table-scroll::-webkit-scrollbar-thumb {
+    background: #94a3b8;
+    border-radius: 4px;
+}
+
+/* ========================================================= */
+/* STYLE BẢNG THỐNG KÊ / SỐ LIỆU CHUẨN NGÂN HÀNG ĐỀ           */
+/* (TÁCH BIỆT HOÀN TOÀN VỚI .tf-table CỦA PHẦN II ĐÚNG/SAI)  */
+/* ========================================================= */
+.exam-center-wrap {
+    width: 100%;
+    overflow-x: auto;
+    text-align: center;
+    margin: 8px 0;
+    white-space: normal;
+    -webkit-overflow-scrolling: touch;
+}
+
+.exam-table-scroll,
+.qb-table-scroll {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x pan-y;
+    margin: 8px 0;
+    padding-bottom: 3px;
+    text-align: center;
+    white-space: normal;
+    scrollbar-width: thin;
+    scrollbar-color: #94a3b8 transparent;
+}
+
+.qb-table-caption {
+    font-size: 0.9rem;
+    font-weight: 800;
+    color: #0369a1;
+    margin: 6px 0 3px 0;
+    text-align: center;
+    white-space: normal;
+}
+
+table.qb-data-table,
+.q-content-text table:not(.tf-table),
+.opt-text table:not(.tf-table),
+.explanation-box table:not(.tf-table) {
+    border-collapse: collapse !important;
+    border-spacing: 0 !important;
+    margin: 0 auto !important;
+    width: auto !important;
+    min-width: min(100%, 300px);
+    max-width: none !important;
+    background: #ffffff !important;
+    font-size: 0.96rem;
+    line-height: 1.38;
+    color: #0f172a;
+    white-space: normal !important;
+    word-break: normal !important;
+    overflow-wrap: normal !important;
+    text-align: center !important;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
+}
+
+table.qb-data-table th,
+table.qb-data-table td,
+.q-content-text table:not(.tf-table) th,
+.q-content-text table:not(.tf-table) td,
+.opt-text table:not(.tf-table) th,
+.opt-text table:not(.tf-table) td,
+.explanation-box table:not(.tf-table) th,
+.explanation-box table:not(.tf-table) td {
+    border: 1px solid #94a3b8 !important;
+    padding: 6px 11px !important;
+    text-align: center;
+    vertical-align: middle !important;
+    white-space: nowrap;
+    word-break: normal !important;
+    overflow-wrap: normal !important;
+}
+
+/* Hàng tiêu đề đầu tiên: nền xanh nhạt chuẩn như Ngân hàng đề */
+table.qb-data-table thead th,
+table.qb-data-table thead td,
+table.qb-data-table tr:first-child > th,
+table.qb-data-table tr:first-child > td,
+.q-content-text table:not(.tf-table) thead th,
+.q-content-text table:not(.tf-table) thead td,
+.q-content-text table:not(.tf-table) tr:first-child > th,
+.q-content-text table:not(.tf-table) tr:first-child > td,
+.opt-text table:not(.tf-table) tr:first-child > th,
+.opt-text table:not(.tf-table) tr:first-child > td,
+.explanation-box table:not(.tf-table) tr:first-child > th,
+.explanation-box table:not(.tf-table) tr:first-child > td {
+    background: #e0f2fe !important;
+    color: #0f172a !important;
+}
+
+table.qb-data-table th,
+.q-content-text table:not(.tf-table) th,
+.opt-text table:not(.tf-table) th,
+.explanation-box table:not(.tf-table) th {
+    font-weight: 800;
+}
+
+/* Cột đầu tiên (nhãn hàng như Thời gian (phút), Số học sinh): căn trái, không bao giờ bẻ chữ từng ký tự */
+table.qb-data-table td.qb-row-label,
+table.qb-data-table th.qb-row-label,
+table.qb-data-table tr > th:first-child,
+table.qb-data-table tr > td:first-child,
+.q-content-text table:not(.tf-table) tr > th:first-child,
+.q-content-text table:not(.tf-table) tr > td:first-child,
+.explanation-box table:not(.tf-table) tr > th:first-child,
+.explanation-box table:not(.tf-table) tr > td:first-child {
+    text-align: left;
+    font-weight: 800;
+    color: #0f172a;
+    min-width: 112px;
+    max-width: 240px;
+    white-space: normal;
+    word-break: normal !important;
+    overflow-wrap: break-word;
+}
+
+table.qb-data-table tr:not(:first-child) > td.qb-row-label,
+table.qb-data-table tr:not(:first-child) > th.qb-row-label {
+    background: #f8fafc !important;
+}
+
+/* Bảng từ 3 hàng trở lên tô xen kẽ nhẹ các hàng chẵn thân bảng, giữ hàng 2 trắng sạch */
+table.qb-data-table tbody > tr:nth-child(odd):not(:first-child) > td:not(.qb-row-label),
+table.qb-data-table > tr:nth-child(odd):not(:first-child) > td:not(.qb-row-label) {
+    background: #f8fafc;
+}
+
+.exam-table-scroll mjx-container,
+.qb-table-scroll mjx-container {
+    max-width: none !important;
+    display: inline-block;
+    vertical-align: middle;
 }
 
 .options-list { 
@@ -597,6 +742,33 @@
     mjx-container[jax="SVG"] {
         max-width: 100%;
         font-size: 96% !important;
+    }
+
+    table.qb-data-table,
+    .q-content-text table:not(.tf-table),
+    .opt-text table:not(.tf-table),
+    .explanation-box table:not(.tf-table) {
+        font-size: 0.88rem;
+        min-width: 260px;
+    }
+    table.qb-data-table th,
+    table.qb-data-table td,
+    .q-content-text table:not(.tf-table) th,
+    .q-content-text table:not(.tf-table) td,
+    .opt-text table:not(.tf-table) th,
+    .opt-text table:not(.tf-table) td,
+    .explanation-box table:not(.tf-table) th,
+    .explanation-box table:not(.tf-table) td {
+        padding: 5px 8px !important;
+    }
+    table.qb-data-table td.qb-row-label,
+    table.qb-data-table th.qb-row-label,
+    table.qb-data-table tr > th:first-child,
+    table.qb-data-table tr > td:first-child,
+    .q-content-text table:not(.tf-table) tr > th:first-child,
+    .q-content-text table:not(.tf-table) tr > td:first-child {
+        min-width: 106px;
+        max-width: 190px;
     }
 
     .opt-label { 
