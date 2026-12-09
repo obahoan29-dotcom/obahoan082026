@@ -1,22 +1,18 @@
 // =========================================================
 // FILE: qbank-preview-pdf-exporter.js
 // QUẢN LÝ ĐỘC LẬP CHỨC NĂNG XUẤT PDF TRONG MODAL "XEM THỬ ĐỀ":
-// 1. MENU XÒE 4 CHẾ ĐỘ XUẤT PDF + CHỌN SỐ TRANG, CỠ CHỮ & KHỔ GIẤY / BỐ CỤC IN:
+// 1. MENU XÒE 5 CHẾ ĐỘ XUẤT PDF + CHỌN SỐ TRANG, CỠ CHỮ, CỠ ẢNH XUẤT & KHỔ GIẤY / BỐ CỤC IN:
 //    - Khổ giấy: A4 dọc | A5 dọc | A4 ngang ghép 2 trang/tờ | A4 ngang đóng sách gập đôi (Booklet)
+//    - Cỡ ảnh xuất (30% - 200%, ưu tiên cấp cao hơn Zoom ảnh bên cột giữa)
+//    - Tùy chọn Kiểu viết báo: Chữ trái - Hình phải (tiết kiệm giấy, phủ kín chữ)
 //    (1) Xuất đề PDF (chỉ đề)
 //    (2) Đề PDF kèm lời giải & bảng đáp án
 //    (3) Xuất PDF đề kèm khoảng trống dưới mỗi câu (dòng kẻ chấm .... hợp lý theo độ khó)
 //    (4) Xuất PDF chia 2 cột: Nút tự chỉnh tỷ lệ % Đề | % Trình bày theo ý muốn (mặc định 40% - 60%)
-// 2. Ô CHỌN "✨ TRANG TRÍ" XÒE RA ĐẦY ĐỦ TÙY CHỌN:
-//    - 2 dòng kẻ trang trí trên cùng & dưới cùng mỗi trang
-//    - Tên tác giả lề trên & dưới (kèm logo, ô nhập tên, chọn bo viền nhãn)
-//    - Bo viền 4 cạnh từng trang
-//    - Bo viền luân phiên 3 cạnh (Trang lẻ: Trên-Dưới-Trái | Trang chẵn: Trên-Dưới-Phải)
-//    - Chọn 4 kiểu nét viền (Đôi cổ điển, Bo góc thanh lịch, Góc chữ L, Nét đứt), 5 màu, số trang, watermark
-//    - Chọn độ rộng 4 lề trang PDF (Trên / Dưới / Trái / Phải theo mm)
+//    (5) Xuất PDF Chữ trái - Hình phải (Kiểu báo - Tiết kiệm giấy)
+// 2. Ô CHỌN "✨ TRANG TRÍ" XÒE RA ĐẦY ĐỦ TÙY CHỌN (2 dòng kẻ, Tác giả + logo, Viền 4/3 cạnh, 4 lề mm, Watermark)
 // 3. TẶNG MỖI ĐỀ XUẤT RA 1 LOGO SVG NGHỆ THUẬT SINH NGẪU NHIÊN
-// 4. PHÂN TRANG CHUẨN XÁC CHO MỌI CHẾ ĐỘ + GIÀN ĐỀU CHIỀU DỌC CHỐNG THỪA GIẤY TRẮNG
-// 5. TỰ ĐỘNG CO HÌNH ẢNH VỪA KHÍT CỠ CHỮ & ĐỘ RỘNG CỘT + KHÓA CỨNG HÌNH ĐÚNG CÂU (CHỐNG NHÂN BẢN / NHẢY HÌNH)
+// 4. PHÂN TRANG CHUẨN XÁC + GIÀN ĐỀU CHIỀU DỌC CHỐNG THỪA GIẤY TRẮNG + KHÓA CỨNG HÌNH ĐÚNG CÂU
 // =========================================================
 
 (function initQbankPreviewPdfExporter() {
@@ -33,6 +29,7 @@
     };
 
     const SPLIT_RATIO_PRESETS = [30, 35, 40, 50, 60, 65];
+    const IMG_SCALE_PRESETS = [50, 75, 100, 125, 150];
 
     const VALID_PAPER_LAYOUTS = new Set(["a4_portrait", "a5_portrait", "a4_2up", "a4_booklet"]);
 
@@ -53,7 +50,10 @@
         showPageNum: true,
         watermark: false,
         splitLeftPct: 40,          // Tỷ lệ cột Đề bên trái (%) trong chế độ chia 2 cột
-        paperLayout: "a4_portrait" // a4_portrait | a5_portrait | a4_2up | a4_booklet
+        paperLayout: "a4_portrait", // a4_portrait | a5_portrait | a4_2up | a4_booklet
+        exportImgScaleMode: "auto", // auto (theo zoom cột giữa) | custom (ép chung cấp cao hơn)
+        exportImgScalePct: 100,    // 30..200 (%)
+        newsWrapLayout: false      // true = chữ trái - hình phải kiểu báo (áp dụng cho mode 1, 2, 3)
     };
 
     const DECOR_COLOR_SWATCHES = [
@@ -76,6 +76,12 @@
         const n = parseInt(String(val ?? ""), 10);
         if (isNaN(n)) return fallback;
         return Math.max(25, Math.min(75, n));
+    }
+
+    function clampExportImgPct(val, fallback = 100) {
+        const n = parseInt(String(val ?? ""), 10);
+        if (isNaN(n)) return fallback;
+        return Math.max(30, Math.min(200, n));
     }
 
     function normalizePaperLayout(val) {
@@ -112,6 +118,9 @@
         loaded.marginRight = clampMarginMm(loaded.marginRight, 12);
         loaded.splitLeftPct = clampSplitLeftPct(loaded.splitLeftPct, 40);
         loaded.paperLayout = normalizePaperLayout(loaded.paperLayout);
+        loaded.exportImgScaleMode = loaded.exportImgScaleMode === "custom" ? "custom" : "auto";
+        loaded.exportImgScalePct = clampExportImgPct(loaded.exportImgScalePct, 100);
+        loaded.newsWrapLayout = Boolean(loaded.newsWrapLayout);
         _decorPrefs = loaded;
         return _decorPrefs;
     }
@@ -124,6 +133,9 @@
         merged.marginRight = clampMarginMm(merged.marginRight, 12);
         merged.splitLeftPct = clampSplitLeftPct(merged.splitLeftPct, 40);
         merged.paperLayout = normalizePaperLayout(merged.paperLayout);
+        merged.exportImgScaleMode = merged.exportImgScaleMode === "custom" ? "custom" : "auto";
+        merged.exportImgScalePct = clampExportImgPct(merged.exportImgScalePct, 100);
+        merged.newsWrapLayout = Boolean(merged.newsWrapLayout);
         _decorPrefs = merged;
         try {
             localStorage.setItem(DECOR_PREFS_STORAGE_KEY, JSON.stringify(_decorPrefs));
@@ -132,7 +144,7 @@
     }
 
     // =========================================================================
-    // 1. TIÊM CSS CHO MENU XÒE XUẤT PDF, KHỔ GIẤY, PANEL TRANG TRÍ & TỶ LỆ 2 CỘT
+    // 1. TIÊM CSS CHO MENU XÒE XUẤT PDF, CỠ ẢNH XUẤT, CHỮ TRÁI - HÌNH PHẢI & TRANG TRÍ
     // =========================================================================
     function injectPreviewPdfExporterStyles() {
         const styleId = "qb-preview-pdf-exporter-styles";
@@ -143,9 +155,9 @@
             .qb-pdf-export-popover {
                 display: none;
                 position: fixed !important;
-                width: 432px;
+                width: 438px;
                 max-width: 95vw;
-                max-height: 89vh;
+                max-height: 90vh;
                 overflow-y: auto;
                 background: #ffffff;
                 border-radius: 14px;
@@ -244,6 +256,211 @@
                 line-height: 1.3;
             }
             .qb-pdf-layout-hint.show { display: block; }
+
+            /* Ô CHỌN CỠ ẢNH XUẤT (ƯU TIÊN CAO HƠN ZOOM CỘT GIỮA) */
+            .qb-pdf-imgsize-wrap {
+                display: flex;
+                flex-direction: column;
+                gap: 5px;
+            }
+            .qb-pdf-imgsize-trigger {
+                width: 100%;
+                padding: 6px 9px;
+                border-radius: 8px;
+                border: 1.4px solid #86efac;
+                background: #ffffff;
+                color: #15803d;
+                font-size: 11.5px;
+                font-weight: 800;
+                font-family: inherit;
+                cursor: pointer;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                text-align: left;
+                transition: all 0.14s ease;
+            }
+            .qb-pdf-imgsize-trigger:hover {
+                border-color: #16a34a;
+                box-shadow: 0 2px 7px rgba(22, 163, 74, 0.14);
+            }
+            .qb-pdf-imgsize-trigger.is-custom {
+                background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+                border-color: #16a34a;
+                color: #14532d;
+            }
+            .qb-pdf-imgsize-panel {
+                display: none;
+                flex-direction: column;
+                gap: 6px;
+                background: #ffffff;
+                border: 1.4px solid #86efac;
+                border-radius: 10px;
+                padding: 8px 9px;
+                box-shadow: 0 6px 16px rgba(22, 163, 74, 0.11);
+                animation: popInQbank 0.14s ease-out;
+            }
+            .qb-pdf-imgsize-panel.show {
+                display: flex;
+            }
+            .qb-imgsize-mode-row {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 5px;
+            }
+            .qb-imgsize-mode-pill {
+                border: 1.3px solid #cbd5e1;
+                background: #f8fafc;
+                color: #334155;
+                border-radius: 7px;
+                padding: 5px 6px;
+                font-size: 10.5px;
+                font-weight: 800;
+                cursor: pointer;
+                font-family: inherit;
+                text-align: center;
+                transition: all 0.12s;
+            }
+            .qb-imgsize-mode-pill:hover {
+                border-color: #22c55e;
+                background: #f0fdf4;
+            }
+            .qb-imgsize-mode-pill.active {
+                background: #16a34a;
+                color: #ffffff;
+                border-color: #15803d;
+            }
+            .qb-imgsize-slider-row {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+            }
+            .qb-imgsize-step-btn {
+                width: 26px;
+                height: 26px;
+                border-radius: 7px;
+                border: 1.3px solid #86efac;
+                background: #f0fdf4;
+                color: #15803d;
+                font-size: 15px;
+                font-weight: 900;
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                flex-shrink: 0;
+            }
+            .qb-imgsize-step-btn:hover {
+                background: #16a34a;
+                color: #ffffff;
+            }
+            .qb-imgsize-slider-row input[type="range"] {
+                flex: 1;
+                accent-color: #16a34a;
+                cursor: pointer;
+                height: 6px;
+            }
+            .qb-imgsize-val-badge {
+                min-width: 44px;
+                text-align: center;
+                font-size: 11.5px;
+                font-weight: 900;
+                color: #15803d;
+                background: #dcfce7;
+                border: 1px solid #86efac;
+                border-radius: 6px;
+                padding: 3px 5px;
+                flex-shrink: 0;
+            }
+            .qb-imgsize-presets-row {
+                display: grid;
+                grid-template-columns: repeat(5, 1fr);
+                gap: 4px;
+            }
+            .qb-imgsize-preset-pill {
+                border: 1.2px solid #cbd5e1;
+                background: #f8fafc;
+                color: #334155;
+                border-radius: 6px;
+                padding: 4px 2px;
+                font-size: 10.5px;
+                font-weight: 800;
+                cursor: pointer;
+                text-align: center;
+                font-family: inherit;
+            }
+            .qb-imgsize-preset-pill:hover {
+                border-color: #22c55e;
+                background: #f0fdf4;
+                color: #15803d;
+            }
+            .qb-imgsize-preset-pill.active {
+                background: #16a34a;
+                color: #ffffff;
+                border-color: #15803d;
+            }
+
+            /* NÚT TÙY CHỌN CHỮ TRÁI - HÌNH PHẢI (KIỂU VIẾT BÁO) */
+            .qb-pdf-newswrap-toggle-card {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                padding: 6px 9px;
+                border-radius: 8px;
+                border: 1.4px solid #7dd3fc;
+                background: #ffffff;
+                cursor: pointer;
+                user-select: none;
+                transition: all 0.14s ease;
+            }
+            .qb-pdf-newswrap-toggle-card:hover {
+                background: #f0f9ff;
+                border-color: #0284c7;
+            }
+            .qb-pdf-newswrap-toggle-card.is-on {
+                background: linear-gradient(135deg, #e0f2fe 0%, #eff6ff 100%);
+                border-color: #0284c7;
+                box-shadow: 0 0 0 1px rgba(2, 132, 199, 0.2);
+            }
+            .qb-pdf-newswrap-left {
+                display: flex;
+                align-items: center;
+                gap: 7px;
+                min-width: 0;
+                flex: 1;
+            }
+            .qb-pdf-newswrap-left b {
+                display: block;
+                font-size: 11.5px;
+                font-weight: 900;
+                color: #0369a1;
+                line-height: 1.2;
+            }
+            .qb-pdf-newswrap-left small {
+                display: block;
+                font-size: 9.8px;
+                font-weight: 600;
+                color: #475569;
+                margin-top: 1px;
+                line-height: 1.2;
+            }
+            .qb-pdf-newswrap-pill-state {
+                font-size: 10px;
+                font-weight: 900;
+                padding: 2px 7px;
+                border-radius: 999px;
+                background: #f1f5f9;
+                color: #64748b;
+                border: 1px solid #cbd5e1;
+                flex-shrink: 0;
+            }
+            .qb-pdf-newswrap-toggle-card.is-on .qb-pdf-newswrap-pill-state {
+                background: #0284c7;
+                color: #ffffff;
+                border-color: #0369a1;
+            }
 
             /* Ô CHỌN TRANG TRÍ */
             .qb-pdf-decor-wrap {
@@ -636,6 +853,11 @@
                 color: #b45309;
                 border-color: #fcd34d;
             }
+            .qb-pdf-mode-tag.is-news {
+                background: #dbeafe;
+                color: #1d4ed8;
+                border-color: #93c5fd;
+            }
             .btn-qb-preview-pdf-trigger.is-open {
                 box-shadow: 0 0 0 2.5px rgba(45, 212, 191, 0.55) !important;
                 filter: brightness(1.08);
@@ -967,8 +1189,47 @@
     }
 
     // =========================================================================
-    // 3. UI MENU XÒE CỦA NÚT "📄 Xuất PDF ▾", KHỔ GIẤY, "✨ TRANG TRÍ" & TỶ LỆ 2 CỘT
+    // 3. UI MENU XÒE: CỠ ẢNH XUẤT, CHỮ TRÁI - HÌNH PHẢI, KHỔ GIẤY, TRANG TRÍ & 2 CỘT
     // =========================================================================
+    function syncExportImgScaleUI() {
+        const prefs = loadDecorPrefs();
+        const isCustom = prefs.exportImgScaleMode === "custom";
+        const pct = clampExportImgPct(prefs.exportImgScalePct, 100);
+
+        const trigger = document.getElementById("qb-pdf-imgsize-trigger");
+        const sumEl = document.getElementById("qb-pdf-imgsize-summary");
+        const modeAutoBtn = document.getElementById("qb-imgsize-mode-auto");
+        const modeCustomBtn = document.getElementById("qb-imgsize-mode-custom");
+        const rangeEl = document.getElementById("qb-imgsize-range-input");
+        const valBadge = document.getElementById("qb-imgsize-val-badge");
+
+        if (trigger) trigger.classList.toggle("is-custom", isCustom);
+        if (sumEl) {
+            sumEl.textContent = isCustom
+                ? `Tùy chỉnh ${pct}% (Ưu tiên hơn cột giữa)`
+                : "Mặc định (Theo Zoom từng câu cột giữa)";
+        }
+        if (modeAutoBtn) modeAutoBtn.classList.toggle("active", !isCustom);
+        if (modeCustomBtn) modeCustomBtn.classList.toggle("active", isCustom);
+        if (rangeEl) rangeEl.value = String(pct);
+        if (valBadge) valBadge.textContent = isCustom ? `${pct}%` : "Theo đề";
+
+        document.querySelectorAll(".qb-imgsize-preset-pill").forEach(btn => {
+            btn.classList.toggle("active", isCustom && parseInt(btn.dataset.pct, 10) === pct);
+        });
+    }
+
+    function syncNewsWrapToggleUI() {
+        const prefs = loadDecorPrefs();
+        const isOn = !!prefs.newsWrapLayout;
+        const card = document.getElementById("qb-pdf-newswrap-card");
+        const chk = document.getElementById("qb-pdf-newswrap-chk");
+        const pill = document.getElementById("qb-pdf-newswrap-state");
+        if (card) card.classList.toggle("is-on", isOn);
+        if (chk) chk.checked = isOn;
+        if (pill) pill.textContent = isOn ? "ĐANG BẬT" : "TẮT";
+    }
+
     function syncSplitRatioUI() {
         const prefs = loadDecorPrefs();
         const leftPct = clampSplitLeftPct(prefs.splitLeftPct, 40);
@@ -1070,6 +1331,8 @@
             btn.classList.toggle("active", btn.dataset.color === prefs.borderColor);
         });
 
+        syncExportImgScaleUI();
+        syncNewsWrapToggleUI();
         syncPaperLayoutUI();
         syncSplitRatioUI();
         updateDecorTriggerSummaryUI();
@@ -1118,6 +1381,10 @@
 
         const splitPresetsHtml = SPLIT_RATIO_PRESETS.map(p =>
             `<button type="button" class="qb-split-preset-pill" data-left="${p}" onclick="selectQbSplitPreset(${p}, event)">${p}/${100 - p}</button>`
+        ).join("");
+
+        const imgPresetsHtml = IMG_SCALE_PRESETS.map(pct =>
+            `<button type="button" class="qb-imgsize-preset-pill" data-pct="${pct}" onclick="selectQbExportImgPreset(${pct}, event)">${pct}%</button>`
         ).join("");
 
         pop = document.createElement("div");
@@ -1181,6 +1448,48 @@
                     </select>
                     <div class="qb-pdf-layout-hint" id="qb-pdf-layout-hint"></div>
                 </div>
+
+                <!-- NÚT CHỌN CỠ ẢNH XUẤT (ƯU TIÊN CẤP CAO HƠN NÚT ZOOM ẢNH CỘT GIỮA) -->
+                <div class="qb-pdf-imgsize-wrap">
+                    <button type="button" class="qb-pdf-imgsize-trigger" id="qb-pdf-imgsize-trigger" onclick="toggleQbPdfImgScalePanel(event)" title="Chỉnh kích thước ảnh khi xuất PDF (Cấp cao hơn nút Zoom ảnh bên cột giữa)">
+                        <span class="qb-pdf-decor-trigger-left">
+                            <span>🖼️</span>
+                            <span>Cỡ ảnh xuất:</span>
+                            <span class="qb-pdf-decor-summary-text" id="qb-pdf-imgsize-summary">Mặc định (Theo Zoom từng câu cột giữa)</span>
+                        </span>
+                        <span class="qb-pdf-decor-caret" id="qb-pdf-imgsize-caret">▾</span>
+                    </button>
+
+                    <div class="qb-pdf-imgsize-panel" id="qb-pdf-imgsize-panel">
+                        <div class="qb-imgsize-mode-row">
+                            <button type="button" class="qb-imgsize-mode-pill" id="qb-imgsize-mode-auto" onclick="setQbExportImgMode('auto', event)">✨ Theo đề (Cột giữa)</button>
+                            <button type="button" class="qb-imgsize-mode-pill" id="qb-imgsize-mode-custom" onclick="setQbExportImgMode('custom', event)">🎛️ Ép cỡ chung PDF</button>
+                        </div>
+                        <div class="qb-imgsize-slider-row">
+                            <button type="button" class="qb-imgsize-step-btn" onclick="stepQbExportImgScale(-10, event)" title="Thu nhỏ ảnh 10%">−</button>
+                            <input type="range" id="qb-imgsize-range-input" min="30" max="200" step="5" value="100" oninput="onQbExportImgScaleChange(this.value)">
+                            <button type="button" class="qb-imgsize-step-btn" onclick="stepQbExportImgScale(10, event)" title="Phóng to ảnh 10%">+</button>
+                            <span class="qb-imgsize-val-badge" id="qb-imgsize-val-badge">Theo đề</span>
+                        </div>
+                        <div class="qb-imgsize-presets-row">${imgPresetsHtml}</div>
+                        <div style="font-size:10px; font-weight:700; color:#15803d; line-height:1.25;">
+                            💡 Khi kéo thanh hoặc chọn % ở đây, mọi ảnh khi xuất PDF sẽ to/nhỏ theo mức này (ưu tiên cao hơn Zoom bên cột giữa).
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TÙY CHỌN CHỮ TRÁI - HÌNH PHẢI (KIỂU VIẾT BÁO TIẾT KIỆM GIẤY) -->
+                <label class="qb-pdf-newswrap-toggle-card" id="qb-pdf-newswrap-card" title="Bật để áp dụng kiểu viết báo (Chữ bên trái - Hình bên phải, phủ kín mặt giấy) cho các chế độ Chỉ đề, Kèm giải, Dòng chấm">
+                    <input type="checkbox" id="qb-pdf-newswrap-chk" onchange="onQbNewsWrapToggleChange(this.checked)" style="width:15px; height:15px; accent-color:#0284c7; flex-shrink:0; cursor:pointer;">
+                    <div class="qb-pdf-newswrap-left">
+                        <span style="font-size:16px; line-height:1;">📰</span>
+                        <div>
+                            <b>Xuất Chữ trái - Hình phải (Kiểu báo)</b>
+                            <small>Chữ &amp; đáp án ôm gọn bên trái, hình nằm bên phải, phủ kín mặt giấy</small>
+                        </div>
+                    </div>
+                    <span class="qb-pdf-newswrap-pill-state" id="qb-pdf-newswrap-state">TẮT</span>
+                </label>
 
                 <!-- Ô CHỌN TRANG TRÍ XÒE RA -->
                 <div class="qb-pdf-decor-wrap">
@@ -1378,11 +1687,67 @@
                         </div>
                     </div>
                 </div>
+
+                <!-- MỤC 5: BẤM XUẤT NGAY KIỂU VIẾT BÁO CHỮ TRÁI - HÌNH PHẢI TIẾT KIỆM GIẤY -->
+                <button type="button" class="qb-pdf-mode-btn" onclick="runPreviewPdfExport('newspaper_left_right', event)">
+                    <span class="qb-pdf-mode-icon">📰</span>
+                    <div class="qb-pdf-mode-text">
+                        <b>5. Xuất PDF Chữ trái - Hình phải <span class="qb-pdf-mode-tag is-news">Kiểu báo • Tiết kiệm giấy</span></b>
+                        <span>Xuất như viết báo: chữ ở bên trái, hình nằm gọn bên phải, phủ kín chữ trên mặt giấy</span>
+                    </div>
+                </button>
             </div>
         `;
         document.body.appendChild(pop);
         syncDecorControlsWithPrefs();
         return pop;
+    }
+
+    function toggleQbPdfImgScalePanel(event) {
+        if (event) { event.preventDefault(); event.stopPropagation(); }
+        const panel = document.getElementById("qb-pdf-imgsize-panel");
+        const caret = document.getElementById("qb-pdf-imgsize-caret");
+        if (!panel) return;
+        const willShow = !panel.classList.contains("show");
+        panel.classList.toggle("show", willShow);
+        if (caret) caret.textContent = willShow ? "▲" : "▾";
+        if (willShow) syncExportImgScaleUI();
+    }
+
+    function setQbExportImgMode(mode, event) {
+        if (event) { event.preventDefault(); event.stopPropagation(); }
+        const cur = loadDecorPrefs();
+        saveDecorPrefs({ ...cur, exportImgScaleMode: mode === "custom" ? "custom" : "auto" });
+        syncExportImgScaleUI();
+    }
+
+    function onQbExportImgScaleChange(rawVal) {
+        const cur = loadDecorPrefs();
+        const nextPct = clampExportImgPct(rawVal, cur.exportImgScalePct || 100);
+        saveDecorPrefs({
+            ...cur,
+            exportImgScaleMode: "custom",
+            exportImgScalePct: nextPct
+        });
+        syncExportImgScaleUI();
+    }
+
+    function stepQbExportImgScale(delta, event) {
+        if (event) { event.preventDefault(); event.stopPropagation(); }
+        const cur = loadDecorPrefs();
+        const base = clampExportImgPct(cur.exportImgScalePct, 100);
+        onQbExportImgScaleChange(base + delta);
+    }
+
+    function selectQbExportImgPreset(pct, event) {
+        if (event) { event.preventDefault(); event.stopPropagation(); }
+        onQbExportImgScaleChange(pct);
+    }
+
+    function onQbNewsWrapToggleChange(isChecked) {
+        const cur = loadDecorPrefs();
+        saveDecorPrefs({ ...cur, newsWrapLayout: Boolean(isChecked) });
+        syncNewsWrapToggleUI();
     }
 
     function onQbPdfPaperLayoutChange(val) {
@@ -1638,8 +2003,8 @@
         btn.classList.add("is-open");
 
         const rect = btn.getBoundingClientRect();
-        const popW = Math.min(432, window.innerWidth - 16);
-        const popH = Math.min(pop.offsetHeight || 560, window.innerHeight - 20);
+        const popW = Math.min(438, window.innerWidth - 16);
+        const popH = Math.min(pop.offsetHeight || 580, window.innerHeight - 20);
         let left = Math.max(8, Math.min(rect.left, window.innerWidth - popW - 8));
         let top = rect.bottom + 8;
         if (top + popH > window.innerHeight - 8) {
@@ -1692,7 +2057,6 @@
         }
 
         const letters = ["A", "B", "C", "D"];
-        // Tuyệt đối không dùng chung hay ghi đè lên qbankState.imagesMap để tránh câu sau hút nhầm img_q_1/2/3 của câu trước!
         const sourceImagesMap = qbankState.imagesMap || {};
         const cleanImagesMap = {};
         const usedLockIds = new Set();
@@ -1708,6 +2072,7 @@
             q.part = p;
             q.isPart4 = (p === 4);
             q.level = (typeof normalizeQbankLevel === "function") ? normalizeQbankLevel(rawQ.level) : (rawQ.level || "nb");
+            q.imageZoom = clampExportImgPct(rawQ.imageZoom, 100);
 
             if (window.QImgHelper && typeof window.QImgHelper.ensureQuestionImageLock === "function") {
                 const lockedUrl = window.QImgHelper.ensureQuestionImageLock(rawQ, q, idx, sourceImagesMap, cleanImagesMap, usedLockIds);
@@ -1842,8 +2207,9 @@
             if (dUrl !== imgUrl) driveFallbackUrl = dUrl;
         }
 
+        const qZoomPct = clampExportImgPct(q.imageZoom, 100);
         const imgHtml = imgUrl
-            ? `<div class="doc-img-container"><img src="${escapePdfAttr(imgUrl)}" data-drive-fb="${escapePdfAttr(driveFallbackUrl)}" class="doc-q-img" onerror="handlePdfImgFallback(this)" alt="Hình câu ${qNum}"></div>`
+            ? `<div class="doc-img-container"><img src="${escapePdfAttr(imgUrl)}" data-drive-fb="${escapePdfAttr(driveFallbackUrl)}" data-q-zoom="${qZoomPct}" class="doc-q-img" onerror="handlePdfImgFallback(this)" alt="Hình câu ${qNum}"></div>`
             : "";
 
         let answerPartHtml = "";
@@ -1906,7 +2272,8 @@
             exam_only: "ĐỀ THI CHÍNH THỨC",
             with_solution: "ĐỀ THI KÈM ĐÁP ÁN & LỜI GIẢI",
             blank_below: "PHIẾU ĐỀ THI & BÀI LÀM TỰ LUẬN",
-            two_col_40_60: `ĐỀ THI 2 CỘT (${safeLeftPct}% ĐỀ | ${safeRightPct}% BÀI LÀM)`
+            two_col_40_60: `ĐỀ THI 2 CỘT (${safeLeftPct}% ĐỀ | ${safeRightPct}% BÀI LÀM)`,
+            newspaper_left_right: "ĐỀ THI CHÍNH THỨC"
         };
 
         let qNum = 1;
@@ -2028,7 +2395,7 @@
     }
 
     // =========================================================================
-    // 5. MỞ CỬA SỔ XUẤT PDF (A4 DỌC, A5 DỌC, A4 GHÉP 2, BOOKLET + GIÀN ĐỀU + CO ẢNH)
+    // 5. MỞ CỬA SỔ XUẤT PDF (A4 DỌC, A5 DỌC, A4 GHÉP 2, BOOKLET + CỠ ẢNH + KIỂU BÁO)
     // =========================================================================
     function openPreviewPdfWindow(mode) {
         const collected = collectPreviewQuestionsSafely();
@@ -2050,6 +2417,10 @@
         const mLeftInit = clampMarginMm(decorPrefs.marginLeft, 12);
         const splitLeftInit = clampSplitLeftPct(decorPrefs.splitLeftPct, 40);
         const splitRightInit = 100 - splitLeftInit;
+
+        const initialImgScaleMode = decorPrefs.exportImgScaleMode === "custom" ? "custom" : "auto";
+        const initialImgScalePct = clampExportImgPct(decorPrefs.exportImgScalePct, 100);
+        const initialNewsWrap = (mode === "newspaper_left_right") || (mode !== "two_col_40_60" && Boolean(decorPrefs.newsWrapLayout));
 
         const titleInp = document.getElementById("qbank-exam-name");
         const gradeSel = document.getElementById("qbank-exam-grade");
@@ -2135,6 +2506,7 @@
             --frame-pad-h: 5mm;
             --col-left-pct: ${splitLeftInit}%;
             --col-right-pct: ${splitRightInit}%;
+            --news-img-max-w: 46%;
             --logic-w-mm: 210mm;
             --logic-h-mm: 296.4mm;
         }
@@ -2146,7 +2518,7 @@
             color: #0f172a;
             background: #e2e8f0;
             margin: 0;
-            padding: 62px 12px 30px 12px;
+            padding: 66px 12px 30px 12px;
         }
         .exam-doc-page.is-staging-hidden {
             position: fixed !important;
@@ -2258,7 +2630,7 @@
             border: 0.85px solid var(--decor-color);
         }
 
-        /* 2. VIỀN LUÂN PHIÊN 3 CẠNH: TRANG LẺ (1,3,5...) TRÊN-DƯỚI-TRÁI | TRANG CHẴN (2,4,6...) TRÊN-DƯỚI-PHẢI */
+        /* 2. VIỀN LUÂN PHIÊN 3 CẠNH */
         .a4-sheet.border-mode-alt3.is-odd.border-style-double .a4-frame-outer {
             border-top: 2px solid var(--decor-color);
             border-bottom: 2px solid var(--decor-color);
@@ -2494,7 +2866,7 @@
         .no-print-status {
             display: flex;
             align-items: center;
-            gap: 6px;
+            gap: 5px;
             flex-wrap: wrap;
         }
         .np-badge {
@@ -2514,7 +2886,7 @@
             gap: 5px;
             flex-wrap: wrap;
         }
-        .np-split-ctrl, .np-layout-ctrl {
+        .np-split-ctrl, .np-layout-ctrl, .np-img-ctrl {
             display: inline-flex;
             align-items: center;
             gap: 3px;
@@ -2523,9 +2895,8 @@
             padding: 2px 6px;
             border-radius: 8px;
         }
-        .np-layout-ctrl {
-            border-color: #0284c7;
-        }
+        .np-layout-ctrl { border-color: #0284c7; }
+        .np-img-ctrl { border-color: #22c55e; }
         .np-layout-select {
             background: #0f172a;
             color: #38bdf8;
@@ -2540,7 +2911,7 @@
         .btn-np {
             border: none;
             border-radius: 7px;
-            padding: 5px 10px;
+            padding: 5px 9px;
             font-size: 11px;
             font-weight: 800;
             cursor: pointer;
@@ -2555,6 +2926,8 @@
         .btn-np-step { background: #334155; border: 1px solid #64748b; padding: 4px 8px; }
         .btn-np-justify { background: #0f766e; border: 1px solid #2dd4bf; }
         .btn-np-justify.is-off { background: #475569; border-color: #64748b; color: #cbd5e1; }
+        .btn-np-news { background: #0284c7; border: 1px solid #38bdf8; }
+        .btn-np-news.is-off { background: #475569; border-color: #64748b; color: #cbd5e1; }
         .btn-np-print { background: linear-gradient(135deg, #0284c7, #0369a1); box-shadow: 0 2px 8px rgba(2, 132, 199, 0.45); }
         .btn-np:hover { filter: brightness(1.12); }
 
@@ -2620,7 +2993,7 @@
             break-after: avoid;
         }
 
-        /* THẺ CÂU HỎI & CO HÌNH TỰ ĐỘNG KHÔNG BỊ CHE MẤT */
+        /* THẺ CÂU HỎI & CO HÌNH TỰ ĐỘNG KHÔNG MÉO TỈ LỆ */
         .doc-question-card {
             margin-bottom: var(--doc-q-gap);
             page-break-inside: avoid;
@@ -2628,7 +3001,7 @@
             text-align: justify;
         }
         .doc-q-title { font-size: 1em; line-height: var(--doc-line-height); white-space: pre-line; overflow-wrap: break-word; }
-      .doc-img-container {
+        .doc-img-container {
             width: 100%;
             max-width: 100%;
             text-align: center;
@@ -2640,13 +3013,80 @@
         .doc-q-img {
             display: block;
             margin: 0 auto;
-            width: auto !important;
-            height: auto !important;
-            max-width: 100% !important;
+            width: auto;
+            height: auto;
+            max-width: 100%;
             max-height: var(--doc-img-max-h);
             object-fit: contain;
             border: 1px solid #cbd5e1;
             border-radius: 5px;
+        }
+
+        /* BỐ CỤC VIẾT BÁO: CHỮ BÊN TRÁI - HÌNH BÊN PHẢI (PHỦ KÍN CHỮ TIẾT KIỆM GIẤY) */
+        .doc-question-card.is-news-wrap {
+            display: block;
+            text-align: justify;
+        }
+        .doc-question-card.is-news-wrap::after {
+            content: "";
+            display: table;
+            clear: both;
+        }
+        .doc-question-card.is-news-wrap > .doc-img-container {
+            float: right !important;
+            width: auto !important;
+            max-width: var(--news-img-max-w, 46%) !important;
+            margin: 2px 0 5px 11px !important;
+            text-align: right !important;
+            clear: right;
+        }
+        .doc-question-card.is-news-wrap > .doc-img-container .doc-q-img {
+            margin: 0 0 0 auto !important;
+        }
+        .doc-question-card.is-news-wrap .doc-options-wrapper {
+            display: block !important;
+            margin-top: 3px;
+        }
+        .doc-question-card.is-news-wrap .doc-options-wrapper.opt-grid-4 .doc-option-item {
+            display: inline-block;
+            min-width: 23%;
+            margin-right: 1.5%;
+            margin-bottom: 2px;
+            vertical-align: top;
+        }
+        .doc-question-card.is-news-wrap .doc-options-wrapper.opt-grid-2 .doc-option-item {
+            display: inline-block;
+            width: 47.5%;
+            margin-right: 1.5%;
+            margin-bottom: 2px;
+            vertical-align: top;
+        }
+        .doc-question-card.is-news-wrap .doc-options-wrapper.opt-grid-1 .doc-option-item {
+            display: block;
+            margin-bottom: 2px;
+        }
+        .doc-question-card.is-news-wrap .doc-statements-list {
+            display: block !important;
+        }
+        .doc-question-card.is-news-wrap .doc-statement-row {
+            display: block !important;
+            margin-bottom: 2px;
+            overflow-wrap: break-word;
+        }
+        .doc-question-card.is-news-wrap .doc-statement-row .st-letter {
+            display: inline;
+            margin-right: 4px;
+        }
+        .doc-question-card.is-news-wrap .doc-statement-row .st-content {
+            display: inline;
+        }
+        .doc-question-card.is-news-wrap .doc-statement-row .st-blank-box,
+        .doc-question-card.is-news-wrap .doc-statement-row .st-key-box {
+            display: inline-block;
+            margin-left: 6px;
+        }
+        .doc-question-card.is-news-wrap .doc-answer-space-below {
+            clear: both;
         }
 
         mjx-container[jax="SVG"] { max-width: 100% !important; }
@@ -2748,7 +3188,7 @@
             min-height: 100%;
         }
         .col-left-40 .doc-q-img {
-            max-width: 100% !important;
+            max-width: 100%;
             max-height: var(--doc-col-img-max-h);
         }
         .col-left-40 mjx-container[jax="SVG"] { font-size: 94% !important; }
@@ -2820,6 +3260,13 @@
                     <option value="a4_booklet" ${initialPaperLayout === "a4_booklet" ? "selected" : ""}>Sách gập đôi (Booklet)</option>
                 </select>
             </div>
+            <div class="np-img-ctrl" title="Chỉnh kích thước ảnh xuất (Cấp cao hơn nút Zoom ảnh bên cột giữa)">
+                <span style="font-size:10.5px; font-weight:800; color:#86efac;">🖼️</span>
+                <button type="button" class="btn-np btn-np-step" style="padding:2px 6px;" onclick="stepExportImgScale(-10)" title="Thu nhỏ ảnh 10%">−</button>
+                <span id="np-img-scale-val" style="font-size:11px; font-weight:900; color:#4ade80; min-width:46px; text-align:center;">${initialImgScaleMode === "custom" ? (initialImgScalePct + "%") : "Theo đề"}</span>
+                <button type="button" class="btn-np btn-np-step" style="padding:2px 6px;" onclick="stepExportImgScale(10)" title="Phóng to ảnh 10%">+</button>
+                <button type="button" class="btn-np btn-np-step" style="padding:2px 6px;" onclick="resetExportImgScaleLive()" title="Trả về theo Zoom từng câu của cột giữa">↺</button>
+            </div>
             ${mode === "two_col_40_60" ? `
             <div class="np-split-ctrl" title="Tự chỉnh tỷ lệ cột Đề (trái) và cột Trình bày (phải)">
                 <span style="font-size:10.5px; font-weight:800; color:#c4b5fd;">▥</span>
@@ -2829,7 +3276,9 @@
                 <button type="button" class="btn-np btn-np-step" style="padding:2px 6px;" onclick="setSplitRatioExact(30)">30/70</button>
                 <button type="button" class="btn-np btn-np-step" style="padding:2px 6px;" onclick="setSplitRatioExact(40)">40/60</button>
                 <button type="button" class="btn-np btn-np-step" style="padding:2px 6px;" onclick="setSplitRatioExact(50)">50/50</button>
-            </div>` : ""}
+            </div>` : `
+            <button type="button" class="btn-np btn-np-news ${initialNewsWrap ? "" : "is-off"}" id="btn-np-newswrap" onclick="toggleNewsWrapLive()" title="Bật/Tắt kiểu viết báo: Chữ bên trái - Hình bên phải để tiết kiệm giấy">📰 Chữ trái-Hình phải: ${initialNewsWrap ? "BẬT" : "TẮT"}</button>
+            `}
             <button type="button" class="btn-np btn-np-justify" id="btn-np-justify" onclick="toggleJustifyMode()" title="Bật/Tắt tự động giàn đều câu hỏi chiếm hết chiều dọc trang giấy">📐 Giàn đều: BẬT</button>
             <button type="button" class="btn-np btn-np-logo" onclick="changeRandomExamLogo()">🎨 Đổi logo</button>
             <button type="button" class="btn-np btn-np-step" onclick="manualStepFont(-0.5)" title="Giảm cỡ chữ 0.5pt">A−</button>
@@ -2853,6 +3302,9 @@
         let currentPaperLayout = ${JSON.stringify(initialPaperLayout)};
         let currentFontPt = ${initialPt};
         let currentSplitLeftPct = ${splitLeftInit};
+        let currentImgScaleMode = ${JSON.stringify(initialImgScaleMode)};
+        let currentImgScalePct = ${initialImgScalePct};
+        let isNewsWrapActive = ${initialNewsWrap ? "true" : "false"};
         let isJustifyEnabled = true;
         let lastAppliedCfg = null;
 
@@ -2950,772 +3402,28 @@
             return { fullImgH, colImgH };
         }
 
-        function applyLayoutParams(cfg) {
-            lastAppliedCfg = cfg;
-            const root = document.documentElement;
-            const dim = getLogicPageDimensionsMm();
-            document.body.classList.toggle("is-small-paper", isSmallPaperLayout());
-
-            const dynPageStyle = document.getElementById("dynamic-page-style");
-            if (dynPageStyle) {
-                dynPageStyle.textContent = "@page { size: " + dim.pageSizeCss + "; margin: 0; }";
-            }
-
-            currentFontPt = cfg.fontPt;
-            const imgHeights = computeAutoImageMaxHeight(cfg);
-            const logoSz = isSmallPaperLayout() ? Math.round((cfg.logoSize || 48) * 0.72) : (cfg.logoSize || 48);
-
-            root.style.setProperty("--logic-w-mm", dim.w + "mm");
-            root.style.setProperty("--logic-h-mm", dim.h + "mm");
-            root.style.setProperty("--doc-font-pt", cfg.fontPt + "pt");
-            root.style.setProperty("--doc-line-height", String(cfg.lineHeight));
-            root.style.setProperty("--doc-q-gap", cfg.qGap + "px");
-            root.style.setProperty("--doc-img-max-h", imgHeights.fullImgH + "px");
-            root.style.setProperty("--doc-col-img-max-h", imgHeights.colImgH + "px");
-            root.style.setProperty("--doc-dot-h", cfg.dotH + "px");
-            root.style.setProperty("--doc-header-pad", cfg.headerPad + "px");
-            root.style.setProperty("--doc-part-gap", cfg.partGap + "px");
-            root.style.setProperty("--doc-logo-size", logoSz + "px");
-            root.style.setProperty("--col-left-pct", currentSplitLeftPct + "%");
-            root.style.setProperty("--col-right-pct", (100 - currentSplitLeftPct) + "%");
-
-            const m = resolveEffectiveMargins(cfg);
-            const hasBorder = (USE_DECOR_SHEETS && DECOR_CFG.pageBorderMode && DECOR_CFG.pageBorderMode !== "none");
-            const fp = resolveFramePaddingMm(m);
-
-            root.style.setProperty("--sheet-margin-top", m.top + "mm");
-            root.style.setProperty("--sheet-margin-right", m.right + "mm");
-            root.style.setProperty("--sheet-margin-bottom", m.bottom + "mm");
-            root.style.setProperty("--sheet-margin-left", m.left + "mm");
-            root.style.setProperty("--frame-pad-v", fp.padV + "mm");
-            root.style.setProperty("--frame-pad-h", fp.padH + "mm");
-
-            const pageEl = document.getElementById("exam-doc-page");
-            if (pageEl) {
-                pageEl.classList.add("is-staging-hidden");
-                const framePadH_total = hasBorder ? (2 * fp.padH) : 0;
-                const borderThicknessH = hasBorder ? (DECOR_CFG.borderStyle === "double" ? 2 : 1) : 0;
-                const bodyWidthMm = Math.max(92, dim.w - (m.left + m.right) - framePadH_total - borderThicknessH);
-                pageEl.style.width = bodyWidthMm + "mm";
-                pageEl.style.padding = "0";
-            }
-
-            if (cfg.lineRatio !== undefined) {
-                document.querySelectorAll("#exam-doc-page .pdf-dots-wrap").forEach(wrap => {
-                    const base = parseInt(wrap.dataset.lines || "4", 10);
-                    const targetLines = Math.max(2, Math.round(base * cfg.lineRatio));
-                    if (wrap.children.length !== targetLines) {
-                        let h = "";
-                        for (let i = 0; i < targetLines; i++) h += '<div class="pdf-dot-line"></div>';
-                        wrap.innerHTML = h;
-                    }
-                });
-            }
-
-            document.querySelectorAll("#exam-doc-page .doc-q-img").forEach(img => {
-                img.style.maxHeight = "";
-            });
-        }
-
-        function buildAuthorBadgeHtml() {
-            if (!USE_DECOR_SHEETS || !DECOR_CFG.showAuthor) return "";
-            const nameTxt = escHtml((DECOR_CFG.authorName || "").trim() || "Tác giả");
-            const borderCls = "author-border-" + (DECOR_CFG.authorBorder || "none");
-            const logoHtml = (DECOR_CFG.authorWithLogo !== false)
-                ? '<span class="a4-mini-logo js-mini-logo-slot">' + currentLogoSvg + '</span>'
-                : "";
-            return '<span class="a4-author-pill ' + borderCls + '">' + logoHtml + '<span>' + nameTxt + '</span></span>';
-        }
-
-        function buildTopBandHtml() {
-            if (!USE_DECOR_SHEETS) return "";
-            const needTop = Boolean(DECOR_CFG.twoLines || DECOR_CFG.showAuthor);
-            if (!needTop) return "";
-            let metaRow = "";
-            if (DECOR_CFG.showAuthor) {
-                metaRow = '<div class="a4-meta-row">' +
-                    buildAuthorBadgeHtml() +
-                    '<span class="a4-exam-running-title">' + escHtml(EXAM_SHORT_TITLE) + ' • Mã ' + escHtml(EXAM_MA_DE) + '</span>' +
-                '</div>';
-            }
-            const ruleHtml = DECOR_CFG.twoLines ? '<div class="a4-double-rule top-rule"></div>' : "";
-            return '<div class="a4-page-top-band">' + metaRow + ruleHtml + '</div>';
-        }
-
-        function buildBottomBandHtml(pageIdx, totalPages) {
-            if (!USE_DECOR_SHEETS) return "";
-            const needPageNum = DECOR_CFG.showPageNum !== false;
-            const needBottom = Boolean(DECOR_CFG.twoLines || DECOR_CFG.showAuthor || needPageNum);
-            if (!needBottom) return "";
-            const ruleHtml = DECOR_CFG.twoLines ? '<div class="a4-double-rule bottom-rule"></div>' : "";
-            const authorHtml = DECOR_CFG.showAuthor ? buildAuthorBadgeHtml() : '<span></span>';
-            const pageNumHtml = needPageNum
-                ? '<span class="a4-page-num-badge">Trang ' + pageIdx + ' / ' + totalPages + '</span>'
-                : '<span></span>';
-            const metaRow = (DECOR_CFG.showAuthor || needPageNum)
-                ? '<div class="a4-meta-row">' + authorHtml + pageNumHtml + '</div>'
-                : "";
-            return '<div class="a4-page-bottom-band">' + ruleHtml + metaRow + '</div>';
-        }
-
-        function measureDecorBandsHeightPx(cfg) {
-            if (!USE_DECOR_SHEETS) return { topH: 0, bottomH: 0, frameOverheadV: 0 };
-            const pxPerMM = getPxPerMM();
-            const dim = getLogicPageDimensionsMm();
-            const hasBorder = (DECOR_CFG.pageBorderMode && DECOR_CFG.pageBorderMode !== "none");
-            const m = resolveEffectiveMargins(cfg);
-            const fp = resolveFramePaddingMm(m);
-            const borderThicknessV = hasBorder ? (DECOR_CFG.borderStyle === "double" ? 2.5 : 1) : 0;
-            const frameOverheadV = hasBorder ? (((2 * fp.padV) + borderThicknessV) * pxPerMM) : 0;
-
-            const probe = document.createElement("div");
-            probe.style.cssText = "position:fixed; left:-99999px; top:0; visibility:hidden; width:" + Math.max(92, dim.w - 24) + "mm;";
-            probe.innerHTML = buildTopBandHtml() + buildBottomBandHtml(1, 10);
-            document.body.appendChild(probe);
-
-            const topEl = probe.querySelector(".a4-page-top-band");
-            const botEl = probe.querySelector(".a4-page-bottom-band");
-            const topH = topEl ? (topEl.offsetHeight + 5) : 0;
-            const bottomH = botEl ? (botEl.offsetHeight + 4) : 0;
-            document.body.removeChild(probe);
-
-            return { topH, bottomH, frameOverheadV };
-        }
-
-        function getUsableBodyHeightPx(cfg) {
-            const pxPerMM = getPxPerMM();
-            const dim = getLogicPageDimensionsMm();
-            const m = resolveEffectiveMargins(cfg);
-            const { topH, bottomH, frameOverheadV } = measureDecorBandsHeightPx(cfg);
-            const totalSheetH = dim.h * pxPerMM;
-            return Math.max(150, totalSheetH - ((m.top + m.bottom) * pxPerMM) - frameOverheadV - topH - bottomH - 4);
-        }
-
-        function clampOversizedStagingImages(usableBodyH) {
+        function applyNewsWrapDomOrder() {
+            if (EXPORT_MODE === "two_col_40_60") return;
             const cards = document.querySelectorAll("#exam-doc-page .doc-question-card");
             cards.forEach(card => {
-                const imgs = card.querySelectorAll(".doc-q-img");
-                if (!imgs || imgs.length === 0) return;
-
-                const maxAllowedCardH = usableBodyH - 10;
-                let guard = 0;
-                while (card.offsetHeight > maxAllowedCardH && guard < 10) {
-                    const excess = card.offsetHeight - maxAllowedCardH;
-                    const stepReduce = Math.max(10, Math.ceil(excess / imgs.length) + 4);
-                    let changed = false;
-                    imgs.forEach(img => {
-                        if (img.style.display === "none") return;
-                        const curH = img.offsetHeight || parseInt(getComputedStyle(img).maxHeight, 10) || 150;
-                        const nextH = Math.max(48, curH - stepReduce);
-                        if (nextH < curH) {
-                            img.style.maxHeight = nextH + "px";
-                            changed = true;
-                        }
-                    });
-                    if (!changed) break;
-                    guard++;
+                const imgBox = card.querySelector(":scope > .doc-img-container");
+                const titleEl = card.querySelector(":scope > .doc-q-title");
+                if (!imgBox || !titleEl) {
+                    card.classList.remove("is-news-wrap");
+                    return;
                 }
-            });
-        }
-
-        function getOrderedFlowBlocks() {
-            const pageEl = document.getElementById("exam-doc-page");
-            if (!pageEl) return [];
-            const blocks = [];
-            Array.from(pageEl.children).forEach(ch => {
-                if (ch.id === "exam-questions-content") {
-                    Array.from(ch.children).forEach(qChild => blocks.push(qChild));
-                } else {
-                    blocks.push(ch);
-                }
-            });
-            return blocks;
-        }
-
-        function paginateBlocksIntoPageGroups(cfg) {
-            const usableBodyH = getUsableBodyHeightPx(cfg);
-            clampOversizedStagingImages(usableBodyH);
-
-            const blocks = getOrderedFlowBlocks();
-            const pages = [];
-            let curPage = [];
-            let curUsedH = 0;
-
-            for (let i = 0; i < blocks.length; i++) {
-                const el = blocks[i];
-                const cs = getComputedStyle(el);
-                const h = el.offsetHeight + (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0);
-
-                if (curPage.length > 0 && (curUsedH + h > usableBodyH)) {
-                    const lastInPage = curPage[curPage.length - 1];
-                    if (lastInPage && lastInPage.classList && lastInPage.classList.contains("part-header-box") && curPage.length > 1) {
-                        const popped = curPage.pop();
-                        pages.push(curPage);
-                        const popCs = getComputedStyle(popped);
-                        const popH = popped.offsetHeight + (parseFloat(popCs.marginTop) || 0) + (parseFloat(popCs.marginBottom) || 0);
-                        curPage = [popped, el];
-                        curUsedH = popH + h;
-                    } else {
-                        pages.push(curPage);
-                        curPage = [el];
-                        curUsedH = h;
+                if (isNewsWrapActive) {
+                    card.classList.add("is-news-wrap");
+                    if (imgBox !== card.firstElementChild) {
+                        card.insertBefore(imgBox, card.firstElementChild);
                     }
                 } else {
-                    curPage.push(el);
-                    curUsedH += h;
-                }
-            }
-            if (curPage.length > 0) pages.push(curPage);
-            return { pages, usableBodyH };
-        }
-
-        function measureContentBottomOffset(bodySlot) {
-            const children = Array.from(bodySlot.children);
-            if (children.length === 0) return 0;
-            const bodyTop = bodySlot.getBoundingClientRect().top;
-            const lastEl = children[children.length - 1];
-            return lastEl.getBoundingClientRect().bottom - bodyTop;
-        }
-
-        function ensureImagesInsidePageBounds(bodySlot, availH) {
-            const imgs = bodySlot.querySelectorAll(".doc-q-img");
-            imgs.forEach(img => {
-                if (img.style.display === "none") return;
-                const colParent = img.closest(".col-left-40, .doc-img-container");
-                if (colParent) {
-                    const maxW = colParent.clientWidth;
-                    if (maxW > 20 && img.getBoundingClientRect().width > maxW + 1) {
-                        img.style.maxWidth = maxW + "px";
+                    card.classList.remove("is-news-wrap");
+                    if (titleEl.nextElementSibling !== imgBox) {
+                        titleEl.insertAdjacentElement("afterend", imgBox);
                     }
                 }
             });
-
-            let guard = 0;
-            while (measureContentBottomOffset(bodySlot) > availH && guard < 12) {
-                const curOverflow = measureContentBottomOffset(bodySlot) - availH;
-                const pageImgs = Array.from(bodySlot.querySelectorAll(".doc-q-img")).filter(im => im.style.display !== "none" && im.offsetHeight > 50);
-                if (pageImgs.length === 0) break;
-                let tallest = pageImgs[0];
-                pageImgs.forEach(im => { if (im.offsetHeight > tallest.offsetHeight) tallest = im; });
-                const step = Math.max(8, Math.ceil(curOverflow) + 4);
-                tallest.style.maxHeight = Math.max(48, tallest.offsetHeight - step) + "px";
-                guard++;
-            }
         }
 
-        function justifySinglePageBody(bodySlot, isLastPage) {
-            const availH = bodySlot.clientHeight || 0;
-            if (availH <= 0) return;
-
-            ensureImagesInsidePageBounds(bodySlot, availH);
-
-            const children = Array.from(bodySlot.children);
-            if (children.length === 0) return;
-
-            let usedH = measureContentBottomOffset(bodySlot);
-            let slack = availH - usedH;
-
-            if (slack < -0.5) {
-                let shrinkGuard = 0;
-                while (measureContentBottomOffset(bodySlot) > availH && shrinkGuard < 24) {
-                    let shrunkAny = false;
-                    for (let i = 0; i < children.length; i++) {
-                        const el = children[i];
-                        const curMb = parseFloat(getComputedStyle(el).marginBottom) || 0;
-                        if (curMb > 1) {
-                            el.style.marginBottom = Math.max(0, curMb - 1.5) + "px";
-                            shrunkAny = true;
-                        }
-                    }
-                    if (!shrunkAny) break;
-                    shrinkGuard++;
-                }
-                return;
-            }
-
-            if (!isJustifyEnabled || slack <= 4) return;
-
-            const fillRatio = usedH / availH;
-            const shouldFillFull = !isLastPage || (fillRatio >= 0.42);
-            const targetFillSlack = shouldFillFull
-                ? Math.max(0, slack - 2)
-                : Math.min(slack * 0.28, Math.max(0, children.length - 1) * 14);
-
-            if (targetFillSlack <= 3) return;
-
-            if (EXPORT_MODE === "blank_below" || EXPORT_MODE === "two_col_40_60") {
-                const dotsWraps = Array.from(bodySlot.querySelectorAll(".pdf-dots-wrap"));
-                if (dotsWraps.length > 0) {
-                    const maxHAfterDots = usedH + targetFillSlack * 0.48;
-                    const lvlWeight = { vdc: 4, vdt: 3, th: 2, nb: 1 };
-                    const sortedWraps = [...dotsWraps].sort((a, b) => {
-                        const ca = a.closest(".doc-question-card");
-                        const cb = b.closest(".doc-question-card");
-                        const wa = lvlWeight[(ca && ca.dataset.level) || "nb"] || 1;
-                        const wb = lvlWeight[(cb && cb.dataset.level) || "nb"] || 1;
-                        return wb - wa;
-                    });
-
-                    let addedGuard = 0;
-                    while (measureContentBottomOffset(bodySlot) < maxHAfterDots && addedGuard < 20) {
-                        let addedInRound = false;
-                        for (let i = 0; i < sortedWraps.length; i++) {
-                            const w = sortedWraps[i];
-                            const line = document.createElement("div");
-                            line.className = "pdf-dot-line";
-                            w.appendChild(line);
-                            if (measureContentBottomOffset(bodySlot) > availH - 4) {
-                                w.removeChild(line);
-                                return;
-                            }
-                            addedInRound = true;
-                            if (measureContentBottomOffset(bodySlot) >= maxHAfterDots) break;
-                        }
-                        if (!addedInRound) break;
-                        addedGuard++;
-                    }
-                }
-            }
-
-            const remUsed = measureContentBottomOffset(bodySlot);
-            const remSlack = availH - remUsed;
-            if (remSlack <= 2) return;
-
-            const finalTarget = shouldFillFull
-                ? Math.max(0, remSlack - 2)
-                : Math.min(remSlack * 0.28, Math.max(0, children.length - 1) * 12);
-
-            if (finalTarget <= 2) return;
-
-            const gapTargets = [];
-            for (let i = 0; i < children.length - 1; i++) {
-                const el = children[i];
-                const weight = (el.classList && el.classList.contains("part-header-box")) ? 0.25 : 1.0;
-                gapTargets.push({ el, weight });
-            }
-
-            const totalWeight = gapTargets.reduce((s, item) => s + item.weight, 0);
-            if (totalWeight > 0) {
-                gapTargets.forEach(item => {
-                    const curMb = parseFloat(getComputedStyle(item.el).marginBottom) || 0;
-                    const extra = (finalTarget * item.weight) / totalWeight;
-                    item.el.style.marginBottom = (curMb + extra).toFixed(2) + "px";
-                });
-            }
-
-            let safeGuard = 0;
-            while (measureContentBottomOffset(bodySlot) > availH && safeGuard < 25) {
-                for (let i = 0; i < gapTargets.length; i++) {
-                    const el = gapTargets[i].el;
-                    const curMb = parseFloat(getComputedStyle(el).marginBottom) || 0;
-                    if (curMb > 1) {
-                        el.style.marginBottom = Math.max(0, curMb - 1) + "px";
-                    }
-                }
-                safeGuard++;
-            }
-        }
-
-        function createBlankFillerSheet() {
-            const filler = document.createElement("div");
-            filler.className = "a4-sheet is-blank-filler border-mode-none";
-            return filler;
-        }
-
-        function assemblePairedLandscapeSheets(output, sheetList) {
-            const showCenterGuide = !(USE_DECOR_SHEETS && DECOR_CFG.pageBorderMode === "alt3");
-            const pairedSheets = [];
-
-            if (currentPaperLayout === "a4_2up") {
-                for (let i = 0; i < sheetList.length; i += 2) {
-                    const wrap = document.createElement("div");
-                    wrap.className = "a4-landscape-sheet" + (showCenterGuide ? " has-center-guide" : "");
-                    wrap.appendChild(sheetList[i]);
-                    wrap.appendChild(sheetList[i + 1] ? sheetList[i + 1] : createBlankFillerSheet());
-                    pairedSheets.push(wrap);
-                }
-            } else if (currentPaperLayout === "a4_booklet") {
-                const n = sheetList.length;
-                const P = Math.max(4, Math.ceil(n / 4) * 4);
-                const padded = [...sheetList];
-                while (padded.length < P) padded.push(createBlankFillerSheet());
-
-                const pairCount = P / 4;
-                for (let k = 0; k < pairCount; k++) {
-                    // Mặt trước: [P - 2k | 2k + 1]
-                    const front = document.createElement("div");
-                    front.className = "a4-landscape-sheet" + (showCenterGuide ? " has-center-guide" : "");
-                    front.appendChild(padded[P - 2 * k - 1]);
-                    front.appendChild(padded[2 * k]);
-                    pairedSheets.push(front);
-
-                    // Mặt sau: [2k + 2 | P - 2k - 1]
-                    const back = document.createElement("div");
-                    back.className = "a4-landscape-sheet" + (showCenterGuide ? " has-center-guide" : "");
-                    back.appendChild(padded[2 * k + 1]);
-                    back.appendChild(padded[P - 2 * k - 2]);
-                    pairedSheets.push(back);
-                }
-            }
-
-            output.innerHTML = "";
-            pairedSheets.forEach(ps => output.appendChild(ps));
-            return pairedSheets.length;
-        }
-
-        function buildSheetsFromCurrentCfg(cfg) {
-            const output = document.getElementById("a4-sheets-output");
-            const staging = document.getElementById("exam-doc-page");
-            if (!output || !staging) return { logicPages: 1, physicalSheets: 1 };
-
-            staging.classList.add("is-staging-hidden");
-            const { pages: pageGroups } = paginateBlocksIntoPageGroups(cfg);
-            const totalPages = Math.max(1, pageGroups.length);
-
-            const bModeClass = USE_DECOR_SHEETS ? ("border-mode-" + (DECOR_CFG.pageBorderMode || "none")) : "border-mode-none";
-            const bStyleClass = USE_DECOR_SHEETS ? ("border-style-" + (DECOR_CFG.borderStyle || "double")) : "border-style-none";
-            const wmText = escHtml((DECOR_CFG.authorName || "").trim() || EXAM_SHORT_TITLE);
-            const wmHtml = (USE_DECOR_SHEETS && DECOR_CFG.watermark) ? '<div class="a4-watermark"><span>' + wmText + '</span></div>' : "";
-
-            output.innerHTML = "";
-            const createdSheets = [];
-
-            pageGroups.forEach((nodes, idx) => {
-                const pageNum = idx + 1;
-                const parityClass = (pageNum % 2 === 1) ? "is-odd" : "is-even";
-
-                const sheet = document.createElement("div");
-                sheet.className = "a4-sheet " + parityClass + " " + bModeClass + " " + bStyleClass;
-                sheet.dataset.page = String(pageNum);
-
-                sheet.innerHTML =
-                    '<div class="a4-frame-outer">' +
-                        '<div class="a4-frame-inner">' +
-                            '<span class="a4-corner c-tl"></span>' +
-                            '<span class="a4-corner c-tr"></span>' +
-                            '<span class="a4-corner c-bl"></span>' +
-                            '<span class="a4-corner c-br"></span>' +
-                            wmHtml +
-                            buildTopBandHtml() +
-                            '<div class="a4-page-body"></div>' +
-                            buildBottomBandHtml(pageNum, totalPages) +
-                        '</div>' +
-                    '</div>';
-
-                const bodySlot = sheet.querySelector(".a4-page-body");
-                nodes.forEach(n => {
-                    bodySlot.appendChild(n.cloneNode(true));
-                });
-
-                output.appendChild(sheet);
-                justifySinglePageBody(bodySlot, pageNum === totalPages);
-                createdSheets.push(sheet);
-            });
-
-            let physicalSheets = totalPages;
-            if (currentPaperLayout === "a4_2up" || currentPaperLayout === "a4_booklet") {
-                physicalSheets = assemblePairedLandscapeSheets(output, createdSheets);
-            }
-
-            return { logicPages: totalPages, physicalSheets };
-        }
-
-        function estimatePagesCount(cfg) {
-            const { pages } = paginateBlocksIntoPageGroups(cfg);
-            return pages.length;
-        }
-
-        function updateTopStatusBadges(resObj, noteText = "") {
-            const estPages = (typeof resObj === "object" && resObj) ? resObj.logicPages : (resObj || 1);
-            const physSheets = (typeof resObj === "object" && resObj) ? resObj.physicalSheets : estPages;
-
-            const pEl = document.getElementById("np-page-stat");
-            const fEl = document.getElementById("np-font-stat");
-            const mEl = document.getElementById("np-margin-stat");
-            const sEl = document.getElementById("np-split-val");
-            const jBtn = document.getElementById("btn-np-justify");
-            const lSel = document.getElementById("np-paper-layout");
-
-            const unitName = isSmallPaperLayout() ? "trang A5" : "trang A4";
-
-            if (pEl) {
-                let extraSheetTxt = "";
-                if (currentPaperLayout === "a4_2up") {
-                    extraSheetTxt = " (" + physSheets + " tờ A4 ngang)";
-                } else if (currentPaperLayout === "a4_booklet") {
-                    extraSheetTxt = " (" + (physSheets / 2) + " tờ in 2 mặt)";
-                }
-
-                if (TARGET_PAGES) {
-                    const isExact = (estPages <= TARGET_PAGES);
-                    pEl.className = "np-badge " + (isExact ? "is-ok" : "is-warn");
-                    pEl.textContent = estPages + " / " + TARGET_PAGES + " " + unitName + extraSheetTxt + (noteText ? " (" + noteText + ")" : "");
-                } else {
-                    pEl.className = "np-badge is-ok";
-                    pEl.textContent = estPages + " " + unitName + extraSheetTxt + (isJustifyEnabled ? " • Giàn đều" : "");
-                }
-            }
-            if (fEl) {
-                fEl.textContent = "Cỡ chữ: " + currentFontPt + "pt";
-            }
-            if (mEl && lastAppliedCfg) {
-                const m = resolveEffectiveMargins(lastAppliedCfg);
-                mEl.className = "np-badge" + (HAS_CUSTOM_MARGINS ? " is-ok" : "");
-                mEl.textContent = (m.top === m.bottom && m.top === m.left && m.top === m.right)
-                    ? ("Lề: " + m.top + "mm")
-                    : ("Lề: " + m.top + "-" + m.bottom + "-" + m.left + "-" + m.right + "mm");
-            }
-            if (sEl) {
-                sEl.textContent = currentSplitLeftPct + "%/" + (100 - currentSplitLeftPct) + "%";
-            }
-            if (jBtn) {
-                jBtn.textContent = isJustifyEnabled ? "📐 Giàn đều: BẬT" : "📐 Giàn đều: TẮT";
-                jBtn.classList.toggle("is-off", !isJustifyEnabled);
-            }
-            if (lSel && lSel.value !== currentPaperLayout) {
-                lSel.value = currentPaperLayout;
-            }
-        }
-
-        function getDefaultFontForCurrentPaper() {
-            if (REQUESTED_FONT_PT) return REQUESTED_FONT_PT;
-            return isSmallPaperLayout() ? 8.8 : ${DEFAULT_FONT_PT};
-        }
-
-        function fitDocumentToTargetPages() {
-            const defaultFont = getDefaultFontForCurrentPaper();
-            if (!TARGET_PAGES) {
-                const baseCfg = {
-                    fontPt: defaultFont,
-                    lineHeight: isSmallPaperLayout() ? 1.32 : 1.42,
-                    qGap: isSmallPaperLayout() ? 7 : 10,
-                    imgMaxH: 205,
-                    dotH: isSmallPaperLayout() ? 14 : 17,
-                    headerPad: isSmallPaperLayout() ? 4 : 6,
-                    partGap: isSmallPaperLayout() ? 6 : 10,
-                    logoSize: 48,
-                    marginV: 12,
-                    marginH: 12,
-                    lineRatio: 1
-                };
-                applyLayoutParams(baseCfg);
-                const res = buildSheetsFromCurrentCfg(baseCfg);
-                updateTopStatusBadges(res);
-                return res.logicPages;
-            }
-
-            const startFont = defaultFont;
-            const candidates = [];
-
-            const spacingPresets = [
-                { lineHeight: 1.35, qGap: 8, imgMaxH: 195, dotH: 15, headerPad: 5, partGap: 8, logoSize: 46, marginV: 11, marginH: 11, lineRatio: 1.0 },
-                { lineHeight: 1.26, qGap: 6, imgMaxH: 170, dotH: 13.5, headerPad: 4, partGap: 6, logoSize: 42, marginV: 9,  marginH: 9,  lineRatio: 0.9 },
-                { lineHeight: 1.18, qGap: 4, imgMaxH: 145, dotH: 12.5, headerPad: 3, partGap: 5, logoSize: 38, marginV: 7,  marginH: 8,  lineRatio: 0.8 },
-                { lineHeight: 1.12, qGap: 3, imgMaxH: 120, dotH: 11, headerPad: 2, partGap: 4, logoSize: 34, marginV: 6, marginH: 7, lineRatio: 0.7 }
-            ];
-            spacingPresets.forEach(sp => candidates.push({ fontPt: startFont, ...sp }));
-
-            for (let f = Math.round((startFont - 0.5) * 10) / 10; f >= 6.4; f = Math.round((f - 0.4) * 10) / 10) {
-                candidates.push({
-                    fontPt: f,
-                    lineHeight: f >= 9 ? 1.22 : 1.12,
-                    qGap: f >= 9 ? 5 : 3,
-                    imgMaxH: f >= 9 ? 150 : 112,
-                    dotH: f >= 9 ? 13 : 10.5,
-                    headerPad: 3,
-                    partGap: 5,
-                    logoSize: f >= 9 ? 38 : 34,
-                    marginV: f >= 9 ? 8 : 6,
-                    marginH: f >= 9 ? 8 : 7,
-                    lineRatio: f >= 9 ? 0.82 : 0.65
-                });
-            }
-
-            let chosen = candidates[candidates.length - 1];
-            let estPages = 999;
-
-            for (let i = 0; i < candidates.length; i++) {
-                applyLayoutParams(candidates[i]);
-                estPages = estimatePagesCount(candidates[i]);
-                chosen = candidates[i];
-                if (estPages <= TARGET_PAGES) {
-                    break;
-                }
-            }
-
-            if (estPages < TARGET_PAGES) {
-                const looseCfg = {
-                    fontPt: REQUESTED_FONT_PT ? Math.max(REQUESTED_FONT_PT, 10.5) : (isSmallPaperLayout() ? 9.8 : 11.5),
-                    lineHeight: 1.56,
-                    qGap: 14,
-                    imgMaxH: 230,
-                    dotH: 18,
-                    headerPad: 8,
-                    partGap: 12,
-                    logoSize: 50,
-                    marginV: 12,
-                    marginH: 12,
-                    lineRatio: 1.2
-                };
-                applyLayoutParams(looseCfg);
-                const looseEst = estimatePagesCount(looseCfg);
-                if (looseEst <= TARGET_PAGES) {
-                    chosen = looseCfg;
-                    estPages = looseEst;
-                } else {
-                    applyLayoutParams(chosen);
-                }
-            }
-
-            const finalRes = buildSheetsFromCurrentCfg(chosen);
-
-            const note = (REQUESTED_FONT_PT && chosen.fontPt < REQUESTED_FONT_PT)
-                ? "Co từ " + REQUESTED_FONT_PT + "pt -> " + chosen.fontPt + "pt"
-                : "";
-            updateTopStatusBadges(finalRes, note);
-            return finalRes.logicPages;
-        }
-
-        function manualStepFont(delta) {
-            const nextPt = Math.max(6.2, Math.min(18, Math.round((currentFontPt + delta) * 10) / 10));
-            const baseCfg = lastAppliedCfg ? { ...lastAppliedCfg, fontPt: nextPt } : {
-                fontPt: nextPt,
-                lineHeight: isSmallPaperLayout() ? 1.32 : 1.42,
-                qGap: isSmallPaperLayout() ? 7 : 10,
-                imgMaxH: 205,
-                dotH: 16,
-                headerPad: 6,
-                partGap: 9,
-                logoSize: 48,
-                marginV: TARGET_PAGES ? 8 : 12,
-                marginH: TARGET_PAGES ? 8 : 12
-            };
-            applyLayoutParams(baseCfg);
-            const res = buildSheetsFromCurrentCfg(baseCfg);
-            updateTopStatusBadges(res, "Chỉnh tay");
-        }
-
-        function setSplitRatioExact(newLeftPct) {
-            currentSplitLeftPct = Math.max(25, Math.min(75, parseInt(newLeftPct, 10) || 40));
-            const hdrMode = document.getElementById("hdr-mode-label");
-            if (hdrMode && EXPORT_MODE === "two_col_40_60") {
-                hdrMode.textContent = "ĐỀ THI 2 CỘT (" + currentSplitLeftPct + "% ĐỀ | " + (100 - currentSplitLeftPct) + "% BÀI LÀM)";
-            }
-            const cfg = lastAppliedCfg || {
-                fontPt: currentFontPt,
-                lineHeight: 1.4,
-                qGap: 9,
-                imgMaxH: 205,
-                dotH: 16,
-                headerPad: 6,
-                partGap: 9,
-                logoSize: 48,
-                marginV: TARGET_PAGES ? 8 : 12,
-                marginH: TARGET_PAGES ? 8 : 12
-            };
-            applyLayoutParams(cfg);
-            const res = buildSheetsFromCurrentCfg(cfg);
-            updateTopStatusBadges(res, "2 cột " + currentSplitLeftPct + "/" + (100 - currentSplitLeftPct));
-        }
-
-        function stepSplitRatio(delta) {
-            setSplitRatioExact(currentSplitLeftPct + delta);
-        }
-
-        function changePaperLayoutLive(newLayout) {
-            currentPaperLayout = newLayout || "a4_portrait";
-            fitDocumentToTargetPages();
-        }
-
-        function toggleJustifyMode() {
-            isJustifyEnabled = !isJustifyEnabled;
-            const cfg = lastAppliedCfg || {
-                fontPt: currentFontPt,
-                lineHeight: 1.4,
-                qGap: 9,
-                imgMaxH: 205,
-                dotH: 16,
-                headerPad: 6,
-                partGap: 9,
-                logoSize: 48,
-                marginV: TARGET_PAGES ? 8 : 12,
-                marginH: TARGET_PAGES ? 8 : 12
-            };
-            applyLayoutParams(cfg);
-            const res = buildSheetsFromCurrentCfg(cfg);
-            updateTopStatusBadges(res);
-        }
-
-        function waitAllImagesLoaded(maxWaitMs = 2800) {
-            const imgs = Array.from(document.querySelectorAll("img"));
-            if (imgs.length === 0) return Promise.resolve();
-            return new Promise(resolve => {
-                let done = 0;
-                const finish = () => { if (++done >= imgs.length) resolve(); };
-                imgs.forEach(img => {
-                    if (img.complete) finish();
-                    else {
-                        img.addEventListener("load", finish, { once: true });
-                        img.addEventListener("error", finish, { once: true });
-                    }
-                });
-                setTimeout(resolve, maxWaitMs);
-            });
-        }
-
-        window.addEventListener("load", function() {
-            let started = false;
-            const runAfterTypeset = async () => {
-                if (started) return;
-                started = true;
-                try {
-                    if (window.MathJax && window.MathJax.typesetPromise) {
-                        await window.MathJax.typesetPromise();
-                    }
-                } catch (e) {}
-                await waitAllImagesLoaded(2500);
-                fitDocumentToTargetPages();
-                setTimeout(() => { window.print(); }, 480);
-            };
-
-            const poll = setInterval(() => {
-                if (window.MathJax && window.MathJax.typesetPromise) {
-                    clearInterval(poll);
-                    runAfterTypeset();
-                }
-            }, 150);
-
-            setTimeout(() => {
-                clearInterval(poll);
-                runAfterTypeset();
-            }, 4500);
-        });
-    <\/script>
-</body>
-</html>`);
-        win.document.close();
-    }
-
-    function runPreviewPdfExport(mode, event) {
-        if (event) { event.preventDefault(); event.stopPropagation(); }
-        openPreviewPdfWindow(mode);
-    }
-
-    // Xuất các hàm ra window scope
-    window.togglePreviewPdfExporterMenu = togglePreviewPdfExporterMenu;
-    window.closePreviewPdfExporterMenu = closePreviewPdfExporterMenu;
-    window.onQbPdfPaperLayoutChange = onQbPdfPaperLayoutChange;
-    window.toggleQbPdfSplitPanel = toggleQbPdfSplitPanel;
-    window.selectQbSplitPreset = selectQbSplitPreset;
-    window.onQbSplitRatioChange = onQbSplitRatioChange;
-    window.toggleQbPdfDecorPanel = toggleQbPdfDecorPanel;
-    window.onQbDecorBorderModeClick = onQbDecorBorderModeClick;
-    window.onQbDecorColorSelect = onQbDecorColorSelect;
-    window.onQbDecorMarginPresetChange = onQbDecorMarginPresetChange;
-    window.onQbDecorMarginInputChange = onQbDecorMarginInputChange;
-    window.onQbDecorFieldChange = onQbDecorFieldChange;
-    window.onQbPdfPagesSelectChange = onQbPdfPagesSelectChange;
-    window.onQbPdfFontSelectChange = onQbPdfFontSelectChange;
-    window.resetPreviewPdfOptions = resetPreviewPdfOptions;
-    window.runPreviewPdfExport = runPreviewPdfExport;
-})();
+       - **09/12/2026 (Lần 3):** Nâng cấp `qbank-preview-pdf-exporter.js`: bổ sung **Chọn cỡ ảnh xuất** (`30%–200%`, `exportImgScaleMode = "custom"` ưu tiên cấp cao hơn Zoom ảnh cột giữa + chỉnh trực tiếp trên thanh xem trước in) và chế độ **Xuất PDF Chữ trái - Hình phải kiểu viết báo** (`newsWrapLayout` / mode `newspaper_left_right` cho phép chữ, đáp án, lời giải chảy bao quanh ảnh tiết kiệm giấy).
