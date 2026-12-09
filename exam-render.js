@@ -1,13 +1,16 @@
 // =========================================================
 // FILE: exam-render.js (BẢN FIX ĐỒNG BỘ ẢNH 4 PHẦN VÀ MỌI DẠNG BẢNG THỐNG KÊ)
+// PHIÊN BẢN: 20261209_v3
 // ĐÃ SỬA:
 // - ĐỒNG BỘ MỌI DẠNG BẢNG THỐNG KÊ GIỐNG 100% NGÂN HÀNG ĐỀ:
 //   HTML <table>, \begin{tabular/tabularx/tabular*/longtable},
-//   \begin{array}{|...| / \hline} (KHÔNG ĐỤNG MA TRẬN/HỆ PT),
+//   \begin{array}{|...| / \hline / nhãn tiếng Việt} (KHÔNG ĐỤNG MA TRẬN/HỆ PT),
 //   Markdown |...|, Mẫu số liệu gạch đầu dòng
 // - BỌC KHUNG CUỘN NGANG CHỐNG VỠ CỘT TRÊN ĐIỆN THOẠI & BẢO VỆ KHỎI white-space: pre-line
 // - BẢO LƯU 100% CHẤM ĐIỂM, UPLOAD ẢNH ADMIN, PADLET, DRIVE, PALETTE 4 PHẦN
 // =========================================================
+
+window.__EXAM_RENDER_VERSION = "20261209_v3";
 
 function isPart4Question(q) {
     if (!q) return false;
@@ -63,10 +66,8 @@ function formatExamArrayCellToHtml(rawCell) {
     s = unwrapLatexTextCommandsSafe(s).replace(/\s+/g, " ").trim();
     if (!s) return "";
 
-    // Nếu ô đã tự bọc sẵn $...$ hoặc \(...\) thì giữ nguyên
     if (/\$|\\\(/.test(s)) return s;
 
-    // Tách thẻ HTML <b>/<i> tạm thời để kiểm tra nội dung chữ tiếng Việt hay công thức
     const htmlTags = [];
     const plain = s.replace(/<\/?(?:b|i|strong|em|sub|sup)\b[^>]*>/gi, (tag) => {
         const tok = `__EXTAG_${htmlTags.length}__`;
@@ -80,13 +81,11 @@ function formatExamArrayCellToHtml(rawCell) {
     const hasVietnamese = /[À-ỹ]/.test(plain) || /\b[a-zA-Z]{2,}\s+[a-zA-Z]{2,}\b/.test(noCmds);
 
     if (hasVietnamese) {
-        // Ô có chữ tiếng Việt: giữ nguyên dấu cách tiếng Việt, chỉ bọc $...$ cho phần đơn vị/toán có ^, _, \
         return s.replace(/([a-zA-Z0-9]+(?:[\^_](?:\{[^{}]+\}|[a-zA-Z0-9+-]+))+|\\[a-zA-Z]+(?:\{[^{}]*\})*)/g, (m) => {
             return `$${m}$`;
         });
     }
 
-    // Ô thuần số liệu, khoảng [5; 8), biến toán học -> bọc $...$ để MathJax render giống hệt Ngân hàng đề
     if (htmlTags.length > 0) {
         const restored = plain.replace(/__EXTAG_(\d+)__/g, (_, i) => htmlTags[Number(i)] || "");
         if (/^<(?:b|i|strong)>([\s\S]*)<\/(?:b|i|strong)>$/i.test(restored)) {
@@ -224,7 +223,7 @@ function findMatchingLatexEnvEnd(str, fromIdx, envName) {
 }
 
 function buildHtmlTableFromParsedLatexRows(parsedRows, aligns, isArrayMode = false) {
-    let html = `<div class="exam-table-scroll qb-table-scroll"><table class="qb-data-table">`;
+    let html = `<div class="exam-table-scroll qb-table-scroll" data-tbl-ver="v3"><table class="qb-data-table">`;
     parsedRows.forEach((cells, rIdx) => {
         html += "<tr>";
         cells.forEach((rawCell, cIdx) => {
@@ -398,7 +397,11 @@ function convertExamLatexArrayTableToHtmlTable(text) {
         });
 
         const maxCols = parsedRows.reduce((mx, row) => Math.max(mx, row.length), 0);
-        const isDataTable = !isMathBracketed && (hasPipe || hasHline) && parsedRows.length >= 2 && maxCols >= 2;
+        const hasVietnameseHeader = parsedRows.length >= 2 && (
+            /[À-ỹ]/.test(parsedRows[0][0] || "") ||
+            /[À-ỹ]/.test((parsedRows[1] && parsedRows[1][0]) || "")
+        );
+        const isDataTable = !isMathBracketed && (hasPipe || hasHline || hasVietnameseHeader) && parsedRows.length >= 2 && maxCols >= 2;
 
         if (!isDataTable) {
             result += out.slice(idx, endInfo.afterEnd);
@@ -457,7 +460,7 @@ function convertExamMarkdownTablesToHtml(text) {
                     bodyRows.push(parseMdRow(lines[j]));
                     j++;
                 }
-                let html = `<div class="exam-table-scroll qb-table-scroll"><table class="qb-data-table"><tr>`;
+                let html = `<div class="exam-table-scroll qb-table-scroll" data-tbl-ver="v3"><table class="qb-data-table"><tr>`;
                 headers.forEach((h, cIdx) => {
                     html += `<th${cIdx === 0 ? ' class="qb-row-label"' : ""}>${h}</th>`;
                 });
@@ -602,7 +605,7 @@ function convertExamGroupedBulletsToHtmlTables(text) {
 
             if (sameCols) {
                 const { row1 } = inferExamGroupedTableHeaders(out.join("\n"), "", firstCols);
-                let html = `<div class="exam-table-scroll qb-table-scroll"><table class="qb-data-table"><tr><th class="qb-row-label">${row1 === "Nhóm" ? "Nhóm / Điểm" : row1}</th>`;
+                let html = `<div class="exam-table-scroll qb-table-scroll" data-tbl-ver="v3"><table class="qb-data-table"><tr><th class="qb-row-label">${row1 === "Nhóm" ? "Nhóm / Điểm" : row1}</th>`;
                 firstCols.forEach(c => { html += `<th>${c}</th>`; });
                 html += `</tr>`;
                 multiRows.forEach(r => {
@@ -614,7 +617,7 @@ function convertExamGroupedBulletsToHtmlTables(text) {
                 out.push(html);
             } else {
                 multiRows.forEach(r => {
-                    let html = `<div class="qb-table-caption">${r.label}</div><div class="exam-table-scroll qb-table-scroll"><table class="qb-data-table"><tr><th class="qb-row-label">Nhóm</th>`;
+                    let html = `<div class="qb-table-caption">${r.label}</div><div class="exam-table-scroll qb-table-scroll" data-tbl-ver="v3"><table class="qb-data-table"><tr><th class="qb-row-label">Nhóm</th>`;
                     r.pairs.forEach(p => { html += `<th>${p.interval}</th>`; });
                     html += `</tr><tr><th class="qb-row-label">Tần số</th>`;
                     r.pairs.forEach(p => { html += `<td>${p.val}</td>`; });
@@ -641,7 +644,7 @@ function convertExamGroupedBulletsToHtmlTables(text) {
                 const { cleanValues, unit } = extractExamCommonValueUnit(items.map(x => x.rawVal));
                 const { row1, row2 } = inferExamGroupedTableHeaders(out.join("\n"), unit, intervals);
 
-                let html = `<div class="exam-table-scroll qb-table-scroll"><table class="qb-data-table"><tr><th class="qb-row-label">${row1}</th>`;
+                let html = `<div class="exam-table-scroll qb-table-scroll" data-tbl-ver="v3"><table class="qb-data-table"><tr><th class="qb-row-label">${row1}</th>`;
                 intervals.forEach(iv => { html += `<th>${iv}</th>`; });
                 html += `</tr><tr><th class="qb-row-label">${row2}</th>`;
                 cleanValues.forEach(v => { html += `<td>${v}</td>`; });
@@ -669,7 +672,7 @@ function normalizeExistingExamTableBlock(rawBlock) {
         }
     }
     if (!/class\s*=\s*["'][^"']*(?:qb-table-scroll|exam-table-scroll)/i.test(tbl)) {
-        tbl = `<div class="exam-table-scroll qb-table-scroll">${tbl}</div>`;
+        tbl = `<div class="exam-table-scroll qb-table-scroll" data-tbl-ver="v3">${tbl}</div>`;
     } else if (!/class\s*=\s*["'][^"']*exam-table-scroll/i.test(tbl)) {
         tbl = tbl.replace(/(class\s*=\s*["'][^"']*)qb-table-scroll/i, "$1exam-table-scroll qb-table-scroll");
     }
