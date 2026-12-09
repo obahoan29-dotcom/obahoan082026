@@ -1,6 +1,6 @@
 /* ========================================================= */
 /* FILE: thi-exam.css (BẢN ĐẦY ĐỦ 100% CÓ BỘ STYLE PHẦN I-IV */
-/* + ĐỒNG BỘ TÔ MÀU HÀNG TRÊN & CỘT TRÁI MỌI BẢNG THỐNG KÊ)  */
+/* + ĐỒNG BỘ MÀU & VIỀN Y HỆT BẢNG CHUẨN NGÂN HÀNG ĐỀ)       */
 /* ========================================================= */
 
 .container { 
@@ -159,7 +159,7 @@
 
 /* ========================================================= */
 /* STYLE BẢNG THỐNG KÊ / SỐ LIỆU CHUẨN NGÂN HÀNG ĐỀ           */
-/* TÔ MÀU NHẸ HÀNG TRÊN (#e0f2fe) & CỘT TRÁI (#f1f5f9)       */
+/* HÀNG TRÊN (#e0f2fe), CỘT TRÁI (#f1f5f9), VIỀN (#94a3b8)   */
 /* (TÁCH BIỆT HOÀN TOÀN VỚI .tf-table CỦA PHẦN II ĐÚNG/SAI)  */
 /* ========================================================= */
 .exam-center-wrap {
@@ -169,6 +169,11 @@
     margin: 8px 0;
     white-space: normal;
     -webkit-overflow-scrolling: touch;
+}
+
+.exam-center-wrap .exam-table-scroll,
+.exam-center-wrap .qb-table-scroll {
+    margin: 0;
 }
 
 .exam-table-scroll,
@@ -215,7 +220,7 @@ table.qb-data-table,
     word-break: normal !important;
     overflow-wrap: normal !important;
     text-align: center !important;
-    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.07);
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
 }
 
 table.qb-data-table col,
@@ -233,8 +238,8 @@ table.qb-data-table td,
 .opt-text table:not(.tf-table) td,
 .explanation-box table:not(.tf-table) th,
 .explanation-box table:not(.tf-table) td {
-    border: 1px solid #64748b !important;
-    padding: 6px 11px !important;
+    border: 1px solid #94a3b8 !important;
+    padding: 6px 12px !important;
     text-align: center;
     vertical-align: middle !important;
     white-space: nowrap;
@@ -243,7 +248,7 @@ table.qb-data-table td,
     background: #ffffff;
 }
 
-/* 1. HÀNG TRÊN CÙNG (Hàng 1): Tô nền xanh nhạt #e0f2fe (hỗ trợ cả có <thead>, <colgroup>, hoặc chỉ <tbody>) */
+/* 1. HÀNG TRÊN CÙNG (Hàng 1): Nền xanh nhạt đồng đều #e0f2fe (hỗ trợ cả có <thead>, <colgroup>, hoặc chỉ <tbody>) */
 table.qb-data-table > thead > tr:first-child > th,
 table.qb-data-table > thead > tr:first-child > td,
 table.qb-data-table > tbody:first-of-type > tr:first-child > th,
@@ -269,7 +274,7 @@ table.qb-data-table > tr:first-child > td,
     font-weight: 800;
 }
 
-/* Nếu có <thead> đi kèm <tbody> thì hàng đầu của <tbody> trở về nền thân bảng trắng (riêng cột trái tô phía dưới) */
+/* Nếu có <thead> đi kèm <tbody> thì hàng đầu của <tbody> trở về nền thân bảng trắng */
 table.qb-data-table > thead ~ tbody > tr:first-child > th,
 table.qb-data-table > thead ~ tbody > tr:first-child > td,
 .q-content-text table:not(.tf-table) > thead ~ tbody > tr:first-child > th,
@@ -337,7 +342,7 @@ table.qb-data-table td.qb-row-label,
     font-weight: 800;
 }
 
-/* 3. Ô góc trên-trái (Hàng 1, Cột 1): đồng bộ màu xanh nhẹ nổi bật cho ô tiêu đề đầu */
+/* 3. Ô góc trên-trái (Hàng 1, Cột 1): đồng bộ màu xanh nhạt #e0f2fe với hàng tiêu đề */
 table.qb-data-table > thead > tr:first-child > th:first-child,
 table.qb-data-table > thead > tr:first-child > td:first-child,
 table.qb-data-table > tbody:first-of-type > tr:first-child > th:first-child,
@@ -348,7 +353,7 @@ table.qb-data-table > tr:first-child > td:first-child,
 .q-content-text table:not(.tf-table) > thead > tr:first-child > td:first-child,
 .q-content-text table:not(.tf-table) > tbody:first-of-type > tr:first-child > th:first-child,
 .q-content-text table:not(.tf-table) > tbody:first-of-type > tr:first-child > td:first-child {
-    background: #dbeafe !important;
+    background: #e0f2fe !important;
     color: #0f172a !important;
 }
 
