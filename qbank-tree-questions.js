@@ -7,13 +7,14 @@
 //   + HIỂN THỊ GIỜ, NGÀY THÁNG UPLOAD LÊN TRÊN TỪNG ĐỀ TRONG KHO CHỜ XẾP
 //   + CHUẨN HÓA NHẬN DIỆN PHẦN 1..4 KHI CHUYỂN ĐỀ TỪ LỚP VỀ KHO / UPLOAD JSON (CHỐNG LỖI COI TẤT CẢ LÀ PHẦN 3)
 //   + THỨ TỰ NÚT TRÊN MỖI CÂU: #1 ID.L... -> #2 ID qb_...\Bài...\Phần...\Mức độ -> CÁC NÚT KHÁC GIỮ NGUYÊN
-//   + TỐI ƯU MỞ THƯ MỤC & CHUYỂN TRANG KHÔNG TÍNH LẠI TOÀN BỘ MA TRẬN KHI CHỈ XEM/LỌC
+//   + TỐI ƯU MỞ THƯ MỤC, CACHE PHẠM VI CÙNG NHỊP VẼ & SẮP XẾP O(N) NHANH GẤP BỘI
 // =========================================================
 
 let _qbankLeafHoverTimer = null;
 let _qbankLeafHoverFolderId = null;
 let _qbankSearchDebounceTimer = null;
 let _qbMidRenderToken = 0;
+let _scopeFrameCache = null;
 
 let _autoBackupRunning = false;
 let _autoBackupStopRequested = false;
@@ -430,7 +431,6 @@ function sanitizeIncomingQuestionPartForKho(q) {
         ? parseExplicitQbankPartValue(q.part !== undefined ? q.part : (q.section !== undefined ? q.section : q.phan))
         : (parseInt(q.part, 10) || 0);
 
-    // Chống lỗi dữ liệu ngoài lớp thi gán nhầm part=3 hoặc type=short_answer cho câu có statements / options thật
     if (hasTf) {
         q.part = 2;
         q.type = "true_false";
@@ -680,7 +680,6 @@ async function executeTransferClassExamToKho(quizId, categoryId, itemId, targetK
             delete q.assignedAt;
             q.level = (typeof normalizeQbankLevel === "function") ? normalizeQbankLevel(q.level) : (q.level || "nb");
 
-            // Chuẩn hóa chặt phần 1/2/3/4 theo cấu trúc câu thực tế trước khi đưa vào kho
             sanitizeIncomingQuestionPartForKho(q);
             normalizeQuestionAnswerOnTransfer(q);
             if (typeof normalizeQbankQuestionTables === "function") normalizeQbankQuestionTables(q);
@@ -2208,55 +2207,74 @@ function executeMoveQbankQuestion(qId) {
 }
 
 // ============================================================================
-// 6. LỌC, SẮP XẾP & RENDER CỘT GIỮA (3 CẤP THƯ MỤC + PHÂN TRANG TÙY CHỈNH)
+// 6. LỌC, SẮP XẾP O(N) & RENDER CỘT GIỮA (3 CẤP THƯ MỤC + PHÂN TRANG TÙY CHỈNH)
 // ============================================================================
 function getScopeQuestionsForMatrix() {
     let list = qbankState.rawQuestions || [];
     const nav = qbankState.pendingNav || { mode: "none", khoId: null, examId: null };
+    const cacheKey = `${list.length}|${qbankState.activeFilter.folderId || ""}|${nav.mode}|${nav.khoId || ""}|${nav.examId || ""}|${qbankState.hideAssigned ? 1 : 0}|${qbankState.assignMode ? 1 : 0}|${qbankState.currentExamTitle || ""}`;
 
+    if (_scopeFrameCache && _scopeFrameCache.key === cacheKey && _scopeFrameCache.rawRef === list) {
+        return _scopeFrameCache.result;
+    }
+
+    let result;
     if (qbankState.activeFilter.folderId) {
         const rootNode = findNodeInTree(qbankState.currentTree, qbankState.activeFilter.folderId);
         if (rootNode) {
             const allowedFolderIds = new Set(getAllDescendantFolderIds(rootNode));
-            return list.filter(q => q && q.folderId && allowedFolderIds.has(q.folderId));
+            result = list.filter(q => q && q.folderId && allowedFolderIds.has(q.folderId));
+        } else {
+            result = [...list];
         }
-        return [...list];
-    }
-    if (nav.mode === "exam" && nav.examId) {
+    } else if (nav.mode === "exam" && nav.examId) {
         const targetId = String(nav.examId);
-        return list.filter(q => q && String(q.pendingExamId) === targetId && (!qbankState.hideAssigned || !q.folderId));
-    }
-    if (nav.mode === "kho" && nav.khoId) {
+        result = list.filter(q => q && String(q.pendingExamId) === targetId && (!qbankState.hideAssigned || !q.folderId));
+    } else if (nav.mode === "kho" && nav.khoId) {
         const examIdsInKho = new Set((qbankState.pendingExams || []).filter(e => e.khoId === nav.khoId).map(e => String(e.id)));
-        return list.filter(q => q && (q.pendingKhoId === nav.khoId || (q.pendingExamId && examIdsInKho.has(String(q.pendingExamId)))) && (!qbankState.hideAssigned || !q.folderId));
-    }
-    if (nav.mode === "root") {
-        return list.filter(q => q && (!q.folderId || q.pendingExamId) && (!qbankState.hideAssigned || !q.folderId));
-    }
-    if (qbankState.hideAssigned) {
-        return list.filter(q => q && !q.folderId);
-    }
-    if (qbankState.assignMode) {
+        result = list.filter(q => q && (q.pendingKhoId === nav.khoId || (q.pendingExamId && examIdsInKho.has(String(q.pendingExamId)))) && (!qbankState.hideAssigned || !q.folderId));
+    } else if (nav.mode === "root") {
+        result = list.filter(q => q && (!q.folderId || q.pendingExamId) && (!qbankState.hideAssigned || !q.folderId));
+    } else if (qbankState.hideAssigned) {
+        result = list.filter(q => q && !q.folderId);
+    } else if (qbankState.assignMode) {
         const curTitle = (qbankState.currentExamTitle || "").trim();
-        return list.filter(q => !q ? false : (!q.folderId || !curTitle || !q.sourceExam || q.sourceExam === curTitle));
+        result = list.filter(q => !q ? false : (!q.folderId || !curTitle || !q.sourceExam || q.sourceExam === curTitle));
+    } else {
+        result = [...list];
     }
-    return [...list];
+
+    _scopeFrameCache = { key: cacheKey, rawRef: list, result };
+    Promise.resolve().then(() => { _scopeFrameCache = null; });
+    return result;
 }
 
 function sortAssignedQuestionsArray(arr) {
+    if (!arr || arr.length <= 1) return arr ? [...arr] : [];
     const levelOrder = { nb: 1, th: 2, vdt: 3, vdc: 4 };
     const { orderMap } = buildTreeOrderMap();
-    return [...arr].sort((a, b) => {
-        const orderA = orderMap[a.folderId] ?? 999999, orderB = orderMap[b.folderId] ?? 999999;
-        if (orderA !== orderB) return orderA - orderB;
-        const pA = getQbankQuestionPart(a), pB = getQbankQuestionPart(b);
-        if (pA !== pB) return pA - pB;
-        const lvlA = levelOrder[normalizeQbankLevel(a.level)] || 1, lvlB = levelOrder[normalizeQbankLevel(b.level)] || 1;
-        if (lvlA !== lvlB) return lvlA - lvlB;
-        const seqA = Number(a.matrixSeq) || 0, seqB = Number(b.matrixSeq) || 0;
-        if (seqA !== seqB) return seqA - seqB;
-        return (Number(a.origIndex) || 0) - (Number(b.origIndex) || 0);
+    const mapped = new Array(arr.length);
+    for (let i = 0; i < arr.length; i++) {
+        const q = arr[i];
+        mapped[i] = {
+            q,
+            order: orderMap[q.folderId] ?? 999999,
+            part: getQbankQuestionPart(q),
+            lvl: levelOrder[normalizeQbankLevel(q.level)] || 1,
+            seq: Number(q.matrixSeq) || 0,
+            orig: Number(q.origIndex) || 0
+        };
+    }
+    mapped.sort((a, b) => {
+        if (a.order !== b.order) return a.order - b.order;
+        if (a.part !== b.part) return a.part - b.part;
+        if (a.lvl !== b.lvl) return a.lvl - b.lvl;
+        if (a.seq !== b.seq) return a.seq - b.seq;
+        return a.orig - b.orig;
     });
+    const out = new Array(mapped.length);
+    for (let i = 0; i < mapped.length; i++) out[i] = mapped[i].q;
+    return out;
 }
 
 function questionMatchesSearchQuery(q, queryLower) {
@@ -2466,7 +2484,6 @@ function renderPendingKhoView(container, khoId) {
     const safeKhoId = safeQbankJsArg(khoId);
     const examsInKho = (qbankState.pendingExams || []).filter(e => e.khoId === khoId);
 
-    // Đếm nhanh trong 1 vòng lặp cho tất cả đề trong kho này
     const examStatsMap = new Map();
     examsInKho.forEach(ex => examStatsMap.set(String(ex.id), { total: 0, assigned: 0 }));
     const rawQ = qbankState.rawQuestions || [];
@@ -2808,7 +2825,6 @@ function renderQbankCardHtml(q, idx) {
     const folderTag = q.folderName ? `<span style="font-size:10px; color:#16a34a; background:#dcfce7; padding:1px 5px; border-radius:5px; border:1px solid #bbf7d0;">📁 ${escapeQbankHtml(q.folderName)}</span>` : "";
     const unassignBtnHtml = isAssigned ? `<button type="button" class="btn-soide-mini" style="background:#fff7ed; color:#c2410c; border:1px solid #fdba74;" onclick="unassignQbankQuestion('${safeQId}')">↩️ Bỏ xếp</button>` : "";
 
-    // Thứ tự nút tiêu đề câu: #1 ID.matrixId -> #2 ID qb_...\Bài...\Phần...\Mức độ -> Các nút khác giữ nguyên
     return `
         <div class="qbank-q-card ${isAssigned ? "is-assigned-card" : ""} ${isChecked ? "selected" : ""}" id="qbank-card-${escapeQbankAttr(q.id)}" draggable="true" ondragstart="handleQuestionDragStart(event, '${safeQId}')" ondragend="handleQuestionDragEnd()">
             <div class="qbank-q-header">
@@ -3001,9 +3017,12 @@ function getQbankImageStats(includeFailedInSession = false) {
         const q = list[i];
         if (!q) continue;
 
-        // Kiểm tra nhanh để tránh gọi resolveQbankImageUrl nặng nếu câu hoàn toàn không có trường ảnh
         const quickKey = q.imageKey || `img_q_${q.id}`;
-        const hasAnyHint = Boolean(q.imageUrl || q.imageCloudinaryUrl || q.imageImgbbUrl || q.imageBackupUrl || q.imageDriveFileId || imgMap[quickKey]);
+        const lockKey = q.imageLockId ? `img_lock_${q.imageLockId}` : "";
+        const hasAnyHint = Boolean(
+            q.imageUrl || q.imageCloudinaryUrl || q.imageImgbbUrl || q.imageBackupUrl ||
+            q.imageDriveFileId || q.imageSources || imgMap[quickKey] || (lockKey && imgMap[lockKey])
+        );
         const imgUrl = hasAnyHint ? resolveQbankImageUrl(q, imgMap) : "";
         if (!imgUrl || isBase64DataUrl(imgUrl) || (typeof isPlaceholderImageUrl === "function" && isPlaceholderImageUrl(imgUrl))) continue;
         totalImgs++;
