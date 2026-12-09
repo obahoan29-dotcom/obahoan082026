@@ -5,11 +5,7 @@
 //    - Khổ giấy: A4 dọc | A5 dọc | A4 ngang ghép 2 trang/tờ | A4 ngang đóng sách gập đôi (Booklet)
 //    - Cỡ ảnh xuất (30% - 200%, ưu tiên cấp cao hơn Zoom ảnh bên cột giữa)
 //    - Tùy chọn Kiểu viết báo: Chữ trái - Hình phải (tiết kiệm giấy, phủ kín chữ — áp dụng cho cả chia 2 cột)
-//    (1) Xuất đề PDF (chỉ đề)
-//    (2) Đề PDF kèm lời giải & bảng đáp án
-//    (3) Xuất PDF đề kèm khoảng trống dưới mỗi câu (dòng kẻ chấm .... hợp lý theo độ khó)
-//    (4) Xuất PDF chia 2 cột: Nút tự chỉnh tỷ lệ % Đề | % Trình bày theo ý muốn (mặc định 40% - 60%)
-//    (5) Xuất PDF Chữ trái - Hình phải (Kiểu báo - Tiết kiệm giấy)
+//    - Chỉnh trực tiếp Cỡ chữ (gõ số / chọn nhanh / A− A+) ngay trong giao diện xem trước in PDF
 // 2. Ô CHỌN "✨ TRANG TRÍ" XÒE RA ĐẦY ĐỦ TÙY CHỌN (2 dòng kẻ, Tác giả + logo, Viền 4/3 cạnh, 4 lề mm, Watermark)
 // 3. TẶNG MỖI ĐỀ XUẤT RA 1 LOGO SVG NGHỆ THUẬT SINH NGẪU NHIÊN
 // 4. PHÂN TRANG CHUẨN XÁC + GIÀN ĐỀU CHIỀU DỌC CHỐNG THỪA GIẤY TRẮNG + KHÓA CỨNG HÌNH ĐÚNG CÂU
@@ -1278,10 +1274,13 @@
         .np-badge.is-ok { border-color:#22c55e; color:#4ade80; }
         .np-badge.is-warn { border-color:#f59e0b; color:#fbbf24; }
         .no-print-actions { display:flex; align-items:center; gap:5px; flex-wrap:wrap; }
-        .np-split-ctrl, .np-layout-ctrl, .np-img-ctrl { display:inline-flex; align-items:center; gap:3px; background:#1e293b; border:1px solid #7c3aed; padding:2px 6px; border-radius:8px; }
-        .np-layout-ctrl { border-color:#0284c7; }
+        .np-split-ctrl, .np-layout-ctrl, .np-img-ctrl, .np-font-ctrl { display:inline-flex; align-items:center; gap:3px; background:#1e293b; border:1px solid #7c3aed; padding:2px 6px; border-radius:8px; }
+        .np-layout-ctrl, .np-font-ctrl { border-color:#0284c7; }
         .np-img-ctrl { border-color:#22c55e; }
         .np-layout-select { background:#0f172a; color:#38bdf8; border:none; font-family:inherit; font-size:11px; font-weight:800; outline:none; cursor:pointer; padding:2px 4px; }
+        .np-font-input { width:44px; background:#0f172a; color:#fde047; border:1px solid #475569; border-radius:5px; font-family:inherit; font-size:11px; font-weight:900; text-align:center; padding:2px 3px; outline:none; }
+        .np-font-input:focus { border-color:#38bdf8; }
+        .np-font-preset-sel { background:#0f172a; color:#38bdf8; border:none; font-family:inherit; font-size:10.5px; font-weight:800; outline:none; cursor:pointer; padding:2px 2px; max-width:52px; }
         .btn-np { border:none; border-radius:7px; padding:5px 9px; font-size:11px; font-weight:800; cursor:pointer; font-family:inherit; color:#fff; display:inline-flex; align-items:center; gap:4px; white-space:nowrap; }
         .btn-np-logo { background:#7c3aed; }
         .btn-np-step { background:#334155; border:1px solid #64748b; padding:4px 8px; }
@@ -1391,7 +1390,7 @@
         <div class="no-print-status">
             <span style="font-weight:900; color:#34d399;">📄 XEM TRƯỚC IN PDF</span>
             <span class="np-badge" id="np-page-stat">Đang phân trang &amp; giàn đều...</span>
-            <span class="np-badge" id="np-font-stat">Cỡ chữ: ${initialPt}pt</span>
+            <span class="np-badge" id="np-font-stat" style="cursor:pointer;" onclick="const el=document.getElementById('np-font-input'); if(el){ el.focus(); el.select(); }" title="Bấm để chỉnh nhanh cỡ chữ">Cỡ chữ: ${initialPt}pt</span>
             <span class="np-badge" id="np-margin-stat">Lề: ${mTopInit}-${mBottomInit}-${mLeftInit}-${mRightInit}mm</span>
         </div>
         <div class="no-print-actions">
@@ -1424,8 +1423,30 @@
             <button type="button" class="btn-np btn-np-news ${initialNewsWrap ? "" : "is-off"}" id="btn-np-newswrap" onclick="toggleNewsWrapLive()" title="Bật/Tắt kiểu viết báo: Chữ bên trái - Hình bên phải để tiết kiệm giấy">📰 Chữ trái-Hình phải: ${initialNewsWrap ? "BẬT" : "TẮT"}</button>
             <button type="button" class="btn-np btn-np-justify" id="btn-np-justify" onclick="toggleJustifyMode()" title="Bật/Tắt tự động giàn đều câu hỏi chiếm hết chiều dọc trang giấy">📐 Giàn đều: BẬT</button>
             <button type="button" class="btn-np btn-np-logo" onclick="changeRandomExamLogo()">🎨 Đổi logo</button>
-            <button type="button" class="btn-np btn-np-step" onclick="manualStepFont(-0.5)" title="Giảm cỡ chữ 0.5pt">A−</button>
-            <button type="button" class="btn-np btn-np-step" onclick="manualStepFont(0.5)" title="Tăng cỡ chữ 0.5pt">A+</button>
+            <div class="np-font-ctrl" title="Chỉnh trực tiếp cỡ chữ (pt): bấm A−/A+, nhập số hoặc chọn nhanh">
+                <button type="button" class="btn-np btn-np-step" style="padding:2px 6px;" onclick="manualStepFont(-0.5)" title="Giảm cỡ chữ 0.5pt">A−</button>
+                <input type="number" id="np-font-input" class="np-font-input" min="6" max="20" step="0.1" value="${initialPt}"
+                       onchange="manualSetFontExact(this.value)"
+                       onkeydown="if(event.key==='Enter'){ event.preventDefault(); manualSetFontExact(this.value); this.blur(); }"
+                       title="Nhập cỡ chữ tùy ý (6 - 20 pt) rồi nhấn Enter">
+                <select id="np-font-preset-sel" class="np-font-preset-sel" onchange="onNpFontPresetPick(this)" title="Chọn nhanh cỡ chữ chuẩn">
+                    <option value="">pt ▾</option>
+                    <option value="auto">↺ Tự động</option>
+                    <option value="7">7 pt</option>
+                    <option value="7.5">7.5 pt</option>
+                    <option value="8">8 pt</option>
+                    <option value="8.5">8.5 pt</option>
+                    <option value="9">9 pt</option>
+                    <option value="9.5">9.5 pt</option>
+                    <option value="10">10 pt</option>
+                    <option value="10.5">10.5 pt</option>
+                    <option value="11">11 pt</option>
+                    <option value="12">12 pt</option>
+                    <option value="13">13 pt</option>
+                    <option value="14">14 pt</option>
+                </select>
+                <button type="button" class="btn-np btn-np-step" style="padding:2px 6px;" onclick="manualStepFont(0.5)" title="Tăng cỡ chữ 0.5pt">A+</button>
+            </div>
             <button type="button" class="btn-np btn-np-print" onclick="window.print()">🖨️ In / Lưu PDF (Ctrl + P)</button>
         </div>
     </div>
@@ -1444,6 +1465,7 @@
         const EXAM_MA_DE = ${JSON.stringify(maDe)};
         let currentPaperLayout = ${JSON.stringify(initialPaperLayout)};
         let currentFontPt = ${initialPt};
+        let manualFontOverridePt = null;
         let currentSplitLeftPct = ${splitLeftInit};
         let currentImgScaleMode = ${JSON.stringify(initialImgScaleMode)};
         let currentImgScalePct = ${initialImgScalePct};
@@ -1882,7 +1904,7 @@
         function estimatePagesCount(cfg) { return paginateBlocksIntoPageGroups(cfg).pages.length; }
         function updateTopStatusBadges(resObj, noteText = "") {
             const estPages = (typeof resObj === "object" && resObj) ? resObj.logicPages : (resObj || 1), physSheets = (typeof resObj === "object" && resObj) ? resObj.physicalSheets : estPages;
-            const pEl = document.getElementById("np-page-stat"), fEl = document.getElementById("np-font-stat"), mEl = document.getElementById("np-margin-stat");
+            const pEl = document.getElementById("np-page-stat"), fEl = document.getElementById("np-font-stat"), fontIn = document.getElementById("np-font-input"), mEl = document.getElementById("np-margin-stat");
             const sEl = document.getElementById("np-split-val"), imgValEl = document.getElementById("np-img-scale-val"), newsBtn = document.getElementById("btn-np-newswrap");
             const jBtn = document.getElementById("btn-np-justify"), lSel = document.getElementById("np-paper-layout"), unitName = isSmallPaperLayout() ? "trang A5" : "trang A4";
             if (pEl) {
@@ -1891,6 +1913,7 @@
                 else { pEl.className = "np-badge is-ok"; pEl.textContent = estPages + " " + unitName + extra + (isJustifyEnabled ? " • Giàn đều" : ""); }
             }
             if (fEl) fEl.textContent = "Cỡ chữ: " + currentFontPt + "pt";
+            if (fontIn && document.activeElement !== fontIn) fontIn.value = String(currentFontPt);
             if (mEl && lastAppliedCfg) {
                 const m = resolveEffectiveMargins(lastAppliedCfg);
                 mEl.className = "np-badge" + (HAS_CUSTOM_MARGINS ? " is-ok" : "");
@@ -1902,7 +1925,10 @@
             if (jBtn) { jBtn.textContent = isJustifyEnabled ? "📐 Giàn đều: BẬT" : "📐 Giàn đều: TẮT"; jBtn.classList.toggle("is-off", !isJustifyEnabled); }
             if (lSel && lSel.value !== currentPaperLayout) lSel.value = currentPaperLayout;
         }
-        function getDefaultFontForCurrentPaper() { return REQUESTED_FONT_PT ? REQUESTED_FONT_PT : (isSmallPaperLayout() ? 8.8 : ${DEFAULT_FONT_PT}); }
+        function getDefaultFontForCurrentPaper() {
+            if (manualFontOverridePt !== null) return manualFontOverridePt;
+            return REQUESTED_FONT_PT ? REQUESTED_FONT_PT : (isSmallPaperLayout() ? 8.8 : ${DEFAULT_FONT_PT});
+        }
         function getBaseConfigForCurrentState() {
             const defaultFont = getDefaultFontForCurrentPaper();
             if (isNewsWrapActive) {
@@ -1937,17 +1963,44 @@
                 if (estPages <= TARGET_PAGES) break;
             }
             if (estPages < TARGET_PAGES) {
-                const looseCfg = { fontPt: REQUESTED_FONT_PT ? Math.max(REQUESTED_FONT_PT, 10.5) : (isSmallPaperLayout() ? 9.8 : 11.5), lineHeight: 1.56, qGap: 14, imgMaxH: 230, dotH: 18, headerPad: 8, partGap: 12, logoSize: 50, marginV: 12, marginH: 12, lineRatio: 1.2 };
+                const looseCfg = { fontPt: (manualFontOverridePt !== null ? manualFontOverridePt : (REQUESTED_FONT_PT ? Math.max(REQUESTED_FONT_PT, 10.5) : (isSmallPaperLayout() ? 9.8 : 11.5))), lineHeight: 1.56, qGap: 14, imgMaxH: 230, dotH: 18, headerPad: 8, partGap: 12, logoSize: 50, marginV: 12, marginH: 12, lineRatio: 1.2 };
                 applyLayoutParams(looseCfg);
                 if (estimatePagesCount(looseCfg) <= TARGET_PAGES) chosen = looseCfg;
                 else applyLayoutParams(chosen);
             }
             const finalRes = buildSheetsFromCurrentCfg(chosen);
-            updateTopStatusBadges(finalRes, (REQUESTED_FONT_PT && chosen.fontPt < REQUESTED_FONT_PT) ? ("Co từ " + REQUESTED_FONT_PT + "pt -> " + chosen.fontPt + "pt") : "");
+            const refStartPt = (manualFontOverridePt !== null) ? manualFontOverridePt : REQUESTED_FONT_PT;
+            updateTopStatusBadges(finalRes, (refStartPt && chosen.fontPt < refStartPt) ? ("Co từ " + refStartPt + "pt -> " + chosen.fontPt + "pt") : "");
             return finalRes.logicPages;
         }
+        function manualSetFontExact(rawVal) {
+            const parsed = parseFloat(String(rawVal || "").replace(",", "."));
+            if (isNaN(parsed)) {
+                const fontIn = document.getElementById("np-font-input");
+                if (fontIn) fontIn.value = String(currentFontPt);
+                return;
+            }
+            const nextPt = Math.max(6.0, Math.min(20.0, Math.round(parsed * 10) / 10));
+            manualFontOverridePt = nextPt;
+            const baseCfg = lastAppliedCfg ? { ...lastAppliedCfg, fontPt: nextPt } : { ...getBaseConfigForCurrentState(), fontPt: nextPt, marginV: TARGET_PAGES ? 8 : 12, marginH: TARGET_PAGES ? 8 : 12 };
+            applyLayoutParams(baseCfg);
+            updateTopStatusBadges(buildSheetsFromCurrentCfg(baseCfg), "Chỉnh tay");
+        }
+        function onNpFontPresetPick(selEl) {
+            if (!selEl) return;
+            const val = selEl.value;
+            selEl.value = "";
+            if (!val) return;
+            if (val === "auto") {
+                manualFontOverridePt = null;
+                fitDocumentToTargetPages();
+                return;
+            }
+            manualSetFontExact(val);
+        }
         function manualStepFont(delta) {
-            const nextPt = Math.max(6.2, Math.min(18, Math.round((currentFontPt + delta) * 10) / 10));
+            const nextPt = Math.max(6.0, Math.min(20.0, Math.round((currentFontPt + delta) * 10) / 10));
+            manualFontOverridePt = nextPt;
             const baseCfg = lastAppliedCfg ? { ...lastAppliedCfg, fontPt: nextPt } : { ...getBaseConfigForCurrentState(), fontPt: nextPt, marginV: TARGET_PAGES ? 8 : 12, marginH: TARGET_PAGES ? 8 : 12 };
             applyLayoutParams(baseCfg);
             updateTopStatusBadges(buildSheetsFromCurrentCfg(baseCfg), "Chỉnh tay");
