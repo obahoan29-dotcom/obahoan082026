@@ -3,7 +3,7 @@
 // ĐÃ SỬA:
 // - TỰ TIÊM CSS BẢNG THỐNG KÊ (.qb-data-table, .exam-table-scroll, .exam-center-wrap)
 //   GIỐNG 100% NGÂN HÀNG ĐỀ, CHỐNG LỖI white-space: pre-line TỪ .q-content-text
-// - TỰ ĐỘNG CO VỪA KHÍT 100% BẢNG THỐNG KÊ TRÊN MÀN HÌNH ĐIỆN THOẠI (KHÔNG CẮT CỘT CUỐI)
+// - CHỮ & SỐ TRONG BẢNG TO RÕ, ĐẬM NÉT, SÁT GỌN VÀ HIỆN 100% CẢ BẢNG TRÊN ĐIỆN THOẠI
 // - ĐỒNG BỘ BỘ DỰNG & CHUẨN HÓA BẢNG THỐNG KÊ / SỐ LIỆU
 //   (HTML <table>, LaTeX \begin{tabular}, LaTeX thống kê \begin{array}{|...|}, Markdown |...|, Mẫu ghép nhóm)
 // - BẢO LƯU 100% CHẤM ĐIỂM, UPLOAD ẢNH ADMIN, PADLET, DRIVE, PALETTE 4 PHẦN
@@ -39,7 +39,7 @@ function ensureExamTableStylesInDOM() {
             white-space: normal;
         }
         .qb-table-caption {
-            font-size: 0.94rem;
+            font-size: 0.96rem;
             font-weight: 800;
             color: #0f172a;
             margin: 8px 0 4px 0;
@@ -54,8 +54,8 @@ function ensureExamTableStylesInDOM() {
             border-collapse: collapse;
             background: #ffffff;
             border: 1.5px solid #94a3b8;
-            font-size: 0.94rem;
-            line-height: 1.4;
+            font-size: 0.98rem;
+            line-height: 1.38;
             color: #0f172a;
             white-space: normal;
             box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
@@ -63,10 +63,11 @@ function ensureExamTableStylesInDOM() {
         .qb-data-table th,
         .qb-data-table td {
             border: 1px solid #cbd5e1;
-            padding: 7px 12px;
+            padding: 6px 9px;
             text-align: center;
             vertical-align: middle;
             white-space: nowrap;
+            letter-spacing: -0.01em;
         }
         .qb-data-table tr:first-child th,
         .qb-data-table tr:first-child td {
@@ -87,11 +88,13 @@ function ensureExamTableStylesInDOM() {
         }
         .qb-data-table td {
             background: #ffffff;
-            font-weight: 600;
+            font-weight: 700;
         }
         .qb-data-table mjx-container {
             margin: 0 !important;
             vertical-align: middle;
+            letter-spacing: normal;
+            word-spacing: normal;
         }
         @media (max-width: 640px) {
             .question-card .q-header .q-content-text {
@@ -107,22 +110,32 @@ function ensureExamTableStylesInDOM() {
                 width: 100% !important;
                 min-width: 0 !important;
                 max-width: 100% !important;
-                font-size: clamp(10px, 2.8vw, 12.5px);
-                line-height: 1.3;
+                font-size: clamp(12.5px, 3.6vw, 14.5px);
+                line-height: 1.25;
             }
             .qb-data-table th,
             .qb-data-table td {
-                padding: 4px 3px;
+                padding: 5px 1.5px;
                 white-space: nowrap;
+                letter-spacing: -0.03em;
+                word-spacing: -1.5px;
+                font-weight: 700;
+            }
+            .qb-data-table tr:first-child th,
+            .qb-data-table tr:first-child td {
+                font-weight: 800;
             }
             .qb-data-table th.qb-row-label,
             .qb-data-table td.qb-row-label {
                 white-space: normal;
                 word-break: normal;
                 overflow-wrap: break-word;
-                max-width: 96px;
-                padding: 4px 5px;
-                line-height: 1.22;
+                max-width: 72px;
+                padding: 4px 2px;
+                line-height: 1.18;
+                letter-spacing: -0.02em;
+                word-spacing: normal;
+                font-size: clamp(11px, 3.1vw, 13px);
             }
         }
     `;
@@ -150,7 +163,7 @@ function fitExamTablesToMobileContainer() {
         const needW = tbl.scrollWidth;
         if (!availW || !needW || needW <= availW + 1) return;
 
-        const scale = Math.max(0.55, (availW - 1) / needW);
+        const scale = Math.max(0.62, (availW - 1) / needW);
         if ("zoom" in tbl.style) {
             tbl.style.zoom = scale.toFixed(3);
         } else {
@@ -1217,7 +1230,7 @@ function setupScrollObserver() {
     document.querySelectorAll('.question-card').forEach(card => window._qCardObserver.observe(card)); 
 }
 
-window.__EXAM_RENDER_VERSION = "20261209_v5";
+window.__EXAM_RENDER_VERSION = "20261209_v6";
 window.ensureExamTableStylesInDOM = ensureExamTableStylesInDOM;
 window.fitExamTablesToMobileContainer = fitExamTablesToMobileContainer;
 window.isPart4Question = isPart4Question;
