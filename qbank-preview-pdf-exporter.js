@@ -3426,4 +3426,889 @@
             });
         }
 
-       - **09/12/2026 (Lần 3):** Nâng cấp `qbank-preview-pdf-exporter.js`: bổ sung **Chọn cỡ ảnh xuất** (`30%–200%`, `exportImgScaleMode = "custom"` ưu tiên cấp cao hơn Zoom ảnh cột giữa + chỉnh trực tiếp trên thanh xem trước in) và chế độ **Xuất PDF Chữ trái - Hình phải kiểu viết báo** (`newsWrapLayout` / mode `newspaper_left_right` cho phép chữ, đáp án, lời giải chảy bao quanh ảnh tiết kiệm giấy).
+        function applyAllPdfImageScales(cfg) {
+            const pageEl = document.getElementById("exam-doc-page");
+            if (!pageEl) return;
+
+            const pxPerMM = getPxPerMM();
+            const dim = getLogicPageDimensionsMm();
+            const usableW = Math.max(220, pageEl.clientWidth || Math.round((dim.w - 24) * pxPerMM));
+            const usableH = getUsableBodyHeightPx(cfg);
+            const imgHeights = computeAutoImageMaxHeight(cfg);
+
+            let newsPctNum = 46;
+            if (isNewsWrapActive && EXPORT_MODE !== "two_col_40_60") {
+                if (currentImgScaleMode === "custom") {
+                    newsPctNum = currentImgScalePct > 115
+                        ? Math.min(56, Math.round(46 + (currentImgScalePct - 115) * 0.12))
+                        : (currentImgScalePct < 80 ? Math.max(32, Math.round(46 * (currentImgScalePct / 100) + 4)) : 46);
+                }
+                document.documentElement.style.setProperty("--news-img-max-w", newsPctNum + "%");
+            }
+
+            pageEl.querySelectorAll(".doc-q-img").forEach(img => {
+                if (img.style.display === "none") return;
+
+                const qZoomRaw = parseInt(img.dataset.qZoom || "100", 10);
+                const qZoom = (!isNaN(qZoomRaw) && qZoomRaw >= 30 && qZoomRaw <= 200) ? qZoomRaw : 100;
+                const effectivePct = (currentImgScaleMode === "custom") ? currentImgScalePct : qZoom;
+
+                const isInSplitLeft = Boolean(img.closest(".col-left-40"));
+                const isInNewsWrap = Boolean(img.closest(".doc-question-card.is-news-wrap"));
+
+                let boxMaxW = usableW;
+                let baseCapH = imgHeights.fullImgH;
+                if (isInSplitLeft) {
+                    boxMaxW = Math.max(115, usableW * (currentSplitLeftPct / 100) - 18);
+                    baseCapH = imgHeights.colImgH;
+                } else if (isInNewsWrap) {
+                    boxMaxW = Math.max(105, usableW * (newsPctNum / 100) - 12);
+                    baseCapH = Math.round(imgHeights.fullImgH * 0.92);
+                }
+
+                const natW = img.naturalWidth || 0;
+                const natH = img.naturalHeight || 0;
+
+                if (natW > 0 && natH > 0) {
+                    const fit100 = Math.min(1, boxMaxW / natW, baseCapH / natH);
+                    const refW = natW * fit100;
+                    const refH = natH * fit100;
+                    const desiredW = refW * (effectivePct / 100);
+                    const desiredH = refH * (effectivePct / 100);
+                    const maxAllowedH = Math.min(usableH * 0.72, Math.max(baseCapH, baseCapH * (effectivePct / 100)));
+                    const clampRatio = Math.min(1, boxMaxW / desiredW, maxAllowedH / desiredH);
+                    const finalW = Math.max(34, Math.round(desiredW * clampRatio));
+
+                    img.style.width = finalW + "px";
+                    img.style.height = "auto";
+                    img.style.maxWidth = "100%";
+                    img.style.maxHeight = "none";
+                } else {
+                    img.style.width = "";
+                    img.style.height = "";
+                    img.style.maxWidth = "100%";
+                    img.style.maxHeight = Math.round(baseCapH * (effectivePct / 100)) + "px";
+                }
+            });
+        }
+
+        function applyLayoutParams(cfg) {
+            lastAppliedCfg = cfg;
+            const root = document.documentElement;
+            const dim = getLogicPageDimensionsMm();
+            document.body.classList.toggle("is-small-paper", isSmallPaperLayout());
+
+            const dynPageStyle = document.getElementById("dynamic-page-style");
+            if (dynPageStyle) {
+                dynPageStyle.textContent = "@page { size: " + dim.pageSizeCss + "; margin: 0; }";
+            }
+
+            currentFontPt = cfg.fontPt;
+            const imgHeights = computeAutoImageMaxHeight(cfg);
+            const logoSz = isSmallPaperLayout() ? Math.round((cfg.logoSize || 48) * 0.72) : (cfg.logoSize || 48);
+
+            root.style.setProperty("--logic-w-mm", dim.w + "mm");
+            root.style.setProperty("--logic-h-mm", dim.h + "mm");
+            root.style.setProperty("--doc-font-pt", cfg.fontPt + "pt");
+            root.style.setProperty("--doc-line-height", String(cfg.lineHeight));
+            root.style.setProperty("--doc-q-gap", cfg.qGap + "px");
+            root.style.setProperty("--doc-img-max-h", imgHeights.fullImgH + "px");
+            root.style.setProperty("--doc-col-img-max-h", imgHeights.colImgH + "px");
+            root.style.setProperty("--doc-dot-h", cfg.dotH + "px");
+            root.style.setProperty("--doc-header-pad", cfg.headerPad + "px");
+            root.style.setProperty("--doc-part-gap", cfg.partGap + "px");
+            root.style.setProperty("--doc-logo-size", logoSz + "px");
+            root.style.setProperty("--col-left-pct", currentSplitLeftPct + "%");
+            root.style.setProperty("--col-right-pct", (100 - currentSplitLeftPct) + "%");
+
+            const m = resolveEffectiveMargins(cfg);
+            const hasBorder = (USE_DECOR_SHEETS && DECOR_CFG.pageBorderMode && DECOR_CFG.pageBorderMode !== "none");
+            const fp = resolveFramePaddingMm(m);
+
+            root.style.setProperty("--sheet-margin-top", m.top + "mm");
+            root.style.setProperty("--sheet-margin-right", m.right + "mm");
+            root.style.setProperty("--sheet-margin-bottom", m.bottom + "mm");
+            root.style.setProperty("--sheet-margin-left", m.left + "mm");
+            root.style.setProperty("--frame-pad-v", fp.padV + "mm");
+            root.style.setProperty("--frame-pad-h", fp.padH + "mm");
+
+            const pageEl = document.getElementById("exam-doc-page");
+            if (pageEl) {
+                pageEl.classList.add("is-staging-hidden");
+                const framePadH_total = hasBorder ? (2 * fp.padH) : 0;
+                const borderThicknessH = hasBorder ? (DECOR_CFG.borderStyle === "double" ? 2 : 1) : 0;
+                const bodyWidthMm = Math.max(92, dim.w - (m.left + m.right) - framePadH_total - borderThicknessH);
+                pageEl.style.width = bodyWidthMm + "mm";
+                pageEl.style.padding = "0";
+            }
+
+            if (cfg.lineRatio !== undefined) {
+                document.querySelectorAll("#exam-doc-page .pdf-dots-wrap").forEach(wrap => {
+                    const base = parseInt(wrap.dataset.lines || "4", 10);
+                    const targetLines = Math.max(2, Math.round(base * cfg.lineRatio));
+                    if (wrap.children.length !== targetLines) {
+                        let h = "";
+                        for (let i = 0; i < targetLines; i++) h += '<div class="pdf-dot-line"></div>';
+                        wrap.innerHTML = h;
+                    }
+                });
+            }
+
+            applyNewsWrapDomOrder();
+            applyAllPdfImageScales(cfg);
+        }
+
+        function buildAuthorBadgeHtml() {
+            if (!USE_DECOR_SHEETS || !DECOR_CFG.showAuthor) return "";
+            const nameTxt = escHtml((DECOR_CFG.authorName || "").trim() || "Tác giả");
+            const borderCls = "author-border-" + (DECOR_CFG.authorBorder || "none");
+            const logoHtml = (DECOR_CFG.authorWithLogo !== false)
+                ? '<span class="a4-mini-logo js-mini-logo-slot">' + currentLogoSvg + '</span>'
+                : "";
+            return '<span class="a4-author-pill ' + borderCls + '">' + logoHtml + '<span>' + nameTxt + '</span></span>';
+        }
+
+        function buildTopBandHtml() {
+            if (!USE_DECOR_SHEETS) return "";
+            const needTop = Boolean(DECOR_CFG.twoLines || DECOR_CFG.showAuthor);
+            if (!needTop) return "";
+            let metaRow = "";
+            if (DECOR_CFG.showAuthor) {
+                metaRow = '<div class="a4-meta-row">' +
+                    buildAuthorBadgeHtml() +
+                    '<span class="a4-exam-running-title">' + escHtml(EXAM_SHORT_TITLE) + ' • Mã ' + escHtml(EXAM_MA_DE) + '</span>' +
+                '</div>';
+            }
+            const ruleHtml = DECOR_CFG.twoLines ? '<div class="a4-double-rule top-rule"></div>' : "";
+            return '<div class="a4-page-top-band">' + metaRow + ruleHtml + '</div>';
+        }
+
+        function buildBottomBandHtml(pageIdx, totalPages) {
+            if (!USE_DECOR_SHEETS) return "";
+            const needPageNum = DECOR_CFG.showPageNum !== false;
+            const needBottom = Boolean(DECOR_CFG.twoLines || DECOR_CFG.showAuthor || needPageNum);
+            if (!needBottom) return "";
+            const ruleHtml = DECOR_CFG.twoLines ? '<div class="a4-double-rule bottom-rule"></div>' : "";
+            const authorHtml = DECOR_CFG.showAuthor ? buildAuthorBadgeHtml() : '<span></span>';
+            const pageNumHtml = needPageNum
+                ? '<span class="a4-page-num-badge">Trang ' + pageIdx + ' / ' + totalPages + '</span>'
+                : '<span></span>';
+            const metaRow = (DECOR_CFG.showAuthor || needPageNum)
+                ? '<div class="a4-meta-row">' + authorHtml + pageNumHtml + '</div>'
+                : "";
+            return '<div class="a4-page-bottom-band">' + ruleHtml + metaRow + '</div>';
+        }
+
+        function measureDecorBandsHeightPx(cfg) {
+            if (!USE_DECOR_SHEETS) return { topH: 0, bottomH: 0, frameOverheadV: 0 };
+            const pxPerMM = getPxPerMM();
+            const dim = getLogicPageDimensionsMm();
+            const hasBorder = (DECOR_CFG.pageBorderMode && DECOR_CFG.pageBorderMode !== "none");
+            const m = resolveEffectiveMargins(cfg);
+            const fp = resolveFramePaddingMm(m);
+            const borderThicknessV = hasBorder ? (DECOR_CFG.borderStyle === "double" ? 2.5 : 1) : 0;
+            const frameOverheadV = hasBorder ? (((2 * fp.padV) + borderThicknessV) * pxPerMM) : 0;
+
+            const probe = document.createElement("div");
+            probe.style.cssText = "position:fixed; left:-99999px; top:0; visibility:hidden; width:" + Math.max(92, dim.w - 24) + "mm;";
+            probe.innerHTML = buildTopBandHtml() + buildBottomBandHtml(1, 10);
+            document.body.appendChild(probe);
+
+            const topEl = probe.querySelector(".a4-page-top-band");
+            const botEl = probe.querySelector(".a4-page-bottom-band");
+            const topH = topEl ? (topEl.offsetHeight + 5) : 0;
+            const bottomH = botEl ? (botEl.offsetHeight + 4) : 0;
+            document.body.removeChild(probe);
+
+            return { topH, bottomH, frameOverheadV };
+        }
+
+        function getUsableBodyHeightPx(cfg) {
+            const pxPerMM = getPxPerMM();
+            const dim = getLogicPageDimensionsMm();
+            const m = resolveEffectiveMargins(cfg);
+            const { topH, bottomH, frameOverheadV } = measureDecorBandsHeightPx(cfg);
+            const totalSheetH = dim.h * pxPerMM;
+            return Math.max(150, totalSheetH - ((m.top + m.bottom) * pxPerMM) - frameOverheadV - topH - bottomH - 4);
+        }
+
+        function clampOversizedStagingImages(usableBodyH) {
+            const cards = document.querySelectorAll("#exam-doc-page .doc-question-card");
+            cards.forEach(card => {
+                const imgs = card.querySelectorAll(".doc-q-img");
+                if (!imgs || imgs.length === 0) return;
+
+                const maxAllowedCardH = usableBodyH - 10;
+                let guard = 0;
+                while (card.offsetHeight > maxAllowedCardH && guard < 12) {
+                    const excess = card.offsetHeight - maxAllowedCardH;
+                    const stepReduce = Math.max(10, Math.ceil(excess / imgs.length) + 4);
+                    let changed = false;
+                    imgs.forEach(img => {
+                        if (img.style.display === "none") return;
+                        const curRect = img.getBoundingClientRect();
+                        const curH = curRect.height || img.offsetHeight || 150;
+                        const curW = curRect.width || img.offsetWidth || 200;
+                        const nextH = Math.max(46, curH - stepReduce);
+                        if (nextH < curH) {
+                            if (curW > 0 && curH > 0) {
+                                const nextW = Math.max(36, Math.round(curW * (nextH / curH)));
+                                img.style.width = nextW + "px";
+                                img.style.height = "auto";
+                                img.style.maxHeight = "none";
+                            } else {
+                                img.style.maxHeight = nextH + "px";
+                            }
+                            changed = true;
+                        }
+                    });
+                    if (!changed) break;
+                    guard++;
+                }
+            });
+        }
+
+        function getOrderedFlowBlocks() {
+            const pageEl = document.getElementById("exam-doc-page");
+            if (!pageEl) return [];
+            const blocks = [];
+            Array.from(pageEl.children).forEach(ch => {
+                if (ch.id === "exam-questions-content") {
+                    Array.from(ch.children).forEach(qChild => blocks.push(qChild));
+                } else {
+                    blocks.push(ch);
+                }
+            });
+            return blocks;
+        }
+
+        function paginateBlocksIntoPageGroups(cfg) {
+            const usableBodyH = getUsableBodyHeightPx(cfg);
+            clampOversizedStagingImages(usableBodyH);
+
+            const blocks = getOrderedFlowBlocks();
+            const pages = [];
+            let curPage = [];
+            let curUsedH = 0;
+
+            for (let i = 0; i < blocks.length; i++) {
+                const el = blocks[i];
+                const cs = getComputedStyle(el);
+                const h = el.offsetHeight + (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0);
+
+                if (curPage.length > 0 && (curUsedH + h > usableBodyH)) {
+                    const lastInPage = curPage[curPage.length - 1];
+                    if (lastInPage && lastInPage.classList && lastInPage.classList.contains("part-header-box") && curPage.length > 1) {
+                        const popped = curPage.pop();
+                        pages.push(curPage);
+                        const popCs = getComputedStyle(popped);
+                        const popH = popped.offsetHeight + (parseFloat(popCs.marginTop) || 0) + (parseFloat(popCs.marginBottom) || 0);
+                        curPage = [popped, el];
+                        curUsedH = popH + h;
+                    } else {
+                        pages.push(curPage);
+                        curPage = [el];
+                        curUsedH = h;
+                    }
+                } else {
+                    curPage.push(el);
+                    curUsedH += h;
+                }
+            }
+            if (curPage.length > 0) pages.push(curPage);
+            return { pages, usableBodyH };
+        }
+
+        function measureContentBottomOffset(bodySlot) {
+            const children = Array.from(bodySlot.children);
+            if (children.length === 0) return 0;
+            const bodyTop = bodySlot.getBoundingClientRect().top;
+            const lastEl = children[children.length - 1];
+            return lastEl.getBoundingClientRect().bottom - bodyTop;
+        }
+
+        function ensureImagesInsidePageBounds(bodySlot, availH) {
+            const imgs = bodySlot.querySelectorAll(".doc-q-img");
+            imgs.forEach(img => {
+                if (img.style.display === "none") return;
+                const colParent = img.closest(".col-left-40, .doc-img-container");
+                if (colParent) {
+                    const maxW = colParent.clientWidth;
+                    if (maxW > 20 && img.getBoundingClientRect().width > maxW + 1) {
+                        img.style.width = Math.floor(maxW) + "px";
+                        img.style.height = "auto";
+                        img.style.maxHeight = "none";
+                    }
+                }
+            });
+
+            let guard = 0;
+            while (measureContentBottomOffset(bodySlot) > availH && guard < 14) {
+                const curOverflow = measureContentBottomOffset(bodySlot) - availH;
+                const pageImgs = Array.from(bodySlot.querySelectorAll(".doc-q-img")).filter(im => im.style.display !== "none" && im.offsetHeight > 50);
+                if (pageImgs.length === 0) break;
+                let tallest = pageImgs[0];
+                pageImgs.forEach(im => { if (im.offsetHeight > tallest.offsetHeight) tallest = im; });
+
+                const curRect = tallest.getBoundingClientRect();
+                const curH = curRect.height || tallest.offsetHeight || 120;
+                const curW = curRect.width || tallest.offsetWidth || 160;
+                const step = Math.max(8, Math.ceil(curOverflow) + 4);
+                const nextH = Math.max(46, curH - step);
+                if (curW > 0 && curH > 0) {
+                    tallest.style.width = Math.max(34, Math.round(curW * (nextH / curH))) + "px";
+                    tallest.style.height = "auto";
+                    tallest.style.maxHeight = "none";
+                } else {
+                    tallest.style.maxHeight = nextH + "px";
+                }
+                guard++;
+            }
+        }
+
+        function justifySinglePageBody(bodySlot, isLastPage) {
+            const availH = bodySlot.clientHeight || 0;
+            if (availH <= 0) return;
+
+            ensureImagesInsidePageBounds(bodySlot, availH);
+
+            const children = Array.from(bodySlot.children);
+            if (children.length === 0) return;
+
+            let usedH = measureContentBottomOffset(bodySlot);
+            let slack = availH - usedH;
+
+            if (slack < -0.5) {
+                let shrinkGuard = 0;
+                while (measureContentBottomOffset(bodySlot) > availH && shrinkGuard < 24) {
+                    let shrunkAny = false;
+                    for (let i = 0; i < children.length; i++) {
+                        const el = children[i];
+                        const curMb = parseFloat(getComputedStyle(el).marginBottom) || 0;
+                        if (curMb > 1) {
+                            el.style.marginBottom = Math.max(0, curMb - 1.5) + "px";
+                            shrunkAny = true;
+                        }
+                    }
+                    if (!shrunkAny) break;
+                    shrinkGuard++;
+                }
+                return;
+            }
+
+            if (!isJustifyEnabled || slack <= 4) return;
+
+            const fillRatio = usedH / availH;
+            const shouldFillFull = !isLastPage || (fillRatio >= 0.42);
+            const targetFillSlack = shouldFillFull
+                ? Math.max(0, slack - 2)
+                : Math.min(slack * 0.28, Math.max(0, children.length - 1) * 14);
+
+            if (targetFillSlack <= 3) return;
+
+            if (EXPORT_MODE === "blank_below" || EXPORT_MODE === "two_col_40_60") {
+                const dotsWraps = Array.from(bodySlot.querySelectorAll(".pdf-dots-wrap"));
+                if (dotsWraps.length > 0) {
+                    const maxHAfterDots = usedH + targetFillSlack * 0.48;
+                    const lvlWeight = { vdc: 4, vdt: 3, th: 2, nb: 1 };
+                    const sortedWraps = [...dotsWraps].sort((a, b) => {
+                        const ca = a.closest(".doc-question-card");
+                        const cb = b.closest(".doc-question-card");
+                        const wa = lvlWeight[(ca && ca.dataset.level) || "nb"] || 1;
+                        const wb = lvlWeight[(cb && cb.dataset.level) || "nb"] || 1;
+                        return wb - wa;
+                    });
+
+                    let addedGuard = 0;
+                    while (measureContentBottomOffset(bodySlot) < maxHAfterDots && addedGuard < 20) {
+                        let addedInRound = false;
+                        for (let i = 0; i < sortedWraps.length; i++) {
+                            const w = sortedWraps[i];
+                            const line = document.createElement("div");
+                            line.className = "pdf-dot-line";
+                            w.appendChild(line);
+                            if (measureContentBottomOffset(bodySlot) > availH - 4) {
+                                w.removeChild(line);
+                                return;
+                            }
+                            addedInRound = true;
+                            if (measureContentBottomOffset(bodySlot) >= maxHAfterDots) break;
+                        }
+                        if (!addedInRound) break;
+                        addedGuard++;
+                    }
+                }
+            }
+
+            const remUsed = measureContentBottomOffset(bodySlot);
+            const remSlack = availH - remUsed;
+            if (remSlack <= 2) return;
+
+            const finalTarget = shouldFillFull
+                ? Math.max(0, remSlack - 2)
+                : Math.min(remSlack * 0.28, Math.max(0, children.length - 1) * 12);
+
+            if (finalTarget <= 2) return;
+
+            const gapTargets = [];
+            for (let i = 0; i < children.length - 1; i++) {
+                const el = children[i];
+                const weight = (el.classList && el.classList.contains("part-header-box")) ? 0.25 : 1.0;
+                gapTargets.push({ el, weight });
+            }
+
+            const totalWeight = gapTargets.reduce((s, item) => s + item.weight, 0);
+            if (totalWeight > 0) {
+                gapTargets.forEach(item => {
+                    const curMb = parseFloat(getComputedStyle(item.el).marginBottom) || 0;
+                    const extra = (finalTarget * item.weight) / totalWeight;
+                    item.el.style.marginBottom = (curMb + extra).toFixed(2) + "px";
+                });
+            }
+
+            let safeGuard = 0;
+            while (measureContentBottomOffset(bodySlot) > availH && safeGuard < 25) {
+                for (let i = 0; i < gapTargets.length; i++) {
+                    const el = gapTargets[i].el;
+                    const curMb = parseFloat(getComputedStyle(el).marginBottom) || 0;
+                    if (curMb > 1) {
+                        el.style.marginBottom = Math.max(0, curMb - 1) + "px";
+                    }
+                }
+                safeGuard++;
+            }
+        }
+
+        function createBlankFillerSheet() {
+            const filler = document.createElement("div");
+            filler.className = "a4-sheet is-blank-filler border-mode-none";
+            return filler;
+        }
+
+        function assemblePairedLandscapeSheets(output, sheetList) {
+            const showCenterGuide = !(USE_DECOR_SHEETS && DECOR_CFG.pageBorderMode === "alt3");
+            const pairedSheets = [];
+
+            if (currentPaperLayout === "a4_2up") {
+                for (let i = 0; i < sheetList.length; i += 2) {
+                    const wrap = document.createElement("div");
+                    wrap.className = "a4-landscape-sheet" + (showCenterGuide ? " has-center-guide" : "");
+                    wrap.appendChild(sheetList[i]);
+                    wrap.appendChild(sheetList[i + 1] ? sheetList[i + 1] : createBlankFillerSheet());
+                    pairedSheets.push(wrap);
+                }
+            } else if (currentPaperLayout === "a4_booklet") {
+                const n = sheetList.length;
+                const P = Math.max(4, Math.ceil(n / 4) * 4);
+                const padded = [...sheetList];
+                while (padded.length < P) padded.push(createBlankFillerSheet());
+
+                const pairCount = P / 4;
+                for (let k = 0; k < pairCount; k++) {
+                    const front = document.createElement("div");
+                    front.className = "a4-landscape-sheet" + (showCenterGuide ? " has-center-guide" : "");
+                    front.appendChild(padded[P - 2 * k - 1]);
+                    front.appendChild(padded[2 * k]);
+                    pairedSheets.push(front);
+
+                    const back = document.createElement("div");
+                    back.className = "a4-landscape-sheet" + (showCenterGuide ? " has-center-guide" : "");
+                    back.appendChild(padded[2 * k + 1]);
+                    back.appendChild(padded[P - 2 * k - 2]);
+                    pairedSheets.push(back);
+                }
+            }
+
+            output.innerHTML = "";
+            pairedSheets.forEach(ps => output.appendChild(ps));
+            return pairedSheets.length;
+        }
+
+        function buildSheetsFromCurrentCfg(cfg) {
+            const output = document.getElementById("a4-sheets-output");
+            const staging = document.getElementById("exam-doc-page");
+            if (!output || !staging) return { logicPages: 1, physicalSheets: 1 };
+
+            staging.classList.add("is-staging-hidden");
+            const { pages: pageGroups } = paginateBlocksIntoPageGroups(cfg);
+            const totalPages = Math.max(1, pageGroups.length);
+
+            const bModeClass = USE_DECOR_SHEETS ? ("border-mode-" + (DECOR_CFG.pageBorderMode || "none")) : "border-mode-none";
+            const bStyleClass = USE_DECOR_SHEETS ? ("border-style-" + (DECOR_CFG.borderStyle || "double")) : "border-style-none";
+            const wmText = escHtml((DECOR_CFG.authorName || "").trim() || EXAM_SHORT_TITLE);
+            const wmHtml = (USE_DECOR_SHEETS && DECOR_CFG.watermark) ? '<div class="a4-watermark"><span>' + wmText + '</span></div>' : "";
+
+            output.innerHTML = "";
+            const createdSheets = [];
+
+            pageGroups.forEach((nodes, idx) => {
+                const pageNum = idx + 1;
+                const parityClass = (pageNum % 2 === 1) ? "is-odd" : "is-even";
+
+                const sheet = document.createElement("div");
+                sheet.className = "a4-sheet " + parityClass + " " + bModeClass + " " + bStyleClass;
+                sheet.dataset.page = String(pageNum);
+
+                sheet.innerHTML =
+                    '<div class="a4-frame-outer">' +
+                        '<div class="a4-frame-inner">' +
+                            '<span class="a4-corner c-tl"></span>' +
+                            '<span class="a4-corner c-tr"></span>' +
+                            '<span class="a4-corner c-bl"></span>' +
+                            '<span class="a4-corner c-br"></span>' +
+                            wmHtml +
+                            buildTopBandHtml() +
+                            '<div class="a4-page-body"></div>' +
+                            buildBottomBandHtml(pageNum, totalPages) +
+                        '</div>' +
+                    '</div>';
+
+                const bodySlot = sheet.querySelector(".a4-page-body");
+                nodes.forEach(n => {
+                    bodySlot.appendChild(n.cloneNode(true));
+                });
+
+                output.appendChild(sheet);
+                justifySinglePageBody(bodySlot, pageNum === totalPages);
+                createdSheets.push(sheet);
+            });
+
+            let physicalSheets = totalPages;
+            if (currentPaperLayout === "a4_2up" || currentPaperLayout === "a4_booklet") {
+                physicalSheets = assemblePairedLandscapeSheets(output, createdSheets);
+            }
+
+            return { logicPages: totalPages, physicalSheets };
+        }
+
+        function estimatePagesCount(cfg) {
+            const { pages } = paginateBlocksIntoPageGroups(cfg);
+            return pages.length;
+        }
+
+        function updateTopStatusBadges(resObj, noteText = "") {
+            const estPages = (typeof resObj === "object" && resObj) ? resObj.logicPages : (resObj || 1);
+            const physSheets = (typeof resObj === "object" && resObj) ? resObj.physicalSheets : estPages;
+
+            const pEl = document.getElementById("np-page-stat");
+            const fEl = document.getElementById("np-font-stat");
+            const mEl = document.getElementById("np-margin-stat");
+            const sEl = document.getElementById("np-split-val");
+            const imgValEl = document.getElementById("np-img-scale-val");
+            const newsBtn = document.getElementById("btn-np-newswrap");
+            const jBtn = document.getElementById("btn-np-justify");
+            const lSel = document.getElementById("np-paper-layout");
+
+            const unitName = isSmallPaperLayout() ? "trang A5" : "trang A4";
+
+            if (pEl) {
+                let extraSheetTxt = "";
+                if (currentPaperLayout === "a4_2up") {
+                    extraSheetTxt = " (" + physSheets + " tờ A4 ngang)";
+                } else if (currentPaperLayout === "a4_booklet") {
+                    extraSheetTxt = " (" + (physSheets / 2) + " tờ in 2 mặt)";
+                }
+
+                if (TARGET_PAGES) {
+                    const isExact = (estPages <= TARGET_PAGES);
+                    pEl.className = "np-badge " + (isExact ? "is-ok" : "is-warn");
+                    pEl.textContent = estPages + " / " + TARGET_PAGES + " " + unitName + extraSheetTxt + (noteText ? " (" + noteText + ")" : "");
+                } else {
+                    pEl.className = "np-badge is-ok";
+                    pEl.textContent = estPages + " " + unitName + extraSheetTxt + (isJustifyEnabled ? " • Giàn đều" : "");
+                }
+            }
+            if (fEl) {
+                fEl.textContent = "Cỡ chữ: " + currentFontPt + "pt";
+            }
+            if (mEl && lastAppliedCfg) {
+                const m = resolveEffectiveMargins(lastAppliedCfg);
+                mEl.className = "np-badge" + (HAS_CUSTOM_MARGINS ? " is-ok" : "");
+                mEl.textContent = (m.top === m.bottom && m.top === m.left && m.top === m.right)
+                    ? ("Lề: " + m.top + "mm")
+                    : ("Lề: " + m.top + "-" + m.bottom + "-" + m.left + "-" + m.right + "mm");
+            }
+            if (sEl) {
+                sEl.textContent = currentSplitLeftPct + "%/" + (100 - currentSplitLeftPct) + "%";
+            }
+            if (imgValEl) {
+                imgValEl.textContent = currentImgScaleMode === "custom" ? (currentImgScalePct + "%") : "Theo đề";
+            }
+            if (newsBtn) {
+                newsBtn.textContent = "📰 Chữ trái-Hình phải: " + (isNewsWrapActive ? "BẬT" : "TẮT");
+                newsBtn.classList.toggle("is-off", !isNewsWrapActive);
+            }
+            if (jBtn) {
+                jBtn.textContent = isJustifyEnabled ? "📐 Giàn đều: BẬT" : "📐 Giàn đều: TẮT";
+                jBtn.classList.toggle("is-off", !isJustifyEnabled);
+            }
+            if (lSel && lSel.value !== currentPaperLayout) {
+                lSel.value = currentPaperLayout;
+            }
+        }
+
+        function getDefaultFontForCurrentPaper() {
+            if (REQUESTED_FONT_PT) return REQUESTED_FONT_PT;
+            return isSmallPaperLayout() ? 8.8 : ${DEFAULT_FONT_PT};
+        }
+
+        function getBaseConfigForCurrentState() {
+            const defaultFont = getDefaultFontForCurrentPaper();
+            if (isNewsWrapActive && EXPORT_MODE !== "two_col_40_60") {
+                return {
+                    fontPt: defaultFont,
+                    lineHeight: isSmallPaperLayout() ? 1.28 : 1.34,
+                    qGap: isSmallPaperLayout() ? 5 : 7,
+                    imgMaxH: 195,
+                    dotH: isSmallPaperLayout() ? 14 : 17,
+                    headerPad: isSmallPaperLayout() ? 3 : 5,
+                    partGap: isSmallPaperLayout() ? 5 : 7,
+                    logoSize: 46,
+                    marginV: 12,
+                    marginH: 12,
+                    lineRatio: 1
+                };
+            }
+            return {
+                fontPt: defaultFont,
+                lineHeight: isSmallPaperLayout() ? 1.32 : 1.42,
+                qGap: isSmallPaperLayout() ? 7 : 10,
+                imgMaxH: 205,
+                dotH: isSmallPaperLayout() ? 14 : 17,
+                headerPad: isSmallPaperLayout() ? 4 : 6,
+                partGap: isSmallPaperLayout() ? 6 : 10,
+                logoSize: 48,
+                marginV: 12,
+                marginH: 12,
+                lineRatio: 1
+            };
+        }
+
+        function fitDocumentToTargetPages() {
+            const defaultFont = getDefaultFontForCurrentPaper();
+            if (!TARGET_PAGES) {
+                const baseCfg = getBaseConfigForCurrentState();
+                applyLayoutParams(baseCfg);
+                const res = buildSheetsFromCurrentCfg(baseCfg);
+                updateTopStatusBadges(res);
+                return res.logicPages;
+            }
+
+            const startFont = defaultFont;
+            const candidates = [];
+
+            const spacingPresets = [
+                { lineHeight: 1.35, qGap: 8, imgMaxH: 195, dotH: 15, headerPad: 5, partGap: 8, logoSize: 46, marginV: 11, marginH: 11, lineRatio: 1.0 },
+                { lineHeight: 1.26, qGap: 6, imgMaxH: 170, dotH: 13.5, headerPad: 4, partGap: 6, logoSize: 42, marginV: 9,  marginH: 9,  lineRatio: 0.9 },
+                { lineHeight: 1.18, qGap: 4, imgMaxH: 145, dotH: 12.5, headerPad: 3, partGap: 5, logoSize: 38, marginV: 7,  marginH: 8,  lineRatio: 0.8 },
+                { lineHeight: 1.12, qGap: 3, imgMaxH: 120, dotH: 11, headerPad: 2, partGap: 4, logoSize: 34, marginV: 6, marginH: 7, lineRatio: 0.7 }
+            ];
+            spacingPresets.forEach(sp => candidates.push({ fontPt: startFont, ...sp }));
+
+            for (let f = Math.round((startFont - 0.5) * 10) / 10; f >= 6.4; f = Math.round((f - 0.4) * 10) / 10) {
+                candidates.push({
+                    fontPt: f,
+                    lineHeight: f >= 9 ? 1.22 : 1.12,
+                    qGap: f >= 9 ? 5 : 3,
+                    imgMaxH: f >= 9 ? 150 : 112,
+                    dotH: f >= 9 ? 13 : 10.5,
+                    headerPad: 3,
+                    partGap: 5,
+                    logoSize: f >= 9 ? 38 : 34,
+                    marginV: f >= 9 ? 8 : 6,
+                    marginH: f >= 9 ? 8 : 7,
+                    lineRatio: f >= 9 ? 0.82 : 0.65
+                });
+            }
+
+            let chosen = candidates[candidates.length - 1];
+            let estPages = 999;
+
+            for (let i = 0; i < candidates.length; i++) {
+                applyLayoutParams(candidates[i]);
+                estPages = estimatePagesCount(candidates[i]);
+                chosen = candidates[i];
+                if (estPages <= TARGET_PAGES) {
+                    break;
+                }
+            }
+
+            if (estPages < TARGET_PAGES) {
+                const looseCfg = {
+                    fontPt: REQUESTED_FONT_PT ? Math.max(REQUESTED_FONT_PT, 10.5) : (isSmallPaperLayout() ? 9.8 : 11.5),
+                    lineHeight: 1.56,
+                    qGap: 14,
+                    imgMaxH: 230,
+                    dotH: 18,
+                    headerPad: 8,
+                    partGap: 12,
+                    logoSize: 50,
+                    marginV: 12,
+                    marginH: 12,
+                    lineRatio: 1.2
+                };
+                applyLayoutParams(looseCfg);
+                const looseEst = estimatePagesCount(looseCfg);
+                if (looseEst <= TARGET_PAGES) {
+                    chosen = looseCfg;
+                    estPages = looseEst;
+                } else {
+                    applyLayoutParams(chosen);
+                }
+            }
+
+            const finalRes = buildSheetsFromCurrentCfg(chosen);
+
+            const note = (REQUESTED_FONT_PT && chosen.fontPt < REQUESTED_FONT_PT)
+                ? "Co từ " + REQUESTED_FONT_PT + "pt -> " + chosen.fontPt + "pt"
+                : "";
+            updateTopStatusBadges(finalRes, note);
+            return finalRes.logicPages;
+        }
+
+        function manualStepFont(delta) {
+            const nextPt = Math.max(6.2, Math.min(18, Math.round((currentFontPt + delta) * 10) / 10));
+            const baseCfg = lastAppliedCfg ? { ...lastAppliedCfg, fontPt: nextPt } : {
+                ...getBaseConfigForCurrentState(),
+                fontPt: nextPt,
+                marginV: TARGET_PAGES ? 8 : 12,
+                marginH: TARGET_PAGES ? 8 : 12
+            };
+            applyLayoutParams(baseCfg);
+            const res = buildSheetsFromCurrentCfg(baseCfg);
+            updateTopStatusBadges(res, "Chỉnh tay");
+        }
+
+        function stepExportImgScale(delta) {
+            const base = (currentImgScaleMode === "custom") ? currentImgScalePct : 100;
+            currentImgScaleMode = "custom";
+            currentImgScalePct = Math.max(30, Math.min(200, base + delta));
+            const cfg = lastAppliedCfg || getBaseConfigForCurrentState();
+            applyLayoutParams(cfg);
+            const res = buildSheetsFromCurrentCfg(cfg);
+            updateTopStatusBadges(res, "Ảnh " + currentImgScalePct + "%");
+        }
+
+        function resetExportImgScaleLive() {
+            currentImgScaleMode = "auto";
+            currentImgScalePct = 100;
+            const cfg = lastAppliedCfg || getBaseConfigForCurrentState();
+            applyLayoutParams(cfg);
+            const res = buildSheetsFromCurrentCfg(cfg);
+            updateTopStatusBadges(res);
+        }
+
+        function toggleNewsWrapLive() {
+            if (EXPORT_MODE === "two_col_40_60") return;
+            isNewsWrapActive = !isNewsWrapActive;
+            fitDocumentToTargetPages();
+        }
+
+        function setSplitRatioExact(newLeftPct) {
+            currentSplitLeftPct = Math.max(25, Math.min(75, parseInt(newLeftPct, 10) || 40));
+            const hdrMode = document.getElementById("hdr-mode-label");
+            if (hdrMode && EXPORT_MODE === "two_col_40_60") {
+                hdrMode.textContent = "ĐỀ THI 2 CỘT (" + currentSplitLeftPct + "% ĐỀ | " + (100 - currentSplitLeftPct) + "% BÀI LÀM)";
+            }
+            const cfg = lastAppliedCfg || getBaseConfigForCurrentState();
+            applyLayoutParams(cfg);
+            const res = buildSheetsFromCurrentCfg(cfg);
+            updateTopStatusBadges(res, "2 cột " + currentSplitLeftPct + "/" + (100 - currentSplitLeftPct));
+        }
+
+        function stepSplitRatio(delta) {
+            setSplitRatioExact(currentSplitLeftPct + delta);
+        }
+
+        function changePaperLayoutLive(newLayout) {
+            currentPaperLayout = newLayout || "a4_portrait";
+            fitDocumentToTargetPages();
+        }
+
+        function toggleJustifyMode() {
+            isJustifyEnabled = !isJustifyEnabled;
+            const cfg = lastAppliedCfg || getBaseConfigForCurrentState();
+            applyLayoutParams(cfg);
+            const res = buildSheetsFromCurrentCfg(cfg);
+            updateTopStatusBadges(res);
+        }
+
+        function waitAllImagesLoaded(maxWaitMs = 2800) {
+            const imgs = Array.from(document.querySelectorAll("img"));
+            if (imgs.length === 0) return Promise.resolve();
+            return new Promise(resolve => {
+                let done = 0;
+                const finish = () => { if (++done >= imgs.length) resolve(); };
+                imgs.forEach(img => {
+                    if (img.complete) finish();
+                    else {
+                        img.addEventListener("load", finish, { once: true });
+                        img.addEventListener("error", finish, { once: true });
+                    }
+                });
+                setTimeout(resolve, maxWaitMs);
+            });
+        }
+
+        window.addEventListener("load", function() {
+            let started = false;
+            const runAfterTypeset = async () => {
+                if (started) return;
+                started = true;
+                try {
+                    if (window.MathJax && window.MathJax.typesetPromise) {
+                        await window.MathJax.typesetPromise();
+                    }
+                } catch (e) {}
+                await waitAllImagesLoaded(2500);
+                fitDocumentToTargetPages();
+                setTimeout(() => { window.print(); }, 480);
+            };
+
+            const poll = setInterval(() => {
+                if (window.MathJax && window.MathJax.typesetPromise) {
+                    clearInterval(poll);
+                    runAfterTypeset();
+                }
+            }, 150);
+
+            setTimeout(() => {
+                clearInterval(poll);
+                runAfterTypeset();
+            }, 4500);
+        });
+    <\/script>
+</body>
+</html>`);
+        win.document.close();
+    }
+
+    function runPreviewPdfExport(mode, event) {
+        if (event) { event.preventDefault(); event.stopPropagation(); }
+        openPreviewPdfWindow(mode);
+    }
+
+    // Xuất các hàm ra window scope
+    window.togglePreviewPdfExporterMenu = togglePreviewPdfExporterMenu;
+    window.closePreviewPdfExporterMenu = closePreviewPdfExporterMenu;
+    window.toggleQbPdfImgScalePanel = toggleQbPdfImgScalePanel;
+    window.setQbExportImgMode = setQbExportImgMode;
+    window.onQbExportImgScaleChange = onQbExportImgScaleChange;
+    window.stepQbExportImgScale = stepQbExportImgScale;
+    window.selectQbExportImgPreset = selectQbExportImgPreset;
+    window.onQbNewsWrapToggleChange = onQbNewsWrapToggleChange;
+    window.onQbPdfPaperLayoutChange = onQbPdfPaperLayoutChange;
+    window.toggleQbPdfSplitPanel = toggleQbPdfSplitPanel;
+    window.selectQbSplitPreset = selectQbSplitPreset;
+    window.onQbSplitRatioChange = onQbSplitRatioChange;
+    window.toggleQbPdfDecorPanel = toggleQbPdfDecorPanel;
+    window.onQbDecorBorderModeClick = onQbDecorBorderModeClick;
+    window.onQbDecorColorSelect = onQbDecorColorSelect;
+    window.onQbDecorMarginPresetChange = onQbDecorMarginPresetChange;
+    window.onQbDecorMarginInputChange = onQbDecorMarginInputChange;
+    window.onQbDecorFieldChange = onQbDecorFieldChange;
+    window.onQbPdfPagesSelectChange = onQbPdfPagesSelectChange;
+    window.onQbPdfFontSelectChange = onQbPdfFontSelectChange;
+    window.resetPreviewPdfOptions = resetPreviewPdfOptions;
+    window.runPreviewPdfExport = runPreviewPdfExport;
+})();
