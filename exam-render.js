@@ -1,7 +1,10 @@
 // =========================================================
-// FILE: exam-render.js (BẢN FIX ĐỒNG BỘ ẢNH 4 PHẦN VÀ HIỂN THỊ CHUẨN XÁC)
-// ĐÃ SỬA: XỬ LÝ TẬN GỐC LỖI LATEX CENTER/TABULAR, BỌC CHUỖI AN TOÀN CHO q.id DẠNG qb_...,
-// VÀ ĐỒNG BỘ ĐÁP ÁN AN TOÀN CHO CẢ CHUỘT, CẢM ỨNG & BÀN PHÍM
+// FILE: exam-render.js (BẢN FIX ĐỒNG BỘ ẢNH 4 PHẦN VÀ HIỂN THỊ BẢNG CHUẨN ĐẸP)
+// ĐÃ SỬA:
+// - ĐỒNG BỘ BỘ DỰNG & CHUẨN HÓA BẢNG THỐNG KÊ GIỐNG 100% NGÂN HÀNG ĐỀ
+//   (HTML <table>, LaTeX \begin{tabular}, Markdown |...|, Mẫu số liệu gạch đầu dòng)
+// - BỌC KHUNG CUỘN NGANG CHỐNG VỠ CỘT TRÊN ĐIỆN THOẠI & BẢO VỆ KHỎI white-space: pre-line
+// - BẢO LƯU 100% CHẤM ĐIỂM, UPLOAD ẢNH ADMIN, PADLET, DRIVE, PALETTE 4 PHẦN
 // =========================================================
 
 function isPart4Question(q) {
@@ -19,24 +22,527 @@ function isPart4Question(q) {
     return false;
 }
 
-function formatQuestionText(text) {
+// =========================================================
+// BỘ CHUẨN HÓA BẢNG THỐNG KÊ / SỐ LIỆU ĐỒNG BỘ VỚI NGÂN HÀNG ĐỀ
+// =========================================================
+function cleanExamCellLatexTextOutsideMath(rawCell) {
+    if (!rawCell) return "";
+    let s = String(rawCell).trim();
+    const mathTokens = [];
+    s = s.replace(/\$\$[\s\S]*?\$\$|\$[^$\r\n]*?\$/g, (m) => {
+        const tok = `__EXM_${mathTokens.length}__`;
+        mathTokens.push(m);
+        return tok;
+    });
+    s = s.replace(/\\textbf\{([^{}]*)\}/g, "<b>$1</b>");
+    s = s.replace(/\\textit\{([^{}]*)\}/g, "<i>$1</i>");
+    s = s.replace(/\\text\{([^{}]*)\}/g, "$1");
+    s = s.replace(/\\mathrm\{([^{}]*)\}/g, "$1");
+    s = s.replace(/\\centering\b/g, "");
+    s = s.replace(/\s+/g, " ").trim();
+    return s.replace(/__EXM_(\d+)__/g, (_, i) => mathTokens[Number(i)] || "");
+}
+
+function splitExamLatexRowCellsSafe(rowStr) {
+    const cells = [];
+    let cur = "";
+    let braceDepth = 0;
+    let inDollar = false;
+    for (let i = 0; i < rowStr.length; i++) {
+        const ch = rowStr[i];
+        const prev = i > 0 ? rowStr[i - 1] : "";
+        if (ch === "\\" && i + 1 < rowStr.length) {
+            cur += ch + rowStr[i + 1];
+            i++;
+            continue;
+        }
+        if (ch === "$" && prev !== "\\") {
+            inDollar = !inDollar;
+            cur += ch;
+            continue;
+        }
+        if (!inDollar) {
+            if (ch === "{") braceDepth++;
+            else if (ch === "}" && braceDepth > 0) braceDepth--;
+            else if (ch === "&" && braceDepth === 0) {
+                cells.push(cur.trim());
+                cur = "";
+                continue;
+            }
+        }
+        cur += ch;
+    }
+    cells.push(cur.trim());
+    return cells;
+}
+
+function splitExamLatexTableRowsSafe(bodyStr) {
+    const rows = [];
+    let cur = "";
+    let braceDepth = 0;
+    let envDepth = 0;
+    for (let i = 0; i < bodyStr.length; i++) {
+        if (bodyStr.startsWith("\\begin{", i)) envDepth++;
+        else if (bodyStr.startsWith("\\end{", i) && envDepth > 0) envDepth--;
+
+        const ch = bodyStr[i];
+        if (ch === "{") braceDepth++;
+        else if (ch === "}" && braceDepth > 0) braceDepth--;
+
+        if (ch === "\\" && bodyStr[i + 1] === "\\" && braceDepth === 0 && envDepth === 0) {
+            rows.push(cur.trim());
+            cur = "";
+            i++;
+            if (bodyStr[i + 1] === "[") {
+                const closeBr = bodyStr.indexOf("]", i + 1);
+                if (closeBr !== -1 && closeBr - i < 16) i = closeBr;
+            }
+            continue;
+        }
+        cur += ch;
+    }
+    if (cur.trim()) rows.push(cur.trim());
+    return rows;
+}
+
+function parseExamLatexTabularColAligns(colSpec) {
+    const aligns = [];
+    const s = String(colSpec || "");
+    for (let i = 0; i < s.length; i++) {
+        const ch = s[i];
+        if (ch === "{") {
+            let depth = 1;
+            while (i + 1 < s.length && depth > 0) {
+                i++;
+                if (s[i] === "{") depth++;
+                else if (s[i] === "}") depth--;
+            }
+            continue;
+        }
+        if (ch === "l") aligns.push("left");
+        else if (ch === "r") aligns.push("right");
+        else if (ch === "c" || ch === "p" || ch === "m" || ch === "b" || ch === "X") aligns.push("center");
+    }
+    return aligns;
+}
+
+function convertExamLatexTabularToHtmlTable(text) {
+    if (!text || !/\\begin\{tabular\}/i.test(text)) return text;
+    let out = String(text);
+
+    out = out.replace(/\$\$\s*(\\begin\{tabular\}[\s\S]*?\\end\{tabular\})\s*\$\$/gi, "$1");
+    out = out.replace(/\\\[\s*(\\begin\{tabular\}[\s\S]*?\\end\{tabular\})\s*\\\]/gi, "$1");
+
+    let idx = 0;
+    let result = "";
+    while (idx < out.length) {
+        const startPos = out.slice(idx).search(/\\begin\{tabular\}/i);
+        if (startPos === -1) {
+            result += out.slice(idx);
+            break;
+        }
+        const absStart = idx + startPos;
+        result += out.slice(idx, absStart);
+
+        let cursor = absStart + "\\begin{tabular}".length;
+        while (cursor < out.length && /\s/.test(out[cursor])) cursor++;
+        if (out[cursor] === "[") {
+            const endOpt = out.indexOf("]", cursor);
+            if (endOpt !== -1) cursor = endOpt + 1;
+        }
+        while (cursor < out.length && /\s/.test(out[cursor])) cursor++;
+
+        let colSpec = "";
+        if (out[cursor] === "{") {
+            let depth = 1;
+            const specStart = cursor + 1;
+            while (cursor + 1 < out.length && depth > 0) {
+                cursor++;
+                if (out[cursor] === "{") depth++;
+                else if (out[cursor] === "}") depth--;
+            }
+            colSpec = out.slice(specStart, cursor);
+            cursor++;
+        }
+
+        const endTagRel = out.slice(cursor).search(/\\end\{tabular\}/i);
+        if (endTagRel === -1) {
+            result += out.slice(absStart);
+            break;
+        }
+        const bodyRaw = out.slice(cursor, cursor + endTagRel);
+        idx = cursor + endTagRel + "\\end{tabular}".length;
+
+        const aligns = parseExamLatexTabularColAligns(colSpec);
+        const rawRows = splitExamLatexTableRowsSafe(bodyRaw);
+        const parsedRows = [];
+
+        rawRows.forEach(r => {
+            let rowClean = r
+                .replace(/\\(?:hline|toprule|midrule|bottomrule)\b/gi, "")
+                .replace(/\\cline\{[^{}]*\}/gi, "")
+                .replace(/\\noalign\{[^{}]*\}/gi, "")
+                .trim();
+            if (!rowClean) return;
+            const cells = splitExamLatexRowCellsSafe(rowClean);
+            if (cells.length > 0 && cells.some(c => c !== "")) {
+                parsedRows.push(cells);
+            }
+        });
+
+        if (parsedRows.length === 0) {
+            result += out.slice(absStart, idx);
+            continue;
+        }
+
+        let html = `<div class="exam-table-scroll qb-table-scroll"><table class="qb-data-table">`;
+        parsedRows.forEach((cells, rIdx) => {
+            html += "<tr>";
+            cells.forEach((rawCell, cIdx) => {
+                let cellContent = rawCell;
+                let colspanAttr = "";
+                const mcMatch = cellContent.match(/^\\multicolumn\{(\d+)\}\{[^{}]*\}\{([\s\S]*)\}$/);
+                if (mcMatch) {
+                    colspanAttr = ` colspan="${parseInt(mcMatch[1], 10) || 1}"`;
+                    cellContent = mcMatch[2];
+                }
+                const renderedCell = cleanExamCellLatexTextOutsideMath(cellContent);
+                const tag = (rIdx === 0 || cIdx === 0) ? "th" : "td";
+                const align = aligns[cIdx] || (cIdx === 0 ? "left" : "center");
+                const clsAttr = (cIdx === 0) ? ` class="qb-row-label"` : "";
+                const styleAlign = (align && align !== "center" && cIdx > 0) ? ` style="text-align:${align};"` : "";
+                html += `<${tag}${colspanAttr}${clsAttr}${styleAlign}>${renderedCell}</${tag}>`;
+            });
+            html += "</tr>";
+        });
+        html += `</table></div>`;
+        result += html;
+    }
+    return result;
+}
+
+function convertExamMarkdownTablesToHtml(text) {
+    if (!text || !text.includes("|")) return text;
+    const lines = String(text).split(/\r?\n/);
+    const out = [];
+    let i = 0;
+
+    const parseMdRow = (line) => {
+        let trimmed = line.trim();
+        if (trimmed.startsWith("|")) trimmed = trimmed.slice(1);
+        if (trimmed.endsWith("|")) trimmed = trimmed.slice(0, -1);
+        return trimmed.split("|").map(c => c.trim());
+    };
+    const isMdSepLine = (line) => {
+        const t = line.trim();
+        if (!t.includes("|") || !t.includes("-")) return false;
+        return /^[\|\s:\-]+$/.test(t) && parseMdRow(t).every(cell => /^:?-{2,}:?$/.test(cell) || cell === "");
+    };
+
+    while (i < lines.length) {
+        if (i + 1 < lines.length && lines[i].includes("|") && isMdSepLine(lines[i + 1])) {
+            const headers = parseMdRow(lines[i]);
+            if (headers.length >= 2) {
+                const bodyRows = [];
+                let j = i + 2;
+                while (j < lines.length && lines[j].trim().includes("|") && !isMdSepLine(lines[j])) {
+                    bodyRows.push(parseMdRow(lines[j]));
+                    j++;
+                }
+                let html = `<div class="exam-table-scroll qb-table-scroll"><table class="qb-data-table"><tr>`;
+                headers.forEach((h, cIdx) => {
+                    html += `<th${cIdx === 0 ? ' class="qb-row-label"' : ""}>${h}</th>`;
+                });
+                html += `</tr>`;
+                bodyRows.forEach(row => {
+                    html += `<tr>`;
+                    for (let cIdx = 0; cIdx < headers.length; cIdx++) {
+                        const val = row[cIdx] !== undefined ? row[cIdx] : "";
+                        html += cIdx === 0 ? `<th class="qb-row-label">${val}</th>` : `<td>${val}</td>`;
+                    }
+                    html += `</tr>`;
+                });
+                html += `</table></div>`;
+                out.push(html);
+                i = j;
+                continue;
+            }
+        }
+        out.push(lines[i]);
+        i++;
+    }
+    return out.join("\n");
+}
+
+function inferExamGroupedTableHeaders(contextBefore, commonUnit, intervals) {
+    const ctx = String(contextBefore || "").slice(-260).toLowerCase();
+    let row1 = "Nhóm";
+    if (/chiều cao/.test(ctx)) {
+        const unit = /\bcm\b/.test(ctx) ? " ($\\text{cm}$)" : (/\bm\b/.test(ctx) ? " ($\\text{m}$)" : "");
+        row1 = "Chiều cao" + unit;
+    } else if (/cân nặng/.test(ctx)) {
+        const hasKgInIntervals = intervals.some(iv => /kg/i.test(iv));
+        const unit = (!hasKgInIntervals && /\b(kg|kilôgam|kilogram)\b/i.test(ctx)) ? " ($\\text{kg}$)" : "";
+        row1 = "Cân nặng" + unit;
+    } else if (/tuổi/.test(ctx)) {
+        row1 = /khoảng tuổi/.test(ctx) ? "Khoảng tuổi" : "Nhóm tuổi";
+    } else if (/thời gian/.test(ctx)) {
+        const hasUnitInIntervals = intervals.some(iv => /(phút|giờ)/i.test(iv));
+        let unit = "";
+        if (!hasUnitInIntervals) {
+            if (/phút/.test(ctx)) unit = " (phút)";
+            else if (/giờ/.test(ctx)) unit = " (giờ)";
+        }
+        row1 = "Thời gian" + unit;
+    } else if (/chi phí|tiền/.test(ctx)) {
+        const unit = /triệu đồng/.test(ctx) ? " (triệu đồng)" : (/nghìn đồng/.test(ctx) ? " (nghìn đồng)" : "");
+        row1 = "Chi phí" + unit;
+    } else if (/quãng đường/.test(ctx)) {
+        const unit = /\bkm\b/.test(ctx) ? " ($\\text{km}$)" : "";
+        row1 = "Quãng đường" + unit;
+    } else if (/điểm/.test(ctx)) {
+        row1 = "Điểm";
+    } else if (/thu nhập|lương/.test(ctx)) {
+        row1 = "Thu nhập";
+    } else if (/nhiệt độ/.test(ctx)) {
+        row1 = "Nhiệt độ";
+    }
+
+    let row2 = "Tần số";
+    if (commonUnit) {
+        const capUnit = commonUnit.trim();
+        row2 = /^số\s/i.test(capUnit) ? capUnit : `Số ${capUnit}`;
+    } else if (/bé trai|bé gái|trẻ/.test(ctx)) {
+        row2 = /bé trai/.test(ctx) ? "Số bé trai" : "Số trẻ";
+    } else if (/học sinh/.test(ctx)) {
+        row2 = "Số học sinh";
+    } else if (/học viên/.test(ctx)) {
+        row2 = "Số học viên";
+    } else if (/giáo viên/.test(ctx)) {
+        row2 = "Số giáo viên";
+    } else if (/người/.test(ctx)) {
+        row2 = "Số người";
+    }
+    return { row1, row2 };
+}
+
+function extractExamCommonValueUnit(rawValues) {
+    if (!rawValues || rawValues.length < 2) return { cleanValues: rawValues, unit: "" };
+    const splitItems = rawValues.map(v => {
+        const s = String(v || "").trim().replace(/[.,;]+$/, "");
+        const m = s.match(/^(\$?[^$\s]+\$?)\s+([a-zA-ZÀ-ỹ][a-zA-ZÀ-ỹ\s]{0,24})$/);
+        if (m) return { val: m[1].trim(), unit: m[2].trim() };
+        return { val: s, unit: "" };
+    });
+    const units = splitItems.map(x => x.unit).filter(Boolean);
+    if (units.length >= Math.max(2, Math.ceil(rawValues.length * 0.7))) {
+        const firstU = units[0].toLowerCase();
+        if (units.every(u => u.toLowerCase() === firstU)) {
+            return { cleanValues: splitItems.map(x => x.val), unit: units[0] };
+        }
+    }
+    return { cleanValues: rawValues.map(v => String(v || "").trim().replace(/[.,;]+$/, "")), unit: "" };
+}
+
+function convertExamGroupedBulletsToHtmlTables(text) {
+    if (!text || !/[\[\(][^\]\)\r\n]+;[^\]\)\r\n]+[\]\)]/.test(text)) return text;
+    const lines = String(text).split(/\r?\n/);
+    const out = [];
+    let i = 0;
+
+    const parseMultiPairLine = (line) => {
+        const mLine = line.match(/^\s*[-•*]\s*([^:\r\n]+?)\s*:\s*(.+)$/);
+        if (!mLine) return null;
+        const label = mLine[1].trim();
+        const rest = mLine[2].trim();
+        if (/^\$?\s*[\[\(]/.test(label)) return null;
+        const pairs = [];
+        const pairRe = /(\$?\s*[\[\(][^\]\)\r\n;]+;[^\]\)\r\n]+[\]\)]\s*(?:\\text\{[^{}]*\}\s*\$?|\$)?[^:\r\n;]{0,20}?)\s*:\s*([^;\r\n]+)/g;
+        let pm;
+        while ((pm = pairRe.exec(rest)) !== null) {
+            pairs.push({
+                interval: pm[1].trim(),
+                val: pm[2].trim().replace(/[.,;]+$/, "")
+            });
+        }
+        if (pairs.length < 2) return null;
+        return { label, pairs };
+    };
+
+    const parseSinglePairLine = (line) => {
+        const m = line.match(/^\s*[-•*]\s*(?:Nhóm\s*)?(\$?\s*[\[\(][^\]\)\r\n;]+;[^\]\)\r\n]+[\]\)]\s*(?:\\text\{[^{}]*\}\s*\$?|\$)?[^\r\n:]{0,25}?)\s*:\s*(.+?)\s*$/);
+        if (!m) return null;
+        return { interval: m[1].trim(), rawVal: m[2].trim() };
+    };
+
+    while (i < lines.length) {
+        const firstMulti = parseMultiPairLine(lines[i]);
+        if (firstMulti) {
+            const multiRows = [firstMulti];
+            let j = i + 1;
+            while (j < lines.length) {
+                const nextM = parseMultiPairLine(lines[j]);
+                if (!nextM) break;
+                multiRows.push(nextM);
+                j++;
+            }
+            const firstCols = multiRows[0].pairs.map(p => p.interval);
+            const sameCols = multiRows.every(r =>
+                r.pairs.length === firstCols.length &&
+                r.pairs.every((p, idx) => p.interval.replace(/\s+/g, "") === firstCols[idx].replace(/\s+/g, ""))
+            );
+
+            if (sameCols) {
+                const { row1 } = inferExamGroupedTableHeaders(out.join("\n"), "", firstCols);
+                let html = `<div class="exam-table-scroll qb-table-scroll"><table class="qb-data-table"><tr><th class="qb-row-label">${row1 === "Nhóm" ? "Nhóm / Điểm" : row1}</th>`;
+                firstCols.forEach(c => { html += `<th>${c}</th>`; });
+                html += `</tr>`;
+                multiRows.forEach(r => {
+                    html += `<tr><th class="qb-row-label">${r.label}</th>`;
+                    r.pairs.forEach(p => { html += `<td>${p.val}</td>`; });
+                    html += `</tr>`;
+                });
+                html += `</table></div>`;
+                out.push(html);
+            } else {
+                multiRows.forEach(r => {
+                    let html = `<div class="qb-table-caption">${r.label}</div><div class="exam-table-scroll qb-table-scroll"><table class="qb-data-table"><tr><th class="qb-row-label">Nhóm</th>`;
+                    r.pairs.forEach(p => { html += `<th>${p.interval}</th>`; });
+                    html += `</tr><tr><th class="qb-row-label">Tần số</th>`;
+                    r.pairs.forEach(p => { html += `<td>${p.val}</td>`; });
+                    html += `</tr></table></div>`;
+                    out.push(html);
+                });
+            }
+            i = j;
+            continue;
+        }
+
+        const firstSingle = parseSinglePairLine(lines[i]);
+        if (firstSingle) {
+            const items = [firstSingle];
+            let j = i + 1;
+            while (j < lines.length) {
+                const nextS = parseSinglePairLine(lines[j]);
+                if (!nextS) break;
+                items.push(nextS);
+                j++;
+            }
+            if (items.length >= 2) {
+                const intervals = items.map(x => x.interval);
+                const { cleanValues, unit } = extractExamCommonValueUnit(items.map(x => x.rawVal));
+                const { row1, row2 } = inferExamGroupedTableHeaders(out.join("\n"), unit, intervals);
+
+                let html = `<div class="exam-table-scroll qb-table-scroll"><table class="qb-data-table"><tr><th class="qb-row-label">${row1}</th>`;
+                intervals.forEach(iv => { html += `<th>${iv}</th>`; });
+                html += `</tr><tr><th class="qb-row-label">${row2}</th>`;
+                cleanValues.forEach(v => { html += `<td>${v}</td>`; });
+                html += `</tr></table></div>`;
+                out.push(html);
+                i = j;
+                continue;
+            }
+        }
+
+        out.push(lines[i]);
+        i++;
+    }
+    return out.join("\n");
+}
+
+function normalizeExistingExamTableBlock(rawBlock) {
+    if (!rawBlock || /class\s*=\s*["'][^"']*tf-table/i.test(rawBlock)) return rawBlock;
+    // Loại bỏ xuống dòng giữa các thẻ HTML của bảng để white-space: pre-line không tạo khoảng trắng/ngắt dòng ảo
+    let tbl = String(rawBlock).replace(/>\s*[\r\n]+\s*</g, "><").trim();
+    if (!/class\s*=\s*["'][^"']*qb-data-table/i.test(tbl)) {
+        if (/<table[^>]*\bclass\s*=\s*["']/i.test(tbl)) {
+            tbl = tbl.replace(/(<table[^>]*\bclass\s*=\s*["'])([^"']*)/i, "$1qb-data-table $2");
+        } else {
+            tbl = tbl.replace(/<table\b/i, '<table class="qb-data-table"');
+        }
+    }
+    if (!/class\s*=\s*["'][^"']*(?:qb-table-scroll|exam-table-scroll)/i.test(tbl)) {
+        tbl = `<div class="exam-table-scroll qb-table-scroll">${tbl}</div>`;
+    } else if (!/class\s*=\s*["'][^"']*exam-table-scroll/i.test(tbl)) {
+        tbl = tbl.replace(/(class\s*=\s*["'][^"']*)qb-table-scroll/i, "$1exam-table-scroll qb-table-scroll");
+    }
+    return tbl;
+}
+
+function convertExamTablesToHtml(text) {
     if (!text) return "";
-    
-    // FIX 1: Tự động chuyển đổi các môi trường LaTeX không được MathJax hỗ trợ (center, tabular)
-    let formatted = text.replace(/\\begin\{center\}/gi, '<div style="width:100%; overflow-x:auto; text-align:center; margin: 10px 0; padding-bottom: 5px;">');
-    formatted = formatted.replace(/\\end\{center\}/gi, '</div>');
-    
-    // FIX 2: Xử lý tabular - Tìm toàn bộ khối tabular, gỡ bỏ dấu $ nội bộ để tránh phá vỡ block MathJax $$, sau đó bọc lại
-    formatted = formatted.replace(/\\begin\{tabular\}([\s\S]*?)\\end\{tabular\}/gi, function(match, tabularContent) {
-        // Loại bỏ $, \(, \) bên trong tabular vì toàn bộ bảng đã nằm trong Block Math ($$ ... $$)
-        let cleanContent = tabularContent.replace(/\$/g, '').replace(/\\\(/g, '').replace(/\\\)/g, '');
-        return '$$ \\begin{array}' + cleanContent + '\\end{array} $$';
+    let s = String(text);
+
+    const existingTables = [];
+    s = s.replace(/<div[^>]*class=["'][^"']*(?:qb-table-scroll|exam-table-scroll)[^"']*["'][^>]*>\s*<table[\s\S]*?<\/table>\s*<\/div>|<table[\s\S]*?<\/table>/gi, (m) => {
+        const tok = `__EXM_EXISTING_TBL_${existingTables.length}__`;
+        existingTables.push(normalizeExistingExamTableBlock(m));
+        return tok;
     });
 
-    // Giữ nguyên tính năng làm nổi bật comment //
-    return formatted.replace(/(^|[^:])\/\/\s*([^\r\n<]+)/g, function(match, prefix, content) {
-        return prefix + '<span style="color: #78350f; font-weight: 800;">// ' + content.trim() + '</span>';
+    s = convertExamLatexTabularToHtmlTable(s);
+    s = convertExamMarkdownTablesToHtml(s);
+    s = convertExamGroupedBulletsToHtmlTables(s);
+
+    return s.replace(/__EXM_EXISTING_TBL_(\d+)__/g, (_, i) => existingTables[Number(i)] || "");
+}
+
+function formatExamBoldMarkdownOutsideMath(str) {
+    if (!str || !str.includes("**")) return str;
+    const tokens = [];
+    let s = String(str).replace(/\$\$[\s\S]*?\$\$|\$[^$\r\n]*?\$/g, (m) => {
+        const tok = `__EXM_BOLDMATH_${tokens.length}__`;
+        tokens.push(m);
+        return tok;
     });
+    s = s.replace(/\*\*([^*\r\n]+)\*\*/g, "<b>$1</b>");
+    return s.replace(/__EXM_BOLDMATH_(\d+)__/g, (_, i) => tokens[Number(i)] || "");
+}
+
+function formatExamInlineHtml(text) {
+    if (!text) return "";
+    const str = String(text);
+    const mayHaveTable = str.includes("<table") || str.includes("|") || /\\begin\{(?:tabular|center)\}/i.test(str) || /[\[\(][^\]\)\r\n]+;[^\]\)\r\n]+[\]\)]/.test(str);
+    if (!mayHaveTable && !str.includes("**")) return str;
+
+    let out = convertExamTablesToHtml(str);
+    out = formatExamBoldMarkdownOutsideMath(out);
+    out = out.replace(/\\begin\{center\}/gi, '<div class="exam-center-wrap">');
+    out = out.replace(/\\end\{center\}/gi, "</div>");
+    return out;
+}
+
+function formatQuestionText(text) {
+    if (!text) return "";
+
+    // 1. Dựng và chuẩn hóa mọi dạng bảng (HTML <table>, \begin{tabular}, Markdown |...|, Mẫu ghép nhóm)
+    let prepared = convertExamTablesToHtml(String(text));
+
+    // 2. Bảo vệ toàn bộ khối bảng để xử lý center, **bold** và comment // không làm hỏng HTML bảng
+    const tableBlocks = [];
+    prepared = prepared.replace(/<div[^>]*class=["'][^"']*(?:qb-table-scroll|exam-table-scroll)[^"']*["'][^>]*>\s*<table[\s\S]*?<\/table>\s*<\/div>|<table[\s\S]*?<\/table>|<div[^>]*class=["'][^"']*qb-table-caption[^"']*["'][^>]*>[\s\S]*?<\/div>/gi, (m) => {
+        const tok = `__EXAM_PROTECTED_TBL_${tableBlocks.length}__`;
+        tableBlocks.push(m);
+        return tok;
+    });
+
+    // 3. Chuyển **in đậm** ngoài công thức toán và chuẩn hóa \begin{center}
+    prepared = formatExamBoldMarkdownOutsideMath(prepared);
+    let formatted = prepared.replace(/\\begin\{center\}/gi, '<div class="exam-center-wrap">');
+    formatted = formatted.replace(/\\end\{center\}/gi, "</div>");
+
+    // 4. Làm nổi bật comment // (không đụng tới bảng đã được bảo vệ)
+    formatted = formatted.replace(/(^|[^:])\/\/\s*([^\r\n<]+)/g, function(match, prefix, content) {
+        return prefix + '<span style="color: #78350f; font-weight: 800;">// ' + content.trim() + "</span>";
+    });
+
+    // 5. Loại bỏ 1 dấu xuống dòng sát mép trên/dưới khối bảng để white-space: pre-line không tạo khoảng trắng thừa
+    formatted = formatted
+        .replace(/\r?\n\s*(?=(?:__EXAM_PROTECTED_TBL_\d+__|<div class="exam-center-wrap">))/g, "")
+        .replace(/(?:__EXAM_PROTECTED_TBL_\d+__|<\/div>)\s*\r?\n/g, (m) => m.replace(/\r?\n/g, ""));
+
+    // 6. Trả lại các khối bảng hoàn chỉnh
+    return formatted.replace(/__EXAM_PROTECTED_TBL_(\d+)__/g, (_, i) => tableBlocks[Number(i)] || "");
 }
 
 function escapeRenderJsArg(val) {
@@ -207,7 +713,7 @@ function renderQuizLayout(questions, imageMap) {
                 <div class="q-header"><div class="q-num-badge">${displayIndex}</div><div class="q-content-text">${formatQuestionText(q.question)}</div></div> 
                 ${uploaderHTML}
                 ${imgHTML} 
-                <div class="options-list grid-2"> ${(q.options || []).map((opt, oIdx) => { const L = letters[oIdx] || String.fromCharCode(65 + oIdx); return `<label class="opt-label" id="opt-box-${q.id}-${L}" onclick="selectOption('${safeQId}', '${L}')"> <input type="radio" name="q${q.id}" value="${L}" onchange="selectOption('${safeQId}', '${L}')"> <span class="opt-circle">${L}</span> <span class="opt-text">${opt}</span> </label>`; }).join('')} </div> 
+                <div class="options-list grid-2"> ${(q.options || []).map((opt, oIdx) => { const L = letters[oIdx] || String.fromCharCode(65 + oIdx); return `<label class="opt-label" id="opt-box-${q.id}-${L}" onclick="selectOption('${safeQId}', '${L}')"> <input type="radio" name="q${q.id}" value="${L}" onchange="selectOption('${safeQId}', '${L}')"> <span class="opt-circle">${L}</span> <span class="opt-text">${formatExamInlineHtml(opt)}</span> </label>`; }).join('')} </div> 
             </div>`; 
             displayIndex++; 
         }); 
@@ -243,7 +749,7 @@ function renderQuizLayout(questions, imageMap) {
                     }
                 }
                 
-                rows += `<tr><td><b>${st.id})</b> ${st.statement}</td> <td width="70" align="center"><input type="radio" name="${subKey}" value="Đúng" onchange="onStatementChange('${safeSubKey}')"></td> <td width="70" align="center"><input type="radio" name="${subKey}" value="Sai" onchange="onStatementChange('${safeSubKey}')"></td></tr>`; 
+                rows += `<tr><td><b>${st.id})</b> ${formatExamInlineHtml(st.statement)}</td> <td width="70" align="center"><input type="radio" name="${subKey}" value="Đúng" onchange="onStatementChange('${safeSubKey}')"></td> <td width="70" align="center"><input type="radio" name="${subKey}" value="Sai" onchange="onStatementChange('${safeSubKey}')"></td></tr>`; 
             }); 
             if (q.explanation) {
                 window.SECURE_VAULT.explanations[`q${q.id}`] = q.explanation;
@@ -475,3 +981,4 @@ window.scrollToSection = scrollToSection;
 window.renderQuestionPalette = renderQuestionPalette;
 window.renderQuizLayout = renderQuizLayout;
 window.formatQuestionText = formatQuestionText;
+window.convertExamTablesToHtml = convertExamTablesToHtml;
