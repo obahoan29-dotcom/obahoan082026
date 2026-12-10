@@ -40,6 +40,7 @@ let _isFlushingTabLogs = false;
 window.localOnlineCount = 1; 
 
 const PENDING_TAB_LOGS_KEY = "pending_tab_cheating_logs_v1";
+const RT_CFG_CACHE_TTL_MS = 10 * 60 * 1000; // 10 phút qua safeLocal giảm query lặp
 
 function isMobileInAppBrowser() {
     const ua = navigator.userAgent || navigator.vendor || window.opera || '';
@@ -76,8 +77,8 @@ async function loadRealtimeExamConfig() {
             window.CURRENT_RT_CONFIG = { ...window.CURRENT_RT_CONFIG, ...JSON.parse(rawLocal) };
         }
 
-        const lastCfgFetch = parseInt(safeSession.getItem("rt_cfg_fetched_at") || "0", 10);
-        if (lastCfgFetch > 0 && (Date.now() - lastCfgFetch) < 120000) {
+        const lastCfgFetch = parseInt(safeLocal.getItem("rt_cfg_fetched_at") || safeSession.getItem("rt_cfg_fetched_at") || "0", 10);
+        if (rawLocal && lastCfgFetch > 0 && (Date.now() - lastCfgFetch) < RT_CFG_CACHE_TTL_MS) {
             return;
         }
 
@@ -88,7 +89,9 @@ async function loadRealtimeExamConfig() {
                 window.CURRENT_RT_CONFIG = { ...window.CURRENT_RT_CONFIG, ...data.value };
                 safeLocal.setItem("exam_realtime_config", JSON.stringify(window.CURRENT_RT_CONFIG));
             }
-            safeSession.setItem("rt_cfg_fetched_at", String(Date.now()));
+            const nowStr = String(Date.now());
+            safeLocal.setItem("rt_cfg_fetched_at", nowStr);
+            safeSession.setItem("rt_cfg_fetched_at", nowStr);
         }
     } catch(e) {}
 }
