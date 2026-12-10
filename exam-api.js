@@ -3,6 +3,7 @@
 // QUẢN LÝ KẾT NỐI REALTIME, ĐỒNG BỘ THỜI GIAN, PHÒNG THI & SĨ SỐ
 // TỐI ƯU BĂNG THÔNG SUPABASE & ĐỒNG BỘ CHÍNH XÁC 100% LOG CHUYỂN TAB (RETRY + FALLBACK SCHEMA)
 // ĐÃ FIX: getStorageKey() GẮN KÈM quizId CHỐNG ĐÈ CACHE GIỮA CÁC ĐỀ NHÂN BẢN
+//         + ĐỒNG BỘ THỜI GIAN CÒN LẠI THEO HẠN ĐÓNG ĐỀ KHI GIA HẠN / QUAY LẠI TAB
 // =========================================================
 
 const URL1_TAB_CHEATING = "https://script.google.com/macros/s/AKfycbzAPaLBO8gjPdbzrXOhvChUMzBHsnrhIMbJQIsDhqFtNfsW2Rf1Dki-bYJf-YCM-CCU/exec";
@@ -622,12 +623,61 @@ function startTimeWatcherRealtime(quizId) {
             const freshData = payload.new;
             if (!freshData || isSubmitted || !examStartTime) return;
 
+            let shouldRefreshTimer = false;
             const freshMins = parseInt(freshData.time_limit_minutes, 10);
             if (!isNaN(freshMins) && freshMins > 0 && freshMins !== TIME_LIMIT_MINUTES) {
                 TIME_LIMIT_MINUTES = freshMins;
                 totalTimeSeconds = TIME_LIMIT_MINUTES * 60;
-                const elapsedTimeSec = Math.max(0, Math.floor((Date.now() - examStartTime) / 1000));
-                remainingSeconds = Math.max(0, totalTimeSeconds - elapsedTimeSec);
+                shouldRefreshTimer = true;
+                showTimeChangeToast(`⏱ Giáo viên vừa cập nhật thời gian: ${TIME_LIMIT_MINUTES} phút!`);
+            }
+
+            if (freshData.exam_start_time !== undefined || freshData.exam_end_time !== undefined) {
+                const prevStart = examData ? (examData.examStartTimeStr || examData.exam_start_time || null) : null;
+                const prevEnd = examData ? (examData.examEndTimeStr || examData.exam_end_time || null) : null;
+                const nextStart = freshData.exam_start_time !== undefined ? (freshData.exam_start_time || null) : prevStart;
+                const nextEnd = freshData.exam_end_time !== undefined ? (freshData.exam_end_time || null) : prevEnd;
+                const isScheduleChanged = (String(prevStart || "") !== String(nextStart || "")) || (String(prevEnd || "") !== String(nextEnd || ""));
+
+                if (examData) {
+                    if (freshData.exam_start_time !== undefined) {
+                        examData.exam_start_time = freshData.exam_start_time;
+                        examData.examStartTimeStr = freshData.exam_start_time;
+                    }
+                    if (freshData.exam_end_time !== undefined) {
+                        examData.exam_end_time = freshData.exam_end_time;
+                        examData.examEndTimeStr = freshData.exam_end_time;
+                    }
+                }
+                const noticeEl = document.getElementById("exam-time-notice");
+                if (noticeEl) {
+                    const st = nextStart ? new Date(nextStart).toLocaleString("vi-VN") : "";
+                    const et = nextEnd ? new Date(nextEnd).toLocaleString("vi-VN") : "";
+                    if (st && et) {
+                        noticeEl.innerText = `⏱ Mở từ: ${st} - Đến: ${et}`;
+                        noticeEl.style.display = "inline-block";
+                    } else if (et) {
+                        noticeEl.innerText = `⏱ Hạn đóng đề: ${et}`;
+                        noticeEl.style.display = "inline-block";
+                    } else if (st) {
+                        noticeEl.innerText = `⏱ Mở từ: ${st}`;
+                        noticeEl.style.display = "inline-block";
+                    } else {
+                        noticeEl.style.display = "none";
+                    }
+                }
+                if (isScheduleChanged) {
+                    shouldRefreshTimer = true;
+                    showTimeChangeToast(`📅 Giáo viên vừa cập nhật lại khung giờ làm bài!`);
+                }
+            }
+
+            if (shouldRefreshTimer) {
+                const urlParams = new URLSearchParams(window.location.search);
+                const isAdminPreview = (urlParams.get('admin') === '1');
+                remainingSeconds = (typeof computeEffectiveRemainingSeconds === 'function')
+                    ? computeEffectiveRemainingSeconds(examStartTime, isAdminPreview)
+                    : Math.max(0, totalTimeSeconds - Math.max(0, Math.floor((Date.now() - examStartTime) / 1000)));
 
                 const timerVal = document.getElementById("nav-timer-val");
                 const timerBox = document.getElementById("nav-timer-box");
@@ -641,28 +691,6 @@ function startTimeWatcherRealtime(quizId) {
                 if (typeof startCountdownTimer === 'function' && !isExamLocked && remainingSeconds > 0) {
                     startCountdownTimer();
                 }
-                showTimeChangeToast(`⏱ Giáo viên vừa cập nhật thời gian: ${TIME_LIMIT_MINUTES} phút!`);
-            }
-
-            if (freshData.exam_start_time !== undefined || freshData.exam_end_time !== undefined) {
-                if (examData) {
-                    if (freshData.exam_start_time !== undefined) {
-                        examData.exam_start_time = freshData.exam_start_time;
-                        examData.examStartTimeStr = freshData.exam_start_time;
-                    }
-                    if (freshData.exam_end_time !== undefined) {
-                        examData.exam_end_time = freshData.exam_end_time;
-                        examData.examEndTimeStr = freshData.exam_end_time;
-                    }
-                }
-                const noticeEl = document.getElementById("exam-time-notice");
-                if (noticeEl && freshData.exam_start_time && freshData.exam_end_time) {
-                    const st = new Date(freshData.exam_start_time).toLocaleString("vi-VN");
-                    const et = new Date(freshData.exam_end_time).toLocaleString("vi-VN");
-                    noticeEl.innerText = `⏱ Mở từ: ${st} - Đến: ${et}`;
-                    noticeEl.style.display = "inline-block";
-                }
-                showTimeChangeToast(`📅 Giáo viên vừa cập nhật lại khung giờ làm bài!`);
             }
 
             if (freshData.show_online_count !== undefined) {
@@ -899,8 +927,10 @@ document.addEventListener("visibilitychange", async function() {
         if (!isAdminPreviewUrl) {
             updatePresence(cleanSbd, false);
 
-            const elapsedSec = Math.floor((Date.now() - examStartTime) / 1000);
-            if (elapsedSec >= totalTimeSeconds) {
+            const remNow = (typeof computeEffectiveRemainingSeconds === 'function')
+                ? computeEffectiveRemainingSeconds(examStartTime, false)
+                : (totalTimeSeconds - Math.floor((Date.now() - examStartTime) / 1000));
+            if (remNow <= 0) {
                 finalizePendingTabLeaveIfAny(false);
                 if (typeof window.__saveExamState === 'function') window.__saveExamState();
                 if (typeof window.executeSubmitExam === 'function') {
