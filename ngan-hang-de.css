@@ -1,9 +1,8 @@
 /* =========================================================
    FILE: ngan-hang-de.css
    GIAO DIỆN NÚT TRIGGER, DROPDOWN & MA TRẬN 3 CỘT CO GIÃN
-   (CẬP NHẬT: HIỂN THỊ ĐỦ ĐỀ ĐANG XỬ LÝ TRÊN HEADER,
-    THANH ĐƯỜNG DẪN + TÌM + ĐẾM + HIỆN TẤT CẢ GỌN 1 HÀNG,
-    MA TRẬN XUỐNG DÒNG CUỐI & NÚT ẨN/HIỆN CÁC HÀNG CỘT GIỮA)
+   (CẬP NHẬT: THU NHỎ TỐI ĐA & ÉP 1 DÒNG CHO "ĐỀ GỐC ĐANG XỬ LÝ"
+    TRÊN CẢ PC VÀ ĐIỆN THOẠI, GIỮ NGUYÊN 100% TÍNH NĂNG CŨ)
 ========================================================= */
 
 /* =========================================
@@ -131,49 +130,62 @@
 }
 .qbank-header { 
     background: #0f172a; 
-    padding: 5px 12px; 
+    padding: 4px 10px; 
     color: #fff; 
     display: flex; 
     align-items: center; 
     justify-content: space-between; 
-    gap: 10px;
+    gap: 8px;
     flex-shrink: 0; 
     border-bottom: 2.5px solid #10b981; 
 }
 .qbank-header-left {
     display: flex;
     align-items: center;
-    gap: 6px 10px;
+    gap: 4px 8px;
     min-width: 0;
     flex: 1;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    overflow: hidden;
 }
 .qbank-header-brand {
-    font-size: 14.5px;
+    font-size: 13.5px;
     font-weight: 900;
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 6px;
     flex-shrink: 0;
     white-space: nowrap;
 }
 .qbank-header-exam-badge {
     display: inline-flex;
-    align-items: flex-start;
-    gap: 5px;
+    align-items: center;
+    gap: 4px;
     background: rgba(16, 185, 129, 0.16);
     border: 1px solid rgba(52, 211, 153, 0.65);
     color: #a7f3d0;
-    padding: 3px 10px;
-    border-radius: 10px;
-    font-size: 11.5px;
+    padding: 1.5px 7px;
+    border-radius: 999px;
+    font-size: 10px;
     font-weight: 800;
     max-width: 100%;
-    white-space: normal;
-    word-break: break-word;
-    line-height: 1.3;
-    flex: 1 1 260px;
+    white-space: nowrap;
+    overflow: hidden;
+    line-height: 1.2;
+    flex: 0 1 auto;
     min-width: 0;
+}
+.qbank-header-exam-badge > span:first-child {
+    flex-shrink: 0;
+    font-size: 10px;
+    line-height: 1;
+}
+.qbank-header-exam-badge > span:last-child {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 .qbank-header-exam-badge.has-exam {
     background: linear-gradient(135deg, rgba(2, 132, 199, 0.35), rgba(16, 185, 129, 0.35));
@@ -2537,6 +2549,50 @@
 }
 
 @media (max-width: 768px) {
+    .qbank-header {
+        padding: 4px 8px;
+        gap: 6px;
+    }
+    .qbank-header-left {
+        flex-wrap: wrap;
+        gap: 3px 6px;
+    }
+    .qbank-header-brand {
+        font-size: 11.5px;
+        gap: 4px;
+        max-width: 100%;
+        overflow: hidden;
+    }
+    .qbank-header-brand > span:first-child {
+        font-size: 14px !important;
+        flex-shrink: 0;
+    }
+    .qbank-header-brand > span:last-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        min-width: 0;
+    }
+    .qbank-header-exam-badge {
+        flex: 1 1 100%;
+        width: 100%;
+        max-width: 100%;
+        font-size: 9.5px;
+        padding: 1px 6px;
+        line-height: 1.15;
+        white-space: nowrap;
+        overflow: hidden;
+    }
+    .qbank-header-exam-badge > span:first-child {
+        font-size: 9.5px;
+    }
+    .qbank-header-exam-badge > span:last-child {
+        min-width: 0;
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
     .qbank-mid-exam-bar {
         gap: 4px;
         padding: 4px 7px;
