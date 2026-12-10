@@ -4,8 +4,8 @@
    - KÉO CHỈNH ĐỘ RỘNG CÁC CỘT (CHUỘT + CẢM ỨNG, LƯU KÍCH THƯỚC)
    - TỰ ĐỘNG XẾP TĂNG DẦN THEO SBD + TỰ NHẢY HÀNG KHI NHẬP XONG SBD MỚI
    - NÚT LÙI (UNDO) Ở ĐẦU THANH CÔNG CỤ (PHỤC HỒI XÓA / SỬA / RESET / UPLOAD)
-   - ĐỒNG BỘ SUPABASE + TƯƠNG THÍCH 100% VỚI student-exam-flow.js,
-     portal-results-core.js, portal-tuluan-core.js VÀ thi.html
+   - ĐỒNG BỘ SUPABASE + TỐI ƯU CACHE 15 PHÚT CHO HỌC SINH (TRÁNH TẢI LẶP 3 LẦN/LƯỢT THI)
+   - TƯƠNG THÍCH 100% VỚI student-exam-flow.js, portal-results-core.js, portal-tuluan-core.js VÀ thi.html
    ========================================================================= */
 
 (function () {
@@ -15,6 +15,7 @@
     const QLHS_LEGACY_PASS_KEY = "student_custom_passwords";
     const QLHS_LOCAL_CACHE_KEY = "qlhs_student_accounts_cache_v1";
     const QLHS_COL_WIDTHS_KEY = "qlhs_col_widths_v1";
+    const QLHS_CACHE_TTL_MS = 15 * 60 * 1000; // 15 phút cache cho HS -> giảm ~90% Egress
     const QLHS_MAX_UNDO = 30;
 
     // Lưu bản snapshot accounts-data.js gốc để chuyển đổi lần đầu
@@ -54,6 +55,7 @@
     let qlhsActiveSheetId = "lop-11a";
     let qlhsSearchTerm = "";
     let qlhsIsLoaded = false;
+    let qlhsLastCloudSyncAt = 0;
     let qlhsLoadPromise = null;
     let qlhsSaveDebounceTimer = null;
 
@@ -485,10 +487,15 @@
     }
 
     async function loadAccountsFromCloud(force = false) {
-        if (qlhsIsLoaded && !force && qlhsStudents.length > 0) return qlhsStudents;
+        if (qlhsIsLoaded && !force && qlhsStudents.length > 0) {
+            if (!qlhsLastCloudSyncAt || (Date.now() - qlhsLastCloudSyncAt) < QLHS_CACHE_TTL_MS) {
+                return qlhsStudents;
+            }
+        }
         if (qlhsLoadPromise && !force) return qlhsLoadPromise;
 
         const task = (async () => {
+            let cacheSyncedAt = 0;
             // 1. Đọc cache cục bộ trước để giao diện phản hồi tức thì
             try {
                 const cached = localStorage.getItem(QLHS_LOCAL_CACHE_KEY);
@@ -498,10 +505,20 @@
                         qlhsStudents = parsed.students.map(s => sanitizeStudentRecord(s));
                         sortStudentsInPlace();
                         qlhsInitialized = true;
+                        cacheSyncedAt = Number(parsed.updatedAt) || 0;
+                        if (cacheSyncedAt > qlhsLastCloudSyncAt) qlhsLastCloudSyncAt = cacheSyncedAt;
                         syncStudentsIntoGlobalAccounts();
                     }
                 }
             } catch (e) {}
+
+            // Tối ưu Egress: Nếu không ép tải (force=false) và không phải Admin và cache mới đồng bộ < 15 phút -> dùng cache luôn!
+            const isCacheFresh = cacheSyncedAt > 0 && (Date.now() - cacheSyncedAt) < QLHS_CACHE_TTL_MS;
+            if (!force && !isAdminAuthenticated() && qlhsStudents.length > 0 && isCacheFresh) {
+                qlhsIsLoaded = true;
+                qlhsLoadPromise = null;
+                return qlhsStudents;
+            }
 
             // 2. Nạp từ Supabase (có timeout 4500ms chống treo khi mạng chậm)
             const client = getSupaClientSafe();
@@ -525,9 +542,11 @@
                         sortStudentsInPlace();
                         qlhsInitialized = true;
                         cloudSucceeded = true;
+                        const nowMs = Date.now();
+                        qlhsLastCloudSyncAt = nowMs;
                         try {
                             localStorage.setItem(QLHS_LOCAL_CACHE_KEY, JSON.stringify({
-                                updatedAt: Date.now(),
+                                updatedAt: nowMs,
                                 initialized: true,
                                 students: qlhsStudents
                             }));
@@ -540,6 +559,7 @@
                             sortStudentsInPlace();
                             qlhsInitialized = true;
                             cloudSucceeded = true;
+                            qlhsLastCloudSyncAt = Date.now();
                             syncStudentsIntoGlobalAccounts();
                             if (isAdminAuthenticated()) {
                                 await saveAccountsToCloud(true);
@@ -585,9 +605,11 @@
         sortStudentsInPlace();
         syncStudentsIntoGlobalAccounts();
 
+        const nowMs = Date.now();
+        qlhsLastCloudSyncAt = nowMs;
         try {
             localStorage.setItem(QLHS_LOCAL_CACHE_KEY, JSON.stringify({
-                updatedAt: Date.now(),
+                updatedAt: nowMs,
                 initialized: true,
                 students: qlhsStudents
             }));
@@ -611,7 +633,7 @@
             const payload = {
                 version: 1,
                 initialized: true,
-                updatedAt: Date.now(),
+                updatedAt: nowMs,
                 students: qlhsStudents
             };
             const { error } = await client
@@ -1097,7 +1119,6 @@
             }
         } else if (field === "className") {
             st.className = val || getSheetLabelById(st.sheetId);
-            // Chỉ đổi sheet khi đang ở "Tất cả" hoặc người dùng gõ rõ tên sheet đích (Lớp 11A, Thêm 11, HSG...)
             const clsFold = foldText(st.className);
             const explicitSheetMap = {
                 "lop-11a": "lop-11a", "lop 11a": "lop-11a",
@@ -1124,7 +1145,6 @@
                 st.password = val;
                 st.isCustomPass = false;
             }
-            // Đánh dấu hàng để nháy sáng + cuộn tới vị trí mới sau khi tự xếp tăng dần theo SBD
             qlhsLastHighlightedRowId = st.id;
         } else if (field === "username") {
             st.username = val || st.fullName;
@@ -1559,7 +1579,7 @@
             ? activeStudentLogin.categoryId
             : "them-11";
         const targetSheetId = resolveSheetIdFromClassOrSbd(targetCat, "", targetCat);
-        const targetCatDisplayName = (typeof getCategoryDisplayName === "function")
+        const targetCatDisplayName = (typeof getCategoryDisplayName === 'function')
             ? getCategoryDisplayName(targetCat)
             : getSheetLabelById(targetSheetId);
 
@@ -1572,11 +1592,18 @@
         if (btn) { btn.disabled = true; btn.innerHTML = "⏳ Đang kiểm tra..."; }
 
         try {
-            await loadAccountsFromCloud(true);
+            // 1. Dùng cache 15 phút trước (0 KB nếu mới đồng bộ)
+            await loadAccountsFromCloud(false);
 
-            // Kiểm tra tài khoản trong đúng lớp đang mở đề
-            const inClassCandidates = findMatchingStudents(idInput, targetSheetId);
-            const matched = inClassCandidates.find(st => isPasswordMatched(st, passInput));
+            let inClassCandidates = findMatchingStudents(idInput, targetSheetId);
+            let matched = inClassCandidates.find(st => isPasswordMatched(st, passInput));
+
+            // 2. Chỉ ép đồng bộ lại từ Supabase nếu tài khoản chưa khớp cache (VD thầy mới reset MK hoặc vừa thêm HS)
+            if (!matched) {
+                await loadAccountsFromCloud(true);
+                inClassCandidates = findMatchingStudents(idInput, targetSheetId);
+                matched = inClassCandidates.find(st => isPasswordMatched(st, passInput));
+            }
 
             if (!matched) {
                 const anyClassCandidates = findMatchingStudents(idInput, null);
@@ -1649,7 +1676,6 @@
             const origOpen = window.openStudentLoginModal;
             const wrappedOpen = function (...args) {
                 window.closeStudentSelfChangePassBox();
-                // Tải ngầm trước danh sách mới nhất trong lúc học sinh gõ tài khoản
                 loadAccountsFromCloud(false).catch(() => {});
                 const res = origOpen.apply(this, args);
                 const tabs = document.querySelector("#student-login-modal .student-type-tabs");
@@ -1760,6 +1786,7 @@
                 qlhsStudents = parsed.students.map(s => sanitizeStudentRecord(s));
                 sortStudentsInPlace();
                 qlhsInitialized = true;
+                qlhsLastCloudSyncAt = Number(parsed.updatedAt) || 0;
                 syncStudentsIntoGlobalAccounts();
             }
         }
