@@ -1,13 +1,13 @@
 // =========================================================
 // FILE: qbank-core-sync.js
 // MODULE 1/4 CỦA HỆ THỐNG NGÂN HÀNG ĐỀ:
-// - LƯU MỖI CÂU HỎI = 1 DÒNG TRONG BẢNG RIÊNG qbank_questions (TẢI SONG SONG + DIFF SYNC)
+// - LƯU MỖI CÂU HỎI = 1 DÒNG TRONG BẢNG RIÊNG qbank_questions (TẢI SONG SONG + DIFF/DELTA SYNC)
 // - ĐỒNG BỘ & BẢO LƯU METADATA LINK CLOUDINARY / IMGBB CŨ / GOOGLE DRIVE (imagesBackupMap)
 // - KHÓA CỨNG ẢNH THEO TỪNG CÂU (imageLockId + imageBoundQId + imageBoundMatrixId), CHẶN MÒ KEY CHÉO
 // - CHẶN TRIỆT ĐỂ ẢNH BASE64 LỌT VÀO SUPABASE & LỌC BỎ LINK PLACEHOLDER ẢO
 // - TỰ ĐỘNG DỰNG BẢNG ĐẸP (LaTeX tabular, Markdown |...|, Mẫu số liệu gạch đầu dòng)
 // - NHẬN DIỆN CHÍNH XÁC PHẦN 1, 2, 3, 4 (CHỐNG LỖI COI TẤT CẢ LÀ PHẦN 3 KHI CHUYỂN ĐỀ VỀ KHO)
-// - TỐI ƯU TỐC ĐỘ MỞ MODAL (FAST FRESHNESS CHECK + DEFER FINGERPRINTS + TRÁNH TRÀN LOCALSTORAGE)
+// - TỐI ƯU EGRESS & TỐC ĐỘ MỞ MODAL (SYNC STAMP ~100B + DELTA SYNC CHỈ TẢI CÂU THAY ĐỔI)
 // =========================================================
 
 const QBANK_PENDING_KHOS = [
@@ -129,6 +129,7 @@ const QBANK_EXPORT_UNASSIGNED_KEY = "__UNASSIGNED__";
 const QBANK_CLOUD_TREE_KEY = "qbank_tree_structure";
 const QBANK_CLOUD_DRAFT_KEY = "qbank_workspace_draft";
 const QBANK_CLOUD_META_KEY = "qbank_workspace_meta";
+const QBANK_CLOUD_STAMP_KEY = "qbank_sync_stamp";
 const QBANK_CLOUD_SIG_LS_KEY = "qbank_cloud_sig_v1";
 
 let _qbankToastTimer = null;
@@ -1596,7 +1597,7 @@ document.addEventListener("keydown", function(e) {
 });
 
 // ============================================================================
-// 5. ĐỒNG BỘ 2 CHIỀU CLOUD TỐI ƯU BẢNG RIÊNG qbank_questions (TẢI SONG SONG)
+// 5. ĐỒNG BỘ 2 CHIỀU CLOUD TỐI ƯU BẢNG RIÊNG qbank_questions (SYNC STAMP + DELTA SYNC)
 // ============================================================================
 function serializeQbankQuestionRow(q, isoNow = "") {
     const part = getQbankQuestionPart(q);
@@ -1757,6 +1758,7 @@ function scheduleLazyFingerprintBuildFromState() {
     }, 80);
 }
 
+// CHỈ TẢI TREE (~3KB) + SYNC STAMP (~100B) + COUNT + MAX(updated_at) THAY VÌ KÉO META NẶNG (~800KB)
 async function fetchQbankCloudFreshnessMeta(client) {
     try {
         const [kvRes, countRes, latestRes] = await Promise.all([
@@ -1765,7 +1767,7 @@ async function fetchQbankCloudFreshnessMeta(client) {
                     return await client
                         .from("app_key_values")
                         .select("key, value")
-                        .in("key", [QBANK_CLOUD_TREE_KEY, QBANK_CLOUD_META_KEY, QBANK_CLOUD_DRAFT_KEY]);
+                        .in("key", [QBANK_CLOUD_TREE_KEY, QBANK_CLOUD_STAMP_KEY]);
                 } catch (e) {
                     return { data: [], error: e };
                 }
@@ -1805,6 +1807,76 @@ async function fetchQbankCloudFreshnessMeta(client) {
         };
     } catch (err) {
         return { kvRes: { data: [] }, tableAvailable: false, cloudCount: -1, maxRowUpdatedAt: "" };
+    }
+}
+
+async function fetchQbankKvMetaRow(client) {
+    try {
+        const { data } = await client
+            .from("app_key_values")
+            .select("key, value")
+            .in("key", [QBANK_CLOUD_META_KEY, QBANK_CLOUD_DRAFT_KEY]);
+        return Array.isArray(data) ? data : [];
+    } catch (e) {
+        return [];
+    }
+}
+
+async function fetchDeltaQbankQuestionsSince(client, sinceIso, cloudCount, localQuestions) {
+    try {
+        if (!sinceIso || !Array.isArray(localQuestions) || localQuestions.length === 0) {
+            return { ok: false };
+        }
+        // Tải CHỈ các dòng có updated_at > sinceIso (Delta Sync - thường chỉ vài KB!)
+        const { data, error } = await client
+            .from("qbank_questions")
+            .select("*")
+            .gt("updated_at", sinceIso)
+            .order("updated_at", { ascending: true })
+            .limit(800);
+
+        if (error || !Array.isArray(data)) return { ok: false };
+        if (data.length >= 800) return { ok: false }; // Quá nhiều thay đổi -> tải full cho an toàn
+
+        const mergedMap = new Map();
+        for (let i = 0; i < localQuestions.length; i++) {
+            const q = localQuestions[i];
+            if (q && q.id) mergedMap.set(String(q.id), q);
+        }
+
+        const decodedDelta = [];
+        let maxIso = sinceIso;
+        let maxMs = toIsoEpochMs(sinceIso);
+
+        for (let i = 0; i < data.length; i++) {
+            const row = data[i];
+            const dq = deserializeQbankQuestionRow(row, qbankState.imagesMap);
+            if (dq) {
+                mergedMap.set(String(dq.id), dq);
+                decodedDelta.push(dq);
+            }
+            if (row && row.updated_at) {
+                const ms = toIsoEpochMs(row.updated_at);
+                if (ms > maxMs) {
+                    maxMs = ms;
+                    maxIso = String(row.updated_at);
+                }
+            }
+        }
+
+        // Bảo vệ tuyệt đối: nếu số lượng sau khi ghép không khớp chính xác với cloudCount (VD có xóa hoặc thiếu câu cũ) -> không dùng delta
+        if (cloudCount >= 0 && mergedMap.size !== cloudCount) {
+            return { ok: false };
+        }
+
+        return {
+            ok: true,
+            mergedQuestions: Array.from(mergedMap.values()),
+            deltaCount: decodedDelta.length,
+            maxRowUpdatedAt: maxIso
+        };
+    } catch (e) {
+        return { ok: false };
     }
 }
 
@@ -1964,21 +2036,32 @@ async function syncQbankDraftToCloud() {
 
             _qbankSyncedFingerprints = nextFingerprints;
 
-            const { error: metaErr } = await client.from("app_key_values").upsert({
-                key: QBANK_CLOUD_META_KEY,
-                value: {
-                    pendingExams: qbankState.pendingExams || [],
-                    images: cleanImagesMap,
-                    imagesBackupMap: cleanBackupMap,
-                    currentExamTitle: qbankState.currentExamTitle || "",
-                    updatedAt: ts,
-                    questionCount: currentIdSet.size
+            const prevSig = readLocalCloudSig();
+            const nextMaxUpdatedAt = toUpsert.length > 0 ? isoNow : (prevSig.maxRowUpdatedAt || isoNow);
+
+            const { error: metaErr } = await client.from("app_key_values").upsert([
+                {
+                    key: QBANK_CLOUD_META_KEY,
+                    value: {
+                        pendingExams: qbankState.pendingExams || [],
+                        images: cleanImagesMap,
+                        imagesBackupMap: cleanBackupMap,
+                        currentExamTitle: qbankState.currentExamTitle || "",
+                        updatedAt: ts,
+                        questionCount: currentIdSet.size
+                    }
+                },
+                {
+                    key: QBANK_CLOUD_STAMP_KEY,
+                    value: {
+                        metaTs: ts,
+                        count: currentIdSet.size,
+                        maxRowUpdatedAt: nextMaxUpdatedAt
+                    }
                 }
-            }, { onConflict: "key" });
+            ], { onConflict: "key" });
 
             if (!metaErr) {
-                const prevSig = readLocalCloudSig();
-                const nextMaxUpdatedAt = toUpsert.length > 0 ? isoNow : prevSig.maxRowUpdatedAt;
                 writeLocalCloudSig(currentIdSet.size, nextMaxUpdatedAt, ts);
             }
             return !metaErr;
@@ -2043,7 +2126,6 @@ async function writeQbankDraftLocalStorages(ts) {
         } catch (e) {}
     }
 
-    // Tránh tràn 5MB quota localStorage khi ngân hàng > 400 câu và IndexedDB đã lưu thành công
     if (savedIDB && cleanQuestionsForSave.length > 400) {
         try {
             localStorage.removeItem("qbank_draft_questions");
@@ -2206,7 +2288,7 @@ async function loadQbankDraftState(onProgress = null) {
     const localSig = readLocalCloudSig();
     const hasProbableLocalCache = hasWarmMemoryData || lsDraftTs > 0 || localSig.count > 0;
 
-    report(10, hasProbableLocalCache ? "Đang kiểm tra đồng bộ nhanh..." : "Đang kết nối song song IndexedDB & Supabase...");
+    report(10, hasProbableLocalCache ? "Đang kiểm tra đồng bộ siêu nhẹ..." : "Đang kết nối song song IndexedDB & Supabase...");
 
     const client = getQbankSupabaseClient();
 
@@ -2221,7 +2303,6 @@ async function loadQbankDraftState(onProgress = null) {
             }
         })();
 
-    // Nếu đã có dữ liệu đệm, chạy kiểm tra siêu nhẹ (~2KB) trước; nếu chưa có cache thì tải thẳng song song
     const cloudPromise = client
         ? (hasProbableLocalCache
             ? fetchQbankCloudFreshnessMeta(client)
@@ -2310,15 +2391,23 @@ async function loadQbankDraftState(onProgress = null) {
 
     if (client && cloudRes) {
         try {
-            let kvRes = null;
+            let kvRows = [];
             let tableRes = null;
 
             if (hasProbableLocalCache) {
-                kvRes = cloudRes.kvRes;
-                const rows = (kvRes && Array.isArray(kvRes.data)) ? kvRes.data : [];
-                const metaRow = rows.find(r => r.key === QBANK_CLOUD_META_KEY);
-                const metaVal = (metaRow && metaRow.value) ? metaRow.value : {};
-                const cloudMetaTs = Number(metaVal.updatedAt) || 0;
+                kvRows = (cloudRes.kvRes && Array.isArray(cloudRes.kvRes.data)) ? cloudRes.kvRes.data : [];
+                const stampRow = kvRows.find(r => r.key === QBANK_CLOUD_STAMP_KEY);
+                const stampVal = (stampRow && stampRow.value) ? stampRow.value : null;
+
+                let cloudMetaTs = stampVal ? (Number(stampVal.metaTs) || 0) : 0;
+                let extraKvRows = [];
+
+                // Tương thích ngược: nếu chưa từng có stamp trên Cloud thì tải META 1 lần để đối chiếu
+                if (!stampVal) {
+                    extraKvRows = await fetchQbankKvMetaRow(client);
+                    const metaR = extraKvRows.find(r => r.key === QBANK_CLOUD_META_KEY);
+                    cloudMetaTs = (metaR && metaR.value && metaR.value.updatedAt) ? (Number(metaR.value.updatedAt) || 0) : 0;
+                }
 
                 const localSigNow = readLocalCloudSig();
                 const sameCount = cloudRes.tableAvailable && (cloudRes.cloudCount === localQuestions.length);
@@ -2330,7 +2419,7 @@ async function loadQbankDraftState(onProgress = null) {
                 );
 
                 if (hasLocalData && sameCount && cloudRes.cloudCount > 0 && sameMetaTs && sameMaxRow) {
-                    // ĐƯỜNG DẪN NHANH: Dữ liệu máy & Supabase trùng khớp 100%, không tải lại 4.800+ câu!
+                    // ĐƯỜNG DẪN NHANH: Dữ liệu máy & Supabase trùng khớp 100%, 0 KB tải thừa!
                     qbankState.useDedicatedTable = true;
                     report(92, `Đã khớp bộ nhớ đệm (${localQuestions.length.toLocaleString("vi-VN")} câu)...`);
                     if (hasWarmMemoryData) {
@@ -2339,21 +2428,78 @@ async function loadQbankDraftState(onProgress = null) {
                         scheduleLazyFingerprintBuildFromState();
                     }
                     tableRes = { skippedByFastCache: true };
+                } else if (
+                    cloudRes.tableAvailable &&
+                    hasLocalData &&
+                    cloudRes.cloudCount >= localQuestions.length &&
+                    localQuestions.length > 0 &&
+                    localSigNow.maxRowUpdatedAt &&
+                    cloudRes.maxRowUpdatedAt &&
+                    (cloudMetaTs >= localDraftTs)
+                ) {
+                    // DELTA SYNC: Chỉ tải những câu mới hoặc vừa cập nhật sau mốc cũ (tiết kiệm ~95% Egress!)
+                    report(35, "Đang đồng bộ nhanh các câu thay đổi (Delta Sync)...");
+                    const deltaRes = await fetchDeltaQbankQuestionsSince(
+                        client,
+                        localSigNow.maxRowUpdatedAt,
+                        cloudRes.cloudCount,
+                        localQuestions
+                    );
+
+                    if (deltaRes && deltaRes.ok) {
+                        if (stampVal && extraKvRows.length === 0 && !sameMetaTs) {
+                            extraKvRows = await fetchQbankKvMetaRow(client);
+                        }
+                        const allKv = [...kvRows, ...extraKvRows];
+                        const metaRowD = allKv.find(r => r.key === QBANK_CLOUD_META_KEY);
+                        const metaValD = (metaRowD && metaRowD.value) ? metaRowD.value : null;
+
+                        qbankState.useDedicatedTable = true;
+                        qbankState.rawQuestions = deltaRes.mergedQuestions;
+                        if (metaValD) {
+                            if (Array.isArray(metaValD.pendingExams)) qbankState.pendingExams = metaValD.pendingExams;
+                            if (metaValD.images) qbankState.imagesMap = sanitizeImagesMapNoBase64(metaValD.images).clean;
+                            if (metaValD.imagesBackupMap && typeof metaValD.imagesBackupMap === "object") {
+                                qbankState.imagesBackupMap = metaValD.imagesBackupMap;
+                            }
+                            if (metaValD.currentExamTitle !== undefined) qbankState.currentExamTitle = metaValD.currentExamTitle;
+                        }
+                        qbankState.draftUpdatedAt = Math.max(cloudMetaTs, Date.now());
+                        writeLocalCloudSig(
+                            qbankState.rawQuestions.length,
+                            deltaRes.maxRowUpdatedAt || cloudRes.maxRowUpdatedAt,
+                            qbankState.draftUpdatedAt
+                        );
+                        scheduleLazyFingerprintBuildFromState();
+                        scheduleDeferredDraftLocalWrite(qbankState.draftUpdatedAt);
+                        skippedHeavyRecompute = false;
+                        tableRes = { skippedByDeltaSync: true };
+                        report(90, `Đã đồng bộ Delta (+${deltaRes.deltaCount} câu thay đổi)...`);
+                    } else {
+                        if (extraKvRows.length === 0) extraKvRows = await fetchQbankKvMetaRow(client);
+                        kvRows = [...kvRows, ...extraKvRows];
+                        report(26, "Phát hiện thay đổi lớn trên Cloud, đang tải song song...");
+                        tableRes = await fetchAllQbankQuestionsFromTable(client, onProgress);
+                    }
                 } else if (cloudRes.tableAvailable) {
+                    if (extraKvRows.length === 0) extraKvRows = await fetchQbankKvMetaRow(client);
+                    kvRows = [...kvRows, ...extraKvRows];
                     report(26, "Phát hiện thay đổi mới trên Cloud, đang tải song song...");
                     tableRes = await fetchAllQbankQuestionsFromTable(client, onProgress);
                 } else {
+                    if (extraKvRows.length === 0) extraKvRows = await fetchQbankKvMetaRow(client);
+                    kvRows = [...kvRows, ...extraKvRows];
                     tableRes = { ok: false, rows: [] };
                 }
             } else {
                 tableRes = cloudRes[0];
-                kvRes = cloudRes[1];
+                const kvResObj = cloudRes[1];
+                kvRows = (kvResObj && Array.isArray(kvResObj.data)) ? kvResObj.data : [];
             }
 
-            const rows = (kvRes && Array.isArray(kvRes.data)) ? kvRes.data : [];
-            const treeRow = rows.find(r => r.key === QBANK_CLOUD_TREE_KEY);
-            const metaRow = rows.find(r => r.key === QBANK_CLOUD_META_KEY);
-            const draftRow = rows.find(r => r.key === QBANK_CLOUD_DRAFT_KEY);
+            const treeRow = kvRows.find(r => r.key === QBANK_CLOUD_TREE_KEY);
+            const metaRow = kvRows.find(r => r.key === QBANK_CLOUD_META_KEY);
+            const draftRow = kvRows.find(r => r.key === QBANK_CLOUD_DRAFT_KEY);
 
             const cloudTreeVal = treeRow ? treeRow.value : null;
             const cloudTree = Array.isArray(cloudTreeVal)
@@ -2377,8 +2523,8 @@ async function loadQbankDraftState(onProgress = null) {
                 syncQbankTreeToCloud();
             }
 
-            if (tableRes && tableRes.skippedByFastCache) {
-                // Đã dùng cache chuẩn xác hoàn toàn
+            if (tableRes && (tableRes.skippedByFastCache || tableRes.skippedByDeltaSync)) {
+                // Đã xử lý xong bằng Fast Cache hoặc Delta Sync siêu nhẹ
             } else if (tableRes && tableRes.ok) {
                 report(90, "Đang đối chiếu & hợp nhất cây thư mục...");
                 qbankState.useDedicatedTable = true;
@@ -2709,7 +2855,7 @@ function handleRestoreQbankFileSelected(input) {
 }
 
 // ============================================================================
-// 6. HIỂN THỊ TÊN ĐỀ GỐC, MENU & CO GIÃN 3 CỘT
+// 6. HIỂN THỊ ĐẦY ĐỦ ĐỀ ĐANG XỬ LÝ TRÊN HEADER, MENU & CO GIÃN 3 CỘT
 // ============================================================================
 function renderQbankHeaderAndMidExamTitle() {
     const headerBadge = document.getElementById("qbank-header-exam-title");
@@ -2739,12 +2885,12 @@ function renderQbankHeaderAndMidExamTitle() {
     if (headerBadge) {
         if (displayTitle) {
             headerBadge.classList.add("has-exam");
-            headerBadge.title = `Đang xử lý: ${displayTitle}`;
-            headerBadge.innerHTML = `<span>📄</span> <span>Đề đang xử lý: ${escapeQbankHtml(displayTitle)}</span>`;
+            headerBadge.title = `Đề gốc đang xử lý: ${displayTitle}`;
+            headerBadge.innerHTML = `<span style="flex-shrink:0;">📄</span> <span>Đề gốc đang xử lý: ${escapeQbankHtml(displayTitle)}</span>`;
         } else {
             headerBadge.classList.remove("has-exam");
             headerBadge.title = "Chưa nạp đề gốc";
-            headerBadge.innerHTML = `<span>📄</span> <span>Chưa nạp đề gốc</span>`;
+            headerBadge.innerHTML = `<span style="flex-shrink:0;">📄</span> <span>Chưa nạp đề gốc</span>`;
         }
     }
     if (midNameEl) {
@@ -2878,6 +3024,7 @@ async function openQbankCreatorModal(options = {}) {
     if (typeof ensureQbankMidEditControlsInDOM === "function") ensureQbankMidEditControlsInDOM();
     if (typeof ensureQbankUploadDropdownInDOM === "function") ensureQbankUploadDropdownInDOM();
     if (typeof ensureQbankPreviewAndPaginationUI === "function") ensureQbankPreviewAndPaginationUI();
+    if (typeof applyQbankMidRowsVisibility === "function") applyQbankMidRowsVisibility();
     if (qbankMidEditState.isActive && typeof closeQbankMidEditMode === "function") closeQbankMidEditMode(true);
 
     initQbankColumnResizers();
@@ -2965,6 +3112,7 @@ function closeQbankCreatorModal() {
     if (typeof closeQbankDeleteMultiMenu === "function") closeQbankDeleteMultiMenu();
     if (typeof closeQbankUploadMenu === "function") closeQbankUploadMenu();
     if (typeof closeQbankTreeVisMenu === "function") closeQbankTreeVisMenu();
+    if (typeof closeQbankMidRowsVisMenu === "function") closeQbankMidRowsVisMenu();
     if (typeof closeClassTransferKhoPopover === "function") closeClassTransferKhoPopover();
     if (typeof closeQbankPreviewModeMenu === "function") closeQbankPreviewModeMenu();
     if (typeof closeQbankExamPreviewModal === "function") closeQbankExamPreviewModal();
