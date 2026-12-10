@@ -2,7 +2,8 @@
 // FILE: exam-engine-core.js 
 // (BẢN FIX TRIỆT ĐỂ: ĐỒNG BỘ 100% ĐÁP ÁN TRỘN ↔ ĐỀ GỐC,
 //  KHÓA CỨNG ẢNH + ZOOM + ĐA NGUỒN ẢNH KHI TRỘN & KHÔI PHỤC CACHE,
-//  CHỐNG LỆCH CACHE KHI KHÔI PHỤC, CHỮ KÝ ĐỀ + BẢO TOÀN ĐÁP ÁN 4 PHẦN)
+//  CHỐNG LỆCH CACHE KHI KHÔI PHỤC, CHỮ KÝ ĐỀ + BẢO TOÀN ĐÁP ÁN 4 PHẦN,
+//  TỐI ƯU CACHE ĐỀ 3 GIỜ GIẢM EGRESS MÀ VẪN CHECK METADATA TỨC THÌ)
 // =========================================================
 
 window.SECURE_VAULT = window.SECURE_VAULT || {
@@ -231,7 +232,7 @@ function flushPendingExamDebounceTimers() {
 
 function checkAndInjectIOSMessengerBanner() {
     try {
-        const ua = navigator.userAgent || navigator.userAgent || window.opera || '';
+        const ua = navigator.userAgent || window.opera || '';
         const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
         const isInApp = /FBAN|FBAV|Messenger|Instagram|Zalo/i.test(ua);
 
@@ -405,7 +406,6 @@ function translateUserAnswersToOriginal(uiAnswers, shuffledQuestions) {
                     ? String(q.originalLettersMap[uiIdx]).trim().toUpperCase()
                     : null;
 
-                // Đối chiếu chéo bằng nội dung thực tế của phương án trên đề gốc để không bao giờ bị nhảy đáp án
                 if (origQ && Array.isArray(origQ.options) && origQ.options.length > 0) {
                     const uiOptText = String(q.options[uiIdx] ?? "");
                     const mappedOrigIdx = mappedLetter ? letters.indexOf(mappedLetter) : -1;
@@ -676,7 +676,7 @@ function parseUniversalDate(str) {
 
 async function fetchQuizWithSmartCache(client, quizId, isAdminMode, isReview) {
     const cacheKey = `exam_quiz_cache_${quizId}`;
-    const QUIZ_CACHE_TTL_MS = 5 * 60 * 1000; // 5 phút
+    const QUIZ_CACHE_TTL_MS = 3 * 60 * 60 * 1000; // 3 giờ (luôn check META_COLS ~500B mỗi lần vào)
     const META_COLS = 'id, title, made, time_limit_minutes, exam_start_time, exam_end_time, allow_free, result_mode, allow_review_original, show_online_count, allow_export_exam, is_shuffled, scoring_config';
 
     if (!isAdminMode && !isReview) {
