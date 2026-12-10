@@ -2,6 +2,7 @@
 // FILE: student-exam-flow.js 
 // (BẢN FIX TRIỆT ĐỂ: ĐỒNG BỘ TÀI KHOẢN TỪ SUPABASE TRÊN CẢ thi.html,
 //  CHÍNH XÁC SỐ LẦN & THỜI GIAN CHUYỂN TAB KHI NỘP BÀI,
+//  TÍNH THỜI GIAN CÒN LẠI KHI VÀO MUỘN SO VỚI HẠN ĐÓNG ĐỀ MÀ VẪN NỘP BÌNH THƯỜNG,
 //  ĐỒNG BỘ DOM & KIỂM CHỨNG CHÉO CHẤM ĐIỂM TUYỆT ĐỐI CHÍNH XÁC 100%)
 // =========================================================
 
@@ -565,9 +566,13 @@ async function executeStartExamAPI(sId, sName, sClass, isFreeStudent = false, is
     const existingOrigin = safeLocal.getItem(originKey);
     const activeLimitMins = (typeof TIME_LIMIT_MINUTES !== 'undefined' && TIME_LIMIT_MINUTES > 0) ? TIME_LIMIT_MINUTES : 90;
     const maxLimitSec = activeLimitMins * 60;
+    const endMsCheck = (typeof getExamEndTimeMs === 'function') ? getExamEndTimeMs() : Infinity;
+
     if (existingOrigin && !effectiveAdmin) {
         const parsedOrigin = parseInt(existingOrigin, 10);
-        if (!isNaN(parsedOrigin) && parsedOrigin > 0 && (nowMs - parsedOrigin) < (maxLimitSec * 1000)) {
+        const isWithinDuration = !isNaN(parsedOrigin) && parsedOrigin > 0 && (nowMs - parsedOrigin) < (maxLimitSec * 1000);
+        const isBeforeEnd = (nowMs < endMsCheck);
+        if (isWithinDuration && isBeforeEnd) {
             effectiveStartTime = parsedOrigin;
         } else {
             safeLocal.setItem(originKey, String(nowMs));
@@ -687,8 +692,12 @@ async function executeStartExamAPI(sId, sName, sClass, isFreeStudent = false, is
     if (typeof TIME_LIMIT_MINUTES !== 'undefined') {
         const validMins = (TIME_LIMIT_MINUTES > 0) ? TIME_LIMIT_MINUTES : 90;
         totalTimeSeconds = validMins * 60;
-        const elapsedSoFar = Math.max(0, Math.floor((Date.now() - effectiveStartTime) / 1000));
-        remainingSeconds = Math.max(0, totalTimeSeconds - elapsedSoFar);
+        if (typeof computeEffectiveRemainingSeconds === 'function') {
+            remainingSeconds = computeEffectiveRemainingSeconds(effectiveStartTime, effectiveAdmin);
+        } else {
+            const elapsedSoFar = Math.max(0, Math.floor((Date.now() - effectiveStartTime) / 1000));
+            remainingSeconds = Math.max(0, totalTimeSeconds - elapsedSoFar);
+        }
     }
     
     if (!effectiveAdmin && typeof window.__saveExamState === 'function') window.__saveExamState();
@@ -699,6 +708,16 @@ async function executeStartExamAPI(sId, sName, sClass, isFreeStudent = false, is
     if (!effectiveAdmin && typeof startPresenceSystem === 'function') startPresenceSystem(sId);
     if (typeof updateTopBackupStatus === 'function') updateTopBackupStatus(false);
     if (typeof checkAndDisplayAdminSoiDeButton === 'function') checkAndDisplayAdminSoiDeButton();
+
+    if (!effectiveAdmin && typeof getExamEndTimeMs === 'function') {
+        const endMs = getExamEndTimeMs();
+        const fullLimitSec = totalTimeSeconds || 5400;
+        if (isFinite(endMs) && endMs > effectiveStartTime && (endMs - effectiveStartTime) < (fullLimitSec * 1000) && remainingSeconds > 0 && typeof showTimeChangeToast === 'function') {
+            const remMins = Math.max(1, Math.ceil(remainingSeconds / 60));
+            const endClock = new Date(endMs).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+            showTimeChangeToast(`⏱ Bạn vào muộn so với hạn đóng đề (${endClock}), thời gian làm bài còn lại: ${remMins} phút!`);
+        }
+    }
 
     if (!effectiveAdmin) {
         renderStudentSubmissionHistoryButtons();
