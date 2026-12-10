@@ -3,11 +3,10 @@
 // MODULE 2/4 CỦA HỆ THỐNG NGÂN HÀNG ĐỀ:
 // - CỘT 1: CÂY THƯ MỤC KIẾN THỨC, NÚT ẨN/HIỆN NÚT CHỨC NĂNG & MA TRẬN 16 Ô
 // - CỘT 2:
-//   + NÚT "📥 Upload file JSON đề" XÒE RA 4 KHO CHỜ XẾP (TỰ DỰNG BẢNG ĐẸP + LỌC PLACEHOLDER + KHUNG CHỜ ẢNH TÔ MÀU)
-//   + HIỂN THỊ GIỜ, NGÀY THÁNG UPLOAD LÊN TRÊN TỪNG ĐỀ TRONG KHO CHỜ XẾP
-//   + CHUẨN HÓA NHẬN DIỆN PHẦN 1..4 KHI CHUYỂN ĐỀ TỪ LỚP VỀ KHO / UPLOAD JSON (CHỐNG LỖI COI TẤT CẢ LÀ PHẦN 3)
-//   + THỨ TỰ NÚT TRÊN MỖI CÂU: #1 ID.L... -> #2 ID qb_...\Bài...\Phần...\Mức độ -> CÁC NÚT KHÁC GIỮ NGUYÊN
-//   + TỐI ƯU MỞ THƯ MỤC, CACHE PHẠM VI CÙNG NHỊP VẼ & SẮP XẾP O(N) NHANH GẤP BỘI
+//   + ĐƯỜNG DẪN THƯ MỤC ĐẦY ĐỦ (Lớp\Chương\Bài) + Ô TÌM + BỘ ĐẾM + HIỆN TẤT CẢ GỌN 1 HÀNG
+//   + THANH MA TRẬN PHẦN 1..4 Ở DÒNG CUỐI CÙNG
+//   + NÚT "👁️ Ẩn hàng" CHO PHÉP CHỌN ẨN/HIỆN TỪNG HÀNG Ở CỘT GIỮA (LƯU localStorage)
+//   + NÚT "📥 Upload file JSON đề" XÒE RA 4 KHO CHỜ XẾP + HIỂN THỊ GIỜ, NGÀY THÁNG UPLOAD
 // =========================================================
 
 let _qbankLeafHoverTimer = null;
@@ -24,6 +23,9 @@ let _driveSyncBannerHideTimer = null;
 
 const QBANK_TREE_VIS_STORAGE_KEY = "qbank_tree_vis_prefs_v1";
 let _qbankTreeVisPrefs = null;
+
+const QBANK_MID_ROWS_VIS_STORAGE_KEY = "qbank_mid_rows_vis_prefs_v1";
+let _qbankMidRowsVisPrefs = null;
 
 function formatPendingExamDateTime(ts) {
     const n = Number(ts) || 0;
@@ -247,6 +249,7 @@ function toggleQbankTreeVisMenu(event) {
 
     closeQbankDeleteMultiMenu();
     closeQbankUploadMenu();
+    closeQbankMidRowsVisMenu();
     if (typeof closeQbankExportPopover === "function") closeQbankExportPopover();
 
     syncQbankTreeVisMenuCheckboxes();
@@ -286,6 +289,193 @@ function setAllQbankTreeVisOptions(hideAll) {
 }
 
 // ============================================================================
+// 0.2. NÚT & POPOVER ẨN/HIỆN CÁC HÀNG Ở CỘT GIỮA (YÊU CẦU 2)
+// ============================================================================
+function getQbankMidRowsVisPrefs() {
+    if (_qbankMidRowsVisPrefs) return _qbankMidRowsVisPrefs;
+    const prefs = { hideRowTools: false, hideRowPath: false, hideRowMatrix: false };
+    try {
+        const raw = localStorage.getItem(QBANK_MID_ROWS_VIS_STORAGE_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === "object") {
+                prefs.hideRowTools = Boolean(parsed.hideRowTools);
+                prefs.hideRowPath = Boolean(parsed.hideRowPath);
+                prefs.hideRowMatrix = Boolean(parsed.hideRowMatrix);
+            }
+        }
+    } catch (e) {}
+    _qbankMidRowsVisPrefs = prefs;
+    return _qbankMidRowsVisPrefs;
+}
+
+function saveQbankMidRowsVisPrefs(prefs) {
+    _qbankMidRowsVisPrefs = {
+        hideRowTools: Boolean(prefs && prefs.hideRowTools),
+        hideRowPath: Boolean(prefs && prefs.hideRowPath),
+        hideRowMatrix: Boolean(prefs && prefs.hideRowMatrix)
+    };
+    try {
+        localStorage.setItem(QBANK_MID_ROWS_VIS_STORAGE_KEY, JSON.stringify(_qbankMidRowsVisPrefs));
+    } catch (e) {}
+}
+
+function ensureQbankMidRowsVisMenuInDOM() {
+    let menu = document.getElementById("qbank-mid-vis-menu");
+    if (menu) return menu;
+
+    const host = document.getElementById("modal-qbank-creator") || document.body;
+    if (!host) return null;
+
+    menu = document.createElement("div");
+    menu.id = "qbank-mid-vis-menu";
+    menu.className = "qbank-mid-vis-menu";
+    menu.onclick = function(e) { e.stopPropagation(); };
+    menu.innerHTML = `
+        <div class="qbank-tree-vis-header">
+            <span>👁️ ẨN / HIỆN CÁC HÀNG CỘT GIỮA</span>
+            <button type="button" class="qbank-tree-vis-close" onclick="closeQbankMidRowsVisMenu()" title="Đóng">✕</button>
+        </div>
+        <label class="qbank-tree-vis-opt">
+            <input type="checkbox" id="chk-mid-hide-row-tools" onchange="setQbankMidRowVisibility('hideRowTools', this.checked)">
+            <div>
+                <b>Ẩn Hàng 1: Thanh nút chức năng</b>
+                <small>Lùi, Up ảnh, Upload JSON, Lưu, Xếp câu, Zoom, Sửa trang...</small>
+            </div>
+        </label>
+        <label class="qbank-tree-vis-opt">
+            <input type="checkbox" id="chk-mid-hide-row-path" onchange="setQbankMidRowVisibility('hideRowPath', this.checked)">
+            <div>
+                <b>Ẩn Hàng 2: Đường dẫn, Tìm câu &amp; Đếm</b>
+                <small>Đang xem thư mục, Tìm câu / ID, Chờ xếp • Ngân hàng...</small>
+            </div>
+        </label>
+        <label class="qbank-tree-vis-opt">
+            <input type="checkbox" id="chk-mid-hide-row-matrix" onchange="setQbankMidRowVisibility('hideRowMatrix', this.checked)">
+            <div>
+                <b>Ẩn Hàng 3: Thống kê Ma trận Phần 1..4</b>
+                <small>Thanh Phần 1, Phần 2, Phần 3, Phần 4 (NB / TH / VD / VDC)</small>
+            </div>
+        </label>
+        <div class="qbank-tree-vis-footer">
+            <button type="button" class="qbank-tree-vis-quick" onclick="setAllQbankMidRowsVisibility(true)">🙈 Ẩn tất cả</button>
+            <button type="button" class="qbank-tree-vis-quick is-show" onclick="setAllQbankMidRowsVisibility(false)">👁️ Hiện tất cả</button>
+        </div>
+    `;
+    host.appendChild(menu);
+    return menu;
+}
+
+function syncQbankMidRowsVisCheckboxes() {
+    const prefs = getQbankMidRowsVisPrefs();
+    const chk1 = document.getElementById("chk-mid-hide-row-tools");
+    const chk2 = document.getElementById("chk-mid-hide-row-path");
+    const chk3 = document.getElementById("chk-mid-hide-row-matrix");
+    if (chk1) chk1.checked = Boolean(prefs.hideRowTools);
+    if (chk2) chk2.checked = Boolean(prefs.hideRowPath);
+    if (chk3) chk3.checked = Boolean(prefs.hideRowMatrix);
+}
+
+function applyQbankMidRowsVisibility() {
+    const prefs = getQbankMidRowsVisPrefs();
+    const rowTools = document.getElementById("qbank-row-tools") || document.querySelector("#qbank-col-mid .qbank-tools-row");
+    const rowPath = document.getElementById("qbank-mid-exam-bar");
+    const rowMatrix = document.getElementById("qbank-matrix-bar");
+    const statsBar = document.getElementById("qbank-stats-bar") || document.querySelector("#qbank-col-mid .qbank-stats-bar");
+    const restoreBar = document.getElementById("qbank-mid-restore-bar");
+    const restoreInfo = document.getElementById("qbank-mid-restore-info");
+
+    if (rowTools) rowTools.classList.toggle("is-row-hidden", Boolean(prefs.hideRowTools));
+    if (rowPath) rowPath.classList.toggle("is-row-hidden", Boolean(prefs.hideRowPath));
+    if (rowMatrix) rowMatrix.classList.toggle("is-row-hidden", Boolean(prefs.hideRowMatrix));
+
+    const hiddenCount = (prefs.hideRowTools ? 1 : 0) + (prefs.hideRowPath ? 1 : 0) + (prefs.hideRowMatrix ? 1 : 0);
+    const allHidden = Boolean(prefs.hideRowTools && prefs.hideRowPath && prefs.hideRowMatrix);
+    if (statsBar) {
+        statsBar.style.display = allHidden ? "none" : "flex";
+    }
+
+    if (restoreBar) {
+        restoreBar.style.display = prefs.hideRowTools ? "flex" : "none";
+        if (restoreInfo && prefs.hideRowTools) {
+            restoreInfo.textContent = `👁️ Đang ẩn ${hiddenCount}/3 hàng công cụ cột giữa`;
+        }
+    }
+
+    const visBtn = document.getElementById("btn-qbank-mid-vis-toggle");
+    const visText = document.getElementById("btn-qbank-mid-vis-text");
+    if (visBtn) visBtn.classList.toggle("has-hidden-active", hiddenCount > 0);
+    if (visText) visText.textContent = hiddenCount > 0 ? `Ẩn hàng (${hiddenCount})` : "Ẩn hàng";
+
+    syncQbankMidRowsVisCheckboxes();
+}
+
+function closeQbankMidRowsVisMenu() {
+    const menu = document.getElementById("qbank-mid-vis-menu");
+    const btn = document.getElementById("btn-qbank-mid-vis-toggle");
+    const btnRestore = document.getElementById("btn-qbank-mid-vis-restore");
+    if (menu) menu.classList.remove("show");
+    if (btn) btn.classList.remove("is-open");
+    if (btnRestore) btnRestore.classList.remove("is-open");
+}
+
+function toggleQbankMidRowsVisMenu(event) {
+    const ev = event || window.event;
+    if (ev) {
+        if (ev.preventDefault) ev.preventDefault();
+        if (ev.stopPropagation) ev.stopPropagation();
+    }
+    const menu = ensureQbankMidRowsVisMenuInDOM();
+    const prefs = getQbankMidRowsVisPrefs();
+    const anchorBtn = prefs.hideRowTools
+        ? (document.getElementById("btn-qbank-mid-vis-restore") || document.getElementById("btn-qbank-mid-vis-toggle"))
+        : (document.getElementById("btn-qbank-mid-vis-toggle") || document.getElementById("btn-qbank-mid-vis-restore"));
+    if (!menu || !anchorBtn) return;
+
+    if (menu.classList.contains("show")) {
+        closeQbankMidRowsVisMenu();
+        return;
+    }
+
+    closeQbankDeleteMultiMenu();
+    closeQbankUploadMenu();
+    closeQbankTreeVisMenu();
+    if (typeof closeQbankExportPopover === "function") closeQbankExportPopover();
+
+    syncQbankMidRowsVisCheckboxes();
+    menu.classList.add("show");
+    anchorBtn.classList.add("is-open");
+
+    const rect = anchorBtn.getBoundingClientRect();
+    const menuW = Math.min(300, window.innerWidth - 20);
+    const approxH = menu.offsetHeight || 220;
+    let left = Math.max(10, Math.min(rect.right - menuW, window.innerWidth - menuW - 10));
+    let top = rect.bottom + 5;
+    if (top + approxH > window.innerHeight - 10 && rect.top > approxH + 10) {
+        top = rect.top - approxH - 5;
+    }
+    menu.style.left = `${Math.round(left)}px`;
+    menu.style.top = `${Math.round(top)}px`;
+}
+
+function setQbankMidRowVisibility(key, isHidden) {
+    const prefs = { ...getQbankMidRowsVisPrefs() };
+    prefs[key] = Boolean(isHidden);
+    saveQbankMidRowsVisPrefs(prefs);
+    applyQbankMidRowsVisibility();
+}
+
+function setAllQbankMidRowsVisibility(hideAll) {
+    saveQbankMidRowsVisPrefs({
+        hideRowTools: Boolean(hideAll),
+        hideRowPath: Boolean(hideAll),
+        hideRowMatrix: Boolean(hideAll)
+    });
+    applyQbankMidRowsVisibility();
+    if (!hideAll) closeQbankMidRowsVisMenu();
+}
+
+// ============================================================================
 // 0.5. THANH TÌM KIẾM NHANH & BANNER TIẾN TRÌNH LƯU NGẦM DRIVE Ở ĐẦU CỘT GIỮA
 // ============================================================================
 function ensureQbankMidSearchBarInDOM() {
@@ -301,18 +491,19 @@ function ensureQbankMidSearchBarInDOM() {
             <input type="text" id="qbank-mid-search-input"
                    placeholder="🔍 Tìm câu / ID..."
                    title="Tìm nhanh theo nội dung câu hỏi, đáp án, mã ID hoặc tên đề gốc"
-                   oninput="onQbankMidSearchInput(this.value)"
-                   style="width:145px; max-width:34vw; padding:1.5px 7px; border-radius:999px; border:1px solid #93c5fd; font-size:10.5px; font-weight:700; outline:none; background:#ffffff; color:#0f172a; height:20px; box-sizing:border-box;">
+                   oninput="onQbankMidSearchInput(this.value)">
             <button type="button" id="btn-qbank-mid-search-clear"
                     onclick="clearQbankMidSearch()"
                     title="Xóa từ khóa tìm kiếm"
-                    style="display:none; background:#fee2e2; color:#dc2626; border:1px solid #fca5a5; border-radius:50%; width:18px; height:18px; font-size:10px; font-weight:900; cursor:pointer; padding:0; line-height:1; align-items:center; justify-content:center;">✕</button>
+                    style="display:none;">✕</button>
         `;
-        const counter = document.getElementById("qbank-mid-exam-counter");
-        if (counter && counter.parentNode === bar) {
-            bar.insertBefore(wrap, counter);
+        const rightTools = document.getElementById("qbank-mid-right-tools");
+        if (rightTools) {
+            rightTools.insertBefore(wrap, rightTools.firstChild);
         } else {
-            bar.appendChild(wrap);
+            const counter = document.getElementById("qbank-mid-exam-counter");
+            if (counter && counter.parentNode === bar) bar.insertBefore(wrap, counter);
+            else bar.appendChild(wrap);
         }
     }
 
@@ -830,6 +1021,7 @@ function toggleQbankUploadMenu(e) {
 
     closeQbankDeleteMultiMenu();
     closeQbankTreeVisMenu();
+    closeQbankMidRowsVisMenu();
     if (typeof closeQbankExportPopover === "function") closeQbankExportPopover();
     updateQbankUploadMenuCounts();
 
@@ -1526,6 +1718,8 @@ function clearQbankFilter() {
     qbankState.searchQuery = "";
     const sInp = document.getElementById("qbank-mid-search-input");
     if (sInp) sInp.value = "";
+    const sClr = document.getElementById("btn-qbank-mid-search-clear");
+    if (sClr) sClr.style.display = "none";
     qbankState.currentMidPage = 1;
     syncAssignModeButtonsUI(); renderQbankTree(); renderQbankQuestions(); updateQbankMatrixStats();
 }
@@ -1986,6 +2180,7 @@ function toggleQbankDeleteMultiMenu(event) {
 
     closeQbankUploadMenu();
     closeQbankTreeVisMenu();
+    closeQbankMidRowsVisMenu();
     if (typeof closeQbankExportPopover === "function") closeQbankExportPopover();
     updateQbankDeleteMenuCounts(true);
 
@@ -2134,6 +2329,15 @@ document.addEventListener("click", function(e) {
             closeQbankTreeVisMenu();
         }
     }
+
+    const midVisMenu = document.getElementById("qbank-mid-vis-menu");
+    if (midVisMenu && midVisMenu.classList.contains("show")) {
+        const midVisBtn = document.getElementById("btn-qbank-mid-vis-toggle");
+        const midRestoreBtn = document.getElementById("btn-qbank-mid-vis-restore");
+        if (!(midVisBtn && midVisBtn.contains(e.target)) && !(midRestoreBtn && midRestoreBtn.contains(e.target)) && !midVisMenu.contains(e.target)) {
+            closeQbankMidRowsVisMenu();
+        }
+    }
 });
 
 document.addEventListener("keydown", function(e) {
@@ -2144,6 +2348,8 @@ document.addEventListener("keydown", function(e) {
         if (upMenu && upMenu.classList.contains("show")) closeQbankUploadMenu();
         const visMenu = document.getElementById("qbank-tree-vis-menu");
         if (visMenu && visMenu.classList.contains("show")) closeQbankTreeVisMenu();
+        const midVisMenu = document.getElementById("qbank-mid-vis-menu");
+        if (midVisMenu && midVisMenu.classList.contains("show")) closeQbankMidRowsVisMenu();
         closeClassTransferKhoPopover();
     }
 });
@@ -2323,9 +2529,21 @@ function getFilteredAndSortedQuestions() {
     return [...sortAssignedQuestionsArray(assigned), ...unassigned];
 }
 
+function buildFullFolderPathString(folderId, fallbackName) {
+    if (folderId && typeof getFolderPathNodes === "function") {
+        const nodes = getFolderPathNodes(folderId);
+        if (Array.isArray(nodes) && nodes.length > 0) {
+            return nodes.map(n => String(n.name || "").trim()).filter(Boolean).join("\\");
+        }
+    }
+    return String(fallbackName || "").trim();
+}
+
 function updateQbankMatrixStats() {
     const bar = document.getElementById("qbank-matrix-bar");
-    if (!bar) return;
+    const pathTextEl = document.getElementById("qbank-mid-path-text");
+    const viewingCountEl = document.getElementById("qbank-mid-viewing-count");
+    const showAllInlineBtn = document.getElementById("btn-qbank-show-all-inline");
 
     const nav = qbankState.pendingNav || { mode: "none", khoId: null, examId: null };
     let scopedQuestions = getScopeQuestionsForMatrix();
@@ -2334,33 +2552,29 @@ function updateQbankMatrixStats() {
         scopedQuestions = scopedQuestions.filter(q => questionMatchesSearchQuery(q, qStr));
     }
 
-    if ((qbankState.rawQuestions || []).length === 0 && nav.mode === "none") {
-        bar.innerHTML = `<span style="color:#64748b; font-style:italic;">Bấm "Upload file JSON đề" (chọn 1 trong 4 kho) hoặc bấm "🏦 Chuyển ngân hàng đề" trên lớp để xem ma trận thống kê 4 mức độ</span>`;
-        return;
-    }
-
     const stats = { 1: { nb: 0, th: 0, vdt: 0, vdc: 0 }, 2: { nb: 0, th: 0, vdt: 0, vdc: 0 }, 3: { nb: 0, th: 0, vdt: 0, vdc: 0 }, 4: { nb: 0, th: 0, vdt: 0, vdc: 0 } };
     let total = 0;
+    let filteredTotal = 0;
+    const filterPart = qbankState.activeFilter.part;
+    const filterLvl = qbankState.activeFilter.level ? normalizeQbankLevel(qbankState.activeFilter.level) : null;
+
     for (let i = 0; i < scopedQuestions.length; i++) {
         const q = scopedQuestions[i];
         const p = getQbankQuestionPart(q);
         const lvl = normalizeQbankLevel(q.level);
-        if (stats[p] && stats[p][lvl] !== undefined) { stats[p][lvl]++; total++; }
+        if (stats[p] && stats[p][lvl] !== undefined) {
+            stats[p][lvl]++;
+            total++;
+            if ((!filterPart || p === filterPart) && (!filterLvl || lvl === filterLvl)) {
+                filteredTotal++;
+            }
+        }
     }
 
-    let html = "";
-    [1, 2, 3, 4].forEach(p => {
-        const s = stats[p], sumP = s.nb + s.th + s.vdt + s.vdc;
-        if (sumP > 0 || total === 0) {
-            const isPartAct = (qbankState.activeFilter.part === p && !qbankState.activeFilter.level);
-            html += `<div class="matrix-group ${isPartAct ? "active-filter" : ""}" onclick="filterByGlobalPart(${p})"><span class="matrix-title">Phần ${p} (${sumP})</span><div class="matrix-row"><span class="stat-pill nb ${qbankState.activeFilter.part === p && qbankState.activeFilter.level === "nb" ? "active-filter" : ""}" onclick="event.stopPropagation(); filterByGlobalCell(${p}, 'nb')">NB: ${s.nb}</span><span class="stat-pill th ${qbankState.activeFilter.part === p && qbankState.activeFilter.level === "th" ? "active-filter" : ""}" onclick="event.stopPropagation(); filterByGlobalCell(${p}, 'th')">TH: ${s.th}</span><span class="stat-pill vdt ${qbankState.activeFilter.part === p && qbankState.activeFilter.level === "vdt" ? "active-filter" : ""}" onclick="event.stopPropagation(); filterByGlobalCell(${p}, 'vdt')">VD: ${s.vdt}</span><span class="stat-pill vdc ${qbankState.activeFilter.part === p && qbankState.activeFilter.level === "vdc" ? "active-filter" : ""}" onclick="event.stopPropagation(); filterByGlobalCell(${p}, 'vdc')">VDC: ${s.vdc}</span></div></div>`;
-        }
-    });
-    html += `<div style="margin-left:auto; font-weight:900; color:#0f172a; font-size:10.5px; white-space:nowrap;">Đang xem: ${total} câu</div>`;
-
-    let filterLabels = [];
-    if (qbankState.activeFilter.folderName) {
-        filterLabels.push(`Thư mục: ${qbankState.activeFilter.folderName}`);
+    const filterLabels = [];
+    if (qbankState.activeFilter.folderId || qbankState.activeFilter.folderName) {
+        const fullPath = buildFullFolderPathString(qbankState.activeFilter.folderId, qbankState.activeFilter.folderName);
+        filterLabels.push(`Thư mục: ${fullPath}`);
     } else if (nav.mode === "root") {
         filterLabels.push("Kho chờ xếp (4 kho)");
     } else if (nav.mode === "kho" && nav.khoId) {
@@ -2381,10 +2595,38 @@ function updateQbankMatrixStats() {
     if (qbankState.activeFilter.level) filterLabels.push(`Mức: ${getQbankLevelLabel(qbankState.activeFilter.level)}`);
     if (qStr) filterLabels.push(`Từ khóa: "${qbankState.searchQuery.trim()}"`);
 
-    if (filterLabels.length > 0) {
-        html += `<div class="qbank-active-filter-bar" style="width:100%;"><span>🔍 Đang xem: <b>${escapeQbankHtml(filterLabels.join(" • "))}</b></span><button type="button" class="btn-clear-filter" onclick="clearQbankFilter()">✕ Hiện tất cả ngân hàng</button></div>`;
+    // Cập nhật Hàng 2 (Đường dẫn đầy đủ + Đang xem X câu + Nút Hiện tất cả ngân hàng)
+    if (pathTextEl) {
+        if (filterLabels.length > 0) {
+            pathTextEl.innerHTML = `Đang xem: <b>${escapeQbankHtml(filterLabels.join(" • "))}</b>`;
+        } else {
+            pathTextEl.innerHTML = `Đang xem: <b>Tất cả ngân hàng</b>`;
+        }
     }
-    bar.innerHTML = html;
+    if (viewingCountEl) {
+        viewingCountEl.textContent = `Đang xem: ${filteredTotal} câu`;
+    }
+    if (showAllInlineBtn) {
+        showAllInlineBtn.style.display = (filterLabels.length > 0) ? "inline-flex" : "none";
+    }
+
+    // Cập nhật Hàng 3 (Dòng cuối cùng: Chỉ hiển thị Ma trận Phần 1..4)
+    if (!bar) return;
+    if ((qbankState.rawQuestions || []).length === 0 && nav.mode === "none") {
+        bar.innerHTML = `<span style="color:#64748b; font-style:italic;">Bấm "Upload file JSON đề" (chọn 1 trong 4 kho) hoặc bấm "🏦 Chuyển ngân hàng đề" trên lớp để xem ma trận thống kê 4 mức độ</span>`;
+        return;
+    }
+
+    let html = "";
+    [1, 2, 3, 4].forEach(p => {
+        const s = stats[p], sumP = s.nb + s.th + s.vdt + s.vdc;
+        if (sumP > 0 || total === 0) {
+            const isPartAct = (qbankState.activeFilter.part === p && !qbankState.activeFilter.level);
+            html += `<div class="matrix-group ${isPartAct ? "active-filter" : ""}" onclick="filterByGlobalPart(${p})"><span class="matrix-title">Phần ${p} (${sumP})</span><div class="matrix-row"><span class="stat-pill nb ${qbankState.activeFilter.part === p && qbankState.activeFilter.level === "nb" ? "active-filter" : ""}" onclick="event.stopPropagation(); filterByGlobalCell(${p}, 'nb')">NB: ${s.nb}</span><span class="stat-pill th ${qbankState.activeFilter.part === p && qbankState.activeFilter.level === "th" ? "active-filter" : ""}" onclick="event.stopPropagation(); filterByGlobalCell(${p}, 'th')">TH: ${s.th}</span><span class="stat-pill vdt ${qbankState.activeFilter.part === p && qbankState.activeFilter.level === "vdt" ? "active-filter" : ""}" onclick="event.stopPropagation(); filterByGlobalCell(${p}, 'vdt')">VD: ${s.vdt}</span><span class="stat-pill vdc ${qbankState.activeFilter.part === p && qbankState.activeFilter.level === "vdc" ? "active-filter" : ""}" onclick="event.stopPropagation(); filterByGlobalCell(${p}, 'vdc')">VDC: ${s.vdc}</span></div></div>`;
+        }
+    });
+
+    bar.innerHTML = html || `<span style="color:#64748b; font-style:italic;">Không có dữ liệu phân bố Phần 1..4 trong phạm vi này</span>`;
 }
 
 function filterByGlobalPart(p) {
@@ -2857,6 +3099,7 @@ function renderQbankQuestions(options = {}) {
     renderQbankHeaderAndMidExamTitle();
     ensureQbankMidSearchBarInDOM();
     ensureQbankDriveSyncBannerInDOM();
+    applyQbankMidRowsVisibility();
     updateQbankDeleteSelectedButtonUI();
     updateQbankUploadMenuCounts();
     updateAutoBackupButtonUI();
@@ -3735,6 +3978,11 @@ window.toggleQbankTreeVisMenu = toggleQbankTreeVisMenu;
 window.closeQbankTreeVisMenu = closeQbankTreeVisMenu;
 window.setQbankTreeVisOption = setQbankTreeVisOption;
 window.setAllQbankTreeVisOptions = setAllQbankTreeVisOptions;
+window.toggleQbankMidRowsVisMenu = toggleQbankMidRowsVisMenu;
+window.closeQbankMidRowsVisMenu = closeQbankMidRowsVisMenu;
+window.setQbankMidRowVisibility = setQbankMidRowVisibility;
+window.setAllQbankMidRowsVisibility = setAllQbankMidRowsVisibility;
+window.applyQbankMidRowsVisibility = applyQbankMidRowsVisibility;
 window.ensureQbankMidSearchBarInDOM = ensureQbankMidSearchBarInDOM;
 window.ensureQbankDriveSyncBannerInDOM = ensureQbankDriveSyncBannerInDOM;
 window.updateQbankDriveSyncBanner = updateQbankDriveSyncBanner;
