@@ -2,7 +2,7 @@
 // FILE: exam-engine-core.js 
 // (BẢN FIX TRIỆT ĐỂ: ĐỒNG BỘ 100% ĐÁP ÁN TRỘN ↔ ĐỀ GỐC,
 //  KHÓA CỨNG ẢNH + ZOOM + ĐA NGUỒN ẢNH KHI TRỘN & KHÔI PHỤC CACHE,
-//  CHỐNG LỆCH CACHE KHI KHÔI PHỤC, CHỮ KÝ ĐỀ + BẢO TOÀN ĐÁP ÁN 4 PHẦN,
+//  TÍNH THỜI GIAN CÒN LẠI THEO HẠN ĐÓNG ĐỀ KHI VÀO MUỘN MÀ VẪN NỘP BÌNH THƯỜNG,
 //  TỐI ƯU CACHE ĐỀ 3 GIỜ GIẢM EGRESS MÀ VẪN CHECK METADATA TỨC THÌ)
 // =========================================================
 
@@ -674,6 +674,35 @@ function parseUniversalDate(str) {
     return null;
 }
 
+function getExamEndTimeMs() {
+    try {
+        const endStr = (typeof examData !== 'undefined' && examData)
+            ? (examData.examEndTimeStr || examData.exam_end_time)
+            : null;
+        if (!endStr) return Infinity;
+        const dEnd = parseUniversalDate(endStr);
+        if (dEnd && !isNaN(dEnd.getTime())) return dEnd.getTime();
+    } catch (e) {}
+    return Infinity;
+}
+
+function computeEffectiveRemainingSeconds(startTimeMs, isAdminPreview = false) {
+    const now = Date.now();
+    const baseStart = (startTimeMs && !isNaN(Number(startTimeMs))) ? Number(startTimeMs) : now;
+    const baseTotalSec = (totalTimeSeconds && !isNaN(Number(totalTimeSeconds)) && totalTimeSeconds > 0)
+        ? Number(totalTimeSeconds)
+        : (((typeof TIME_LIMIT_MINUTES !== 'undefined' && TIME_LIMIT_MINUTES > 0) ? TIME_LIMIT_MINUTES : 90) * 60);
+
+    const durationDeadlineMs = baseStart + (baseTotalSec * 1000);
+    if (isAdminPreview) {
+        return Math.max(0, Math.floor((durationDeadlineMs - now) / 1000));
+    }
+
+    const endMs = getExamEndTimeMs();
+    const effectiveDeadlineMs = Math.min(durationDeadlineMs, endMs);
+    return Math.max(0, Math.floor((effectiveDeadlineMs - now) / 1000));
+}
+
 async function fetchQuizWithSmartCache(client, quizId, isAdminMode, isReview) {
     const cacheKey = `exam_quiz_cache_${quizId}`;
     const QUIZ_CACHE_TTL_MS = 3 * 60 * 60 * 1000; // 3 giờ (luôn check META_COLS ~500B mỗi lần vào)
@@ -1087,8 +1116,7 @@ async function checkSessionStatus(isAutostart = false) {
     }
 
     if (isRestored) { 
-        const elapsedTimeSec = Math.max(0, Math.floor((Date.now() - examStartTime) / 1000)); 
-        const timeRemaining = totalTimeSeconds - elapsedTimeSec; 
+        const timeRemaining = computeEffectiveRemainingSeconds(examStartTime, isAdminPreviewUrl);
 
         if (timeRemaining <= 0 && totalTimeSeconds > 0 && !isAdminPreviewUrl) {
             safeLocal.removeItem(getStorageKey(attempt));
@@ -1136,8 +1164,7 @@ async function checkSessionStatus(isAutostart = false) {
         if (typeof refreshOnlineCount === 'function') refreshOnlineCount(false);
         if (typeof checkAndDisplayAdminSoiDeButton === 'function') checkAndDisplayAdminSoiDeButton();
 
-        const elapsedTimeSec = Math.max(0, Math.floor((Date.now() - examStartTime) / 1000)); 
-        const timeRemaining = totalTimeSeconds - elapsedTimeSec; 
+        const timeRemaining = computeEffectiveRemainingSeconds(examStartTime, isAdminPreviewUrl);
 
         if (isAdminPreviewUrl || (timeRemaining > 0 && !isExamLocked)) {
             if (isAdminPreviewUrl && timeRemaining <= 0) {
@@ -1234,6 +1261,10 @@ function fetchExamQuestions(isAutostart = false) {
         const navCodeText = document.getElementById("nav-exam-code-text");
         if (navCodeText) navCodeText.innerText = `Đề: ${getMaDe()}`; 
         if (examData.password !== undefined) EXAM_PASSWORD = String(examData.password).trim(); 
+
+        const urlParams = new URLSearchParams(window.location.search);
+        const currentQuizId = urlParams.get('id') || examData.id || "quiz";
+        const isAdminPreviewUrl = (urlParams.get('admin') === '1');
         
         const parsedMins = parseInt(examData.timeLimitMinutes || examData.time_limit_minutes, 10);
         if (!isNaN(parsedMins) && parsedMins > 0) {
@@ -1242,25 +1273,29 @@ function fetchExamQuestions(isAutostart = false) {
             TIME_LIMIT_MINUTES = 90;
         }
         totalTimeSeconds = TIME_LIMIT_MINUTES * 60; 
-        remainingSeconds = totalTimeSeconds; 
+        remainingSeconds = computeEffectiveRemainingSeconds(Date.now(), isAdminPreviewUrl);
 
-        if (examData.examStartTimeStr && examData.examEndTimeStr) { 
-            const stObj = parseUniversalDate(examData.examStartTimeStr);
-            const etObj = parseUniversalDate(examData.examEndTimeStr);
-            const st = stObj ? stObj.toLocaleString("vi-VN") : examData.examStartTimeStr;
-            const et = etObj ? etObj.toLocaleString("vi-VN") : examData.examEndTimeStr;
-            const noticeEl = document.getElementById("exam-time-notice"); 
-            if (noticeEl) {
-                noticeEl.innerText = `⏱ Mở từ: ${st} - Đến: ${et}`; 
-                noticeEl.style.display = "inline-block"; 
+        const noticeEl = document.getElementById("exam-time-notice");
+        if (noticeEl) {
+            const stObj = examData.examStartTimeStr ? parseUniversalDate(examData.examStartTimeStr) : null;
+            const etObj = examData.examEndTimeStr ? parseUniversalDate(examData.examEndTimeStr) : null;
+            const st = stObj ? stObj.toLocaleString("vi-VN") : (examData.examStartTimeStr || "");
+            const et = etObj ? etObj.toLocaleString("vi-VN") : (examData.examEndTimeStr || "");
+            if (st && et) {
+                noticeEl.innerText = `⏱ Mở từ: ${st} - Đến: ${et}`;
+                noticeEl.style.display = "inline-block";
+            } else if (et) {
+                noticeEl.innerText = `⏱ Hạn đóng đề: ${et}`;
+                noticeEl.style.display = "inline-block";
+            } else if (st) {
+                noticeEl.innerText = `⏱ Mở từ: ${st}`;
+                noticeEl.style.display = "inline-block";
+            } else {
+                noticeEl.style.display = "none";
             }
-        } 
-
-        const urlParams = new URLSearchParams(window.location.search);
-        const currentQuizId = urlParams.get('id') || examData.id || "quiz";
+        }
         
         const shuffleKey = `shuffled_exam_${currentQuizId}_${getExamCode()}`;
-        const isAdminPreviewUrl = (urlParams.get('admin') === '1');
         let shouldShuffle = (examData.isShuffled !== false) && !isAdminPreviewUrl; 
 
         examData.questions = synchronizeExamQuestionsAndImages(examData.questions || [], examData.images || {});
@@ -1483,6 +1518,8 @@ function startCountdownTimer() {
         totalTimeSeconds = (TIME_LIMIT_MINUTES || 90) * 60;
     }
 
+    let hasStartedTicking = false;
+
     const tickCountdown = () => {
         if (isExamLocked || isSubmitted) {
             if (timerInterval) {
@@ -1493,23 +1530,19 @@ function startCountdownTimer() {
         }
 
         const now = Date.now(); 
-        let currentEndTimeMs = Infinity; 
-        const endStr = (typeof examData !== 'undefined' && examData) ? (examData.examEndTimeStr || examData.exam_end_time) : null;
-        if (!isAdminPreview && endStr) { 
-            let dEnd = parseUniversalDate(endStr);
-            if (dEnd && !isNaN(dEnd.getTime())) currentEndTimeMs = dEnd.getTime();
-        } 
-
+        const currentEndTimeMs = getExamEndTimeMs();
         const elapsedTimeSec = Math.max(0, Math.floor((now - examStartTime) / 1000)); 
-        remainingSeconds = Math.max(0, totalTimeSeconds - elapsedTimeSec); 
+        remainingSeconds = computeEffectiveRemainingSeconds(examStartTime, isAdminPreview);
 
-        if (!isAdminPreview && elapsedTimeSec < 15 && now >= currentEndTimeMs) {
+        // Chỉ chặn nếu học sinh vào phòng thi KHI ĐÃ QUÁ GIỜ ĐÓNG ĐỀ ngay từ đầu (nhưng nếu đã vào từ trước lúc đóng đề và đếm ngược về 0 thì vẫn tự nộp bài bình thường!)
+        if (!isAdminPreview && !hasStartedTicking && now >= currentEndTimeMs && elapsedTimeSec <= 2) {
             clearInterval(timerInterval);
             timerInterval = null;
             alert("⚠️ KHUNG GIỜ LÀM BÀI THI NÀY ĐÃ KẾT THÚC!\nHệ thống không nhận bài làm mới. Vui lòng quay lại trang chủ.");
             window.location.href = "./index.html";
             return;
         }
+        hasStartedTicking = true;
 
         if (!isAdminPreview && (now >= currentEndTimeMs || remainingSeconds <= 0)) { 
             clearInterval(timerInterval); 
@@ -1638,11 +1671,13 @@ function restoreExamStateFromStorage() {
             const parsedOrigin = originStored ? parseInt(originStored, 10) : NaN;
             const parsedSaved = parsed.examStartTime ? parseInt(parsed.examStartTime, 10) : NaN;
             const savedStartTime = (!isNaN(parsedOrigin) && parsedOrigin > 0) ? parsedOrigin : ((!isNaN(parsedSaved) && parsedSaved > 0) ? parsedSaved : Date.now());
-            const elapsed = Math.max(0, Math.floor((Date.now() - savedStartTime) / 1000));
             const limitSec = (parseInt(parsed.timeLimitMinutes, 10) || TIME_LIMIT_MINUTES || 90) * 60;
+            const savedDeadlineMs = savedStartTime + (limitSec * 1000);
+            const endMs = getExamEndTimeMs();
+            const effectiveDeadlineMs = Math.min(savedDeadlineMs, endMs);
             const isAdminPreviewUrl = (urlParams.get('admin') === '1');
 
-            if (!isAdminPreviewUrl && (elapsed >= limitSec || parsed.isExamLocked)) {
+            if (!isAdminPreviewUrl && (Date.now() >= effectiveDeadlineMs || parsed.isExamLocked)) {
                 safeLocal.removeItem(storageKey);
                 if (typeof examIndexedDB !== 'undefined') {
                     try {
@@ -1867,6 +1902,8 @@ function renderOriginalReviewScreen() {
     }
 }
 
+window.getExamEndTimeMs = getExamEndTimeMs;
+window.computeEffectiveRemainingSeconds = computeEffectiveRemainingSeconds;
 window.resolveMcqCorrectIndex = resolveMcqCorrectIndex;
 window.resolveMcqCorrectLetter = resolveMcqCorrectLetter;
 window.resolveTfStatementCorrect = resolveTfStatementCorrect;
