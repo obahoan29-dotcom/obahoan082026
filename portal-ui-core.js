@@ -1,5 +1,5 @@
 // =========================================================
-// FILE: portal-ui-core.js (BẢN SUPABASE TỐI ƯU HIỂN THỊ TỨC THÌ 0s & CHỐNG NHẤP NHÁY)
+// FILE: portal-ui-core.js (BẢN SUPABASE TỐI ƯU HIỂN THỊ TỨC THÌ 0s, CHỐNG NHẤP NHÁY & TIẾT KIỆM EGRESS)
 // =========================================================
 
 let activeDayThemCatId = null;
@@ -13,6 +13,8 @@ let currentTargetAvatarItemId = null;
 let currentTargetAvatarCatId = "nhac-nho";
 
 const categoryExpandedState = {};
+
+const PORTAL_LINKS_CACHE_TTL_MS = 5 * 60 * 1000; // 5 phút cache cho học sinh qua localStorage
 
 const DEFAULT_PADLET_LINKS = [
     {
@@ -264,11 +266,11 @@ async function loadDataFromSupabase() {
     const isAdminNow = (typeof checkAdminSessionValidity === "function") ? checkAdminSessionValidity() : Boolean(isAdminLoggedIn);
     const hasLoginExamParam = new URLSearchParams(window.location.search).has("login_exam");
 
-    // Nếu học sinh vừa quay lại trang chủ trong vòng 45 giây và đã có cache -> dùng luôn, tiết kiệm 100% query custom_links
+    // Nếu học sinh vừa đồng bộ trang chủ trong vòng 5 phút và đã có cache -> dùng luôn, tiết kiệm băng thông Egress
     try {
-        const syncedAt = parseInt(safeSession.getItem("portal_links_synced_at") || "0", 10);
+        const syncedAt = parseInt(safeLocal.getItem("portal_links_synced_at") || safeSession.getItem("portal_links_synced_at") || "0", 10);
         const hasCachedLinks = Boolean(safeLocal.getItem("cached_custom_links"));
-        if (!isAdminNow && !hasLoginExamParam && hasCachedLinks && syncedAt > 0 && (Date.now() - syncedAt) < 45000) {
+        if (!isAdminNow && !hasLoginExamParam && hasCachedLinks && syncedAt > 0 && (Date.now() - syncedAt) < PORTAL_LINKS_CACHE_TTL_MS) {
             if (window.__siteRedirectPromise) {
                 try { await window.__siteRedirectPromise; } catch(e) {}
             }
@@ -304,8 +306,10 @@ async function loadDataFromSupabase() {
                 hasDataChange = true;
             }
             try {
+                const nowStr = String(Date.now());
                 safeLocal.setItem("cached_custom_links", JSON.stringify(links));
-                safeSession.setItem("portal_links_synced_at", String(Date.now()));
+                safeLocal.setItem("portal_links_synced_at", nowStr);
+                safeSession.setItem("portal_links_synced_at", nowStr);
             } catch(e) {}
             if (hasDataChange) {
                 processLinksData(links);
