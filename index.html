@@ -1290,8 +1290,8 @@
     <div class="qbank-modal-container" onclick="event.stopPropagation()">
         <div class="qbank-header">
             <div class="qbank-header-left">
-                <div style="font-size:15px; font-weight:900; display:flex; align-items:center; gap:8px; flex-shrink:0;">
-                    <span style="font-size:22px;">📚</span> <span>HỆ THỐNG BIÊN SOẠN & TẠO MA TRẬN ĐỀ</span>
+                <div class="qbank-header-brand">
+                    <span style="font-size:20px;">📚</span> <span>HỆ THỐNG BIÊN SOẠN &amp; TẠO MA TRẬN ĐỀ</span>
                 </div>
                 <div class="qbank-header-exam-badge" id="qbank-header-exam-title" title="Tên đề gốc đang xử lý">
                     <span>📄</span> <span>Chưa nạp đề gốc</span>
@@ -1398,8 +1398,18 @@
 
             <!-- CỘT 2: QUESTIONS & MA TRẬN -->
             <div class="qbank-col-mid" id="qbank-col-mid">
-                <div class="qbank-stats-bar">
-                    <div class="qbank-tools-row">
+                <!-- THANH KHÔI PHỤC SIÊU MẢNH (CHỈ HIỆN KHI ĐANG ẨN HÀNG NÚT CHỨC NĂNG) -->
+                <div class="qbank-mid-restore-bar" id="qbank-mid-restore-bar" style="display:none;">
+                    <span id="qbank-mid-restore-info" style="font-size:10.5px; font-weight:800; color:#0369a1;">👁️ Đang ẩn bớt hàng ở cột giữa</span>
+                    <div style="display:flex; align-items:center; gap:5px; margin-left:auto;">
+                        <button type="button" class="btn-qbank-mid-restore" id="btn-qbank-mid-vis-restore" onclick="toggleQbankMidRowsVisMenu(event)">👁️ Chọn hàng ẩn/hiện</button>
+                        <button type="button" class="btn-qbank-mid-restore-all" onclick="setAllQbankMidRowsVisibility(false)">✨ Hiện tất cả</button>
+                    </div>
+                </div>
+
+                <div class="qbank-stats-bar" id="qbank-stats-bar">
+                    <!-- HÀNG 1: CÁC NÚT CHỨC NĂNG (GIỮ NGUYÊN 100% + NÚT ẨN HÀNG) -->
+                    <div class="qbank-tools-row" id="qbank-row-tools">
                         <!-- NÚT MŨI TÊN LÙI (UNDO) Ở CỘT GIỮA TRÊN, BÊN TRÁI -->
                         <button type="button" class="btn-qbank btn-qbank-undo" id="btn-qbank-undo" onclick="undoQbankAction()" disabled title="Lùi lại thao tác vừa làm khi kéo nhầm (Phím tắt: Ctrl + Z)">
                             <span>↩️</span> <span>Lùi</span>
@@ -1450,19 +1460,37 @@
                         <button type="button" class="btn-qbank btn-qbank-edit-mid" id="btn-qbank-edit-page" onclick="toggleQbankPageEditMode(event)" title="Mở chế độ Sửa đề chia đôi chỉ cho đúng trang đang hiển thị (35 hoặc 50 câu, tránh mở tất cả gây chậm giật)">
                             <span>✏️</span> <span id="btn-qbank-edit-page-text">Sửa trang</span>
                         </button>
+
+                        <!-- NÚT ẨN / HIỆN CÁC HÀNG Ở CỘT GIỮA -->
+                        <button type="button" class="btn-qbank btn-qbank-mid-vis" id="btn-qbank-mid-vis-toggle" onclick="toggleQbankMidRowsVisMenu(event)" title="Chọn ẩn hoặc hiện từng hàng thanh công cụ ở cột giữa để tiết kiệm không gian xem câu hỏi">
+                            <span>👁️</span> <span id="btn-qbank-mid-vis-text">Ẩn hàng</span>
+                        </button>
                     </div>
 
-                    <!-- HIỂN THỊ TÊN ĐỀ GỐC ĐANG XỬ LÝ Ở CỘT GIỮA -->
+                    <!-- HÀNG 2: ĐƯỜNG DẪN ĐẦY ĐỦ + TÌM CÂU / ID + CHỜ XẾP / NGÂN HÀNG + ĐANG XEM X CÂU + HIỆN TẤT CẢ NGÂN HÀNG -->
                     <div class="qbank-mid-exam-bar" id="qbank-mid-exam-bar">
-                        <div class="qbank-mid-exam-title-wrap">
-                            <span>📑</span>
-                            <span>Đề gốc đang xử lý:</span>
-                            <b id="qbank-mid-exam-name">Chưa nạp đề gốc</b>
+                        <div class="qbank-mid-path-wrap" id="qbank-mid-path-wrap">
+                            <span id="qbank-mid-path-icon">🔍</span>
+                            <span class="qbank-mid-path-text" id="qbank-mid-path-text">Đang xem: <b>Tất cả ngân hàng</b></span>
                         </div>
-                        <span class="qbank-mid-exam-counter" id="qbank-mid-exam-counter">Chờ xếp: 0 • Ngân hàng: 0</span>
+                        <div class="qbank-mid-right-tools" id="qbank-mid-right-tools">
+                            <div id="qbank-mid-search-wrap" style="display:inline-flex; align-items:center; gap:3px; flex-shrink:0;">
+                                <input type="text" id="qbank-mid-search-input"
+                                       placeholder="🔍 Tìm câu / ID..."
+                                       title="Tìm nhanh theo nội dung câu hỏi, đáp án, mã ID hoặc tên đề gốc"
+                                       oninput="onQbankMidSearchInput(this.value)">
+                                <button type="button" id="btn-qbank-mid-search-clear"
+                                        onclick="clearQbankMidSearch()"
+                                        title="Xóa từ khóa tìm kiếm"
+                                        style="display:none;">✕</button>
+                            </div>
+                            <span class="qbank-mid-exam-counter" id="qbank-mid-exam-counter">Chờ xếp: 0 • Ngân hàng: 0</span>
+                            <span class="qbank-mid-viewing-pill" id="qbank-mid-viewing-count">Đang xem: 0 câu</span>
+                            <button type="button" class="btn-clear-filter-inline" id="btn-qbank-show-all-inline" onclick="clearQbankFilter()" style="display:none;" title="Hủy lọc để hiển thị toàn bộ câu hỏi trong ngân hàng">✕ Hiện tất cả ngân hàng</button>
+                        </div>
                     </div>
 
-                    <!-- THANH THỐNG KÊ MA TRẬN CO SÁT DỌC -->
+                    <!-- HÀNG 3 (DÒNG CUỐI CÙNG): THANH THỐNG KÊ MA TRẬN PHẦN 1..4 -->
                     <div class="qbank-matrix-stats" id="qbank-matrix-bar">
                         <span style="color:#64748b; font-style:italic;">Upload file JSON để xem ma trận thống kê 4 mức độ</span>
                     </div>
