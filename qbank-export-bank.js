@@ -4,20 +4,24 @@
 // - POPOVER XUẤT FILE (PDF / WORD) THEO CÂY THƯ MỤC KIẾN THỨC
 // - CỘT 3: TRÍCH XUẤT & LƯU ĐỀ THI MỚI / CẬP NHẬT ĐỀ ĐANG SỬA VÀO NGÂN HÀNG
 //   + MỞ NHANH NGÂN HÀNG ĐỀ (ĐÃ LƯU) TỪ CỘT 3
-// - MODAL NGÂN HÀNG ĐỀ ĐÃ LƯU (RỘNG/CAO 75% MÀN HÌNH, ĐỔI NÚT THÀNH "Chuyển vào lớp thi",
-//   XÓA VĨNH VIỄN TRÊN SUPABASE + CHỐNG HỒI SINH, TÌM KIẾM, ĐỔI TÊN, COPY ĐỀ,
-//   XUẤT PDF/WORD, XEM TRƯỚC, QUAY LẠI XEM THỬ ĐỀ, SOI ĐỀ, JSON)
+// - MODAL NGÂN HÀNG ĐỀ ĐÃ LƯU:
+//   + PHÓNG TO 90% TOÀN MÀN HÌNH (90vw × 90vh)
+//   + THÊM NÚT "⏱️ Thời gian thi" (MẶC ĐỊNH 90 PHÚT) & "📅 Ngày giờ thi" (MẶC ĐỊNH VÔ HẠN)
+//   + BẢO LƯU THỜI GIAN & KHUNG GIỜ KHI "🚀 Chuyển vào lớp thi"
+//   + ĐỔI THỜI GIAN NGAY KHI HỌC SINH ĐANG THI (CẬP NHẬT quizzes + custom_links -> REALTIME)
 // - KHÓA CỨNG ẢNH THEO TỪNG CÂU & TẠO quizId ĐỘC LẬP KHI CHUYỂN VÀO CÁC LỚP THI
 // =========================================================
 
 const QBANK_SAVED_EXAMS_LS_KEY = "qbank_saved_exams";
 const QBANK_SAVED_EXAMS_DIRTY_KEY = "qbank_saved_exams_dirty";
 const QBANK_SAVED_EXAMS_TOMBSTONE_KEY = "qbank_deleted_saved_exam_ids";
+const QBANK_DEFAULT_TIME_LIMIT_MINUTES = 90;
 
 let _savedExamsLoadEpoch = 0;
 let _savedExamsSearchQuery = "";
 let _clearSelectedHooked = false;
 let _lastCopiedSavedExamId = null;
+let _currentEditingSavedExamTimeId = null;
 
 function ensureSavedExamLayoutStyles() {
     if (typeof document === "undefined" || !document.head) return;
@@ -26,17 +30,21 @@ function ensureSavedExamLayoutStyles() {
     style.id = "qbank-saved-exam-layout-styles";
     style.textContent = `
         #modal-qbank-saved .qbank-modal-container {
-            width: 75vw !important;
-            height: 75vh !important;
-            max-width: 75vw !important;
-            max-height: 75vh !important;
+            width: 90vw !important;
+            height: 90vh !important;
+            height: 90dvh !important;
+            max-width: 90vw !important;
+            max-height: 90vh !important;
+            max-height: 90dvh !important;
         }
         @media (max-width: 900px) {
             #modal-qbank-saved .qbank-modal-container {
-                width: 95vw !important;
-                height: 85vh !important;
-                max-width: 95vw !important;
-                max-height: 85vh !important;
+                width: 96vw !important;
+                height: 92vh !important;
+                height: 92dvh !important;
+                max-width: 96vw !important;
+                max-height: 92vh !important;
+                max-height: 92dvh !important;
             }
         }
         .saved-exam-item.qb-saved-card-v2 {
@@ -66,12 +74,12 @@ function ensureSavedExamLayoutStyles() {
             100% { background: #ffffff; border-color: #e2e8f0; box-shadow: none; }
         }
         .qb-saved-info-col {
-            flex: 1 1 235px;
-            min-width: 200px;
+            flex: 1 1 250px;
+            min-width: 210px;
             height: auto;
         }
         .qb-saved-actions-col {
-            flex: 1.4 1 360px;
+            flex: 1.5 1 400px;
             display: flex;
             align-items: center;
             align-content: flex-start;
@@ -88,6 +96,26 @@ function ensureSavedExamLayoutStyles() {
             border-radius: 6px !important;
             height: auto !important;
             min-height: 0 !important;
+        }
+        .qb-saved-time-btn {
+            background: #f0f9ff !important;
+            color: #0369a1 !important;
+            border: 1.2px solid #7dd3fc !important;
+        }
+        .qb-saved-time-btn.is-custom {
+            background: #e0f2fe !important;
+            color: #0c4a6e !important;
+            border-color: #0284c7 !important;
+        }
+        .qb-saved-sched-btn {
+            background: #f8fafc !important;
+            color: #334155 !important;
+            border: 1.2px solid #cbd5e1 !important;
+        }
+        .qb-saved-sched-btn.is-scheduled {
+            background: #fef3c7 !important;
+            color: #92400e !important;
+            border-color: #f59e0b !important;
         }
         @media (max-width: 720px) {
             .saved-exam-item.qb-saved-card-v2 {
@@ -130,7 +158,98 @@ function ensureSavedExamLayoutStyles() {
 }
 
 // ============================================================================
-// 0. TRỢ GIÚP ĐỒNG BỘ BỀN VỮNG & CHẾ ĐỘ QUAY NGƯỢC SỬA ĐỀ ĐÃ LƯU
+// 0. TIỆN ÍCH CẤU HÌNH THỜI GIAN THI & ĐẶT NGÀY GIỜ THI CHO ĐỀ ĐÃ LƯU
+// ============================================================================
+function getSavedExamTimeLimit(exam) {
+    if (!exam) return QBANK_DEFAULT_TIME_LIMIT_MINUTES;
+    const raw = parseInt(exam.timeLimitMinutes !== undefined ? exam.timeLimitMinutes : exam.time_limit_minutes, 10);
+    return (!isNaN(raw) && raw > 0) ? raw : QBANK_DEFAULT_TIME_LIMIT_MINUTES;
+}
+
+function getSavedExamSchedule(exam) {
+    if (!exam) return { startStr: null, endStr: null };
+    const rawStart = exam.examStartTimeStr !== undefined ? exam.examStartTimeStr : exam.exam_start_time_str;
+    const rawEnd = exam.examEndTimeStr !== undefined ? exam.examEndTimeStr : exam.exam_end_time_str;
+    const startStr = (rawStart && String(rawStart).trim()) ? String(rawStart).trim() : null;
+    const endStr = (rawEnd && String(rawEnd).trim()) ? String(rawEnd).trim() : null;
+    return { startStr, endStr };
+}
+
+function formatCompactScheduleToken(dtStr) {
+    if (!dtStr) return "";
+    const m = String(dtStr).trim().match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+    if (m) return `${m[3]}/${m[2]} ${m[4]}:${m[5]}`;
+    const d = new Date(dtStr);
+    if (!isNaN(d.getTime())) {
+        const pad = n => String(n).padStart(2, "0");
+        return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+    return String(dtStr);
+}
+
+function formatSavedExamScheduleShort(startStr, endStr) {
+    if (!startStr && !endStr) return "Vô hạn";
+    if (startStr && endStr) return `${formatCompactScheduleToken(startStr)} → ${formatCompactScheduleToken(endStr)}`;
+    if (startStr) return `Từ ${formatCompactScheduleToken(startStr)}`;
+    return `Đến ${formatCompactScheduleToken(endStr)}`;
+}
+
+function resolveTransferredTargetsForSavedExam(exam) {
+    const targets = [];
+    const seenQuizIds = new Set();
+    if (!exam) return targets;
+
+    if (Array.isArray(exam.assignedQuizLinks)) {
+        exam.assignedQuizLinks.forEach(item => {
+            if (!item || !item.quizId) return;
+            const qid = String(item.quizId).trim();
+            if (!qid || seenQuizIds.has(qid)) return;
+            seenQuizIds.add(qid);
+            targets.push({
+                quizId: qid,
+                categoryId: item.categoryId || "",
+                className: item.className || item.categoryId || ""
+            });
+        });
+    }
+
+    const reverseClassMap = {
+        "Lớp 11A": "lop-11a",
+        "Lớp 11C": "lop-11c",
+        "Lớp 10P": "lop-10p",
+        "Lớp 11E": "lop-11e",
+        "Thêm 10": "them-10",
+        "Thêm 11": "them-11",
+        "Thêm 12": "them-12",
+        "HSG Toán 11": "hsg-toan-11"
+    };
+
+    if (Array.isArray(exam.assignedClasses) && exam.assignedClasses.length > 0 && typeof PORTAL_DATA !== "undefined" && PORTAL_DATA) {
+        const normExamTitle = String(exam.title || "").trim().toLowerCase();
+        exam.assignedClasses.forEach(clsLabel => {
+            const catId = reverseClassMap[clsLabel] || clsLabel;
+            const catList = Array.isArray(PORTAL_DATA[catId]) ? PORTAL_DATA[catId] : [];
+            catList.forEach(card => {
+                if (!card || card.isDoc) return;
+                if (String(card.title || "").trim().toLowerCase() !== normExamTitle) return;
+                const qid = (typeof extractQuizIdFromItem === "function") ? extractQuizIdFromItem(card) : card.id;
+                if (qid && !seenQuizIds.has(String(qid))) {
+                    seenQuizIds.add(String(qid));
+                    targets.push({
+                        quizId: String(qid),
+                        categoryId: catId,
+                        className: clsLabel
+                    });
+                }
+            });
+        });
+    }
+
+    return targets;
+}
+
+// ============================================================================
+// 0.5. TRỢ GIÚP ĐỒNG BỘ BỀN VỮNG & CHẾ ĐỘ QUAY NGƯỢC SỬA ĐỀ ĐÃ LƯU
 // ============================================================================
 function getSavedExamTombstoneSet() {
     try {
@@ -1024,12 +1143,17 @@ async function saveExtractedExamToBank() {
             const idx = (qbankState.savedExams || []).findIndex(e => String(e.id) === String(ed.id));
             if (idx !== -1) {
                 const existing = qbankState.savedExams[idx];
+                const existingSched = getSavedExamSchedule(existing);
                 finalExamObj = {
                     ...existing,
                     title,
                     grade,
                     questionCount: selectedQ.length,
                     updatedAt: new Date().toISOString(),
+                    timeLimitMinutes: getSavedExamTimeLimit(existing),
+                    examStartTimeStr: existingSched.startStr,
+                    examEndTimeStr: existingSched.endStr,
+                    assignedQuizLinks: Array.isArray(existing.assignedQuizLinks) ? existing.assignedQuizLinks : [],
                     questions: selectedQ,
                     images: examImagesMap
                 };
@@ -1045,7 +1169,11 @@ async function saveExtractedExamToBank() {
                 grade,
                 questionCount: selectedQ.length,
                 createdAt: new Date().toISOString(),
+                timeLimitMinutes: QBANK_DEFAULT_TIME_LIMIT_MINUTES,
+                examStartTimeStr: null,
+                examEndTimeStr: null,
                 assignedClasses: [],
+                assignedQuizLinks: [],
                 questions: selectedQ,
                 images: examImagesMap,
                 scoringConfig: (ed && ed.scoringConfig) ? ed.scoringConfig : { mode: "option1" }
@@ -1191,6 +1319,11 @@ function filterSavedExamsList(gradeVal) {
         const assignedTags = (exam.assignedClasses && exam.assignedClasses.length > 0)
             ? exam.assignedClasses.map(c => `<span class="exam-tag" style="font-size:10.5px; padding:1px 6px;">✅ ${escapeQbankHtml(c)}</span>`).join("")
             : `<span style="font-size:10.5px; color:#94a3b8; font-style:italic;">Chưa chuyển</span>`;
+        const mins = getSavedExamTimeLimit(exam);
+        const sched = getSavedExamSchedule(exam);
+        const schedShort = formatSavedExamScheduleShort(sched.startStr, sched.endStr);
+        const isCustomTime = (mins !== QBANK_DEFAULT_TIME_LIMIT_MINUTES);
+        const isScheduled = Boolean(sched.startStr || sched.endStr);
         const safeId = safeQbankJsArg(exam.id);
         const copiedHighlightClass = (justCopiedId && String(exam.id) === justCopiedId) ? " qb-saved-card-just-copied" : "";
         return `
@@ -1201,6 +1334,8 @@ function filterSavedExamsList(gradeVal) {
                     <div class="exam-assigned-tags" style="display:flex; gap:4px; margin-top:5px; flex-wrap:wrap;">${assignedTags}</div>
                 </div>
                 <div class="qb-saved-actions-col">
+                    <button type="button" class="btn-qbank qb-saved-mini-btn qb-saved-time-btn${isCustomTime ? " is-custom" : ""}" onclick="openSavedExamTimeConfigModal('${safeId}', 'minutes', event)" title="Cài đặt thời gian làm bài (mặc định 90 phút). Hỗ trợ đổi giờ trực tiếp khi đang thi.">⏱️ Thời gian thi: ${mins}p</button>
+                    <button type="button" class="btn-qbank qb-saved-mini-btn qb-saved-sched-btn${isScheduled ? " is-scheduled" : ""}" onclick="openSavedExamTimeConfigModal('${safeId}', 'schedule', event)" title="Đặt ngày giờ mở/đóng đề (để trống là thời gian vô hạn). Hỗ trợ gia hạn khi đang thi.">📅 Ngày giờ thi: ${escapeQbankHtml(schedShort)}</button>
                     <button type="button" class="btn-qbank btn-qbank-primary qb-saved-mini-btn" onclick="openTransferExamModal('${safeId}')">🚀 Chuyển vào lớp thi</button>
                     <button type="button" class="btn-qbank btn-qbank-success qb-saved-mini-btn" onclick="previewSavedExam('${safeId}')">👁️ Xem đề</button>
                     <button type="button" class="btn-qbank qb-saved-mini-btn" style="background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; border:1px solid #fbbf24;" onclick="editSavedExamViaPreview('${safeId}', event)" title="Quay lại Xem thử đề &amp; Trích xuất để thêm bớt câu hỏi cho đề này">🔄 Quay lại Xem thử đề</button>
@@ -1215,6 +1350,267 @@ function filterSavedExamsList(gradeVal) {
             </div>
         `;
     }).join("");
+}
+
+// ============================================================================
+// 2.5. MODAL CÀI ĐẶT THỜI GIAN THI & ĐẶT NGÀY GIỜ THI (ĐỔI ĐƯỢC KHI ĐANG THI)
+// ============================================================================
+function createSavedExamTimeModalInDOM() {
+    if (document.getElementById("modal-qbank-saved-time")) return;
+    const div = document.createElement("div");
+    div.id = "modal-qbank-saved-time";
+    div.className = "qbank-modal-overlay";
+    div.style.cssText = "display:none; z-index:10000085;";
+    div.onclick = function(e) {
+        if (e.target === div) closeSavedExamTimeConfigModal();
+    };
+    div.innerHTML = `
+        <div class="qbank-modal-container" style="width:490px; max-width:95vw; height:auto; max-height:92vh; padding:18px; background:#ffffff; border-radius:14px; overflow-y:auto;" onclick="event.stopPropagation()">
+            <div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1.5px solid #e2e8f0; padding-bottom:8px; margin-bottom:10px;">
+                <h3 style="margin:0; font-size:14.5px; font-weight:900; color:#0284c7; display:flex; align-items:center; gap:6px;">
+                    <span>⏱️</span> <span>THỜI GIAN THI &amp; ĐẶT NGÀY GIỜ THI</span>
+                </h3>
+                <button type="button" onclick="closeSavedExamTimeConfigModal()" style="background:none; border:none; font-size:18px; font-weight:900; color:#64748b; cursor:pointer;">✕</button>
+            </div>
+
+            <div id="qbst-exam-title" style="font-size:12.5px; font-weight:800; color:#0f172a; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:7px 10px; margin-bottom:12px; word-break:break-word;">...</div>
+
+            <div style="background:#f0f9ff; border:1.2px solid #bae6fd; border-radius:10px; padding:10px 12px; margin-bottom:11px;">
+                <label for="qbst-minutes-input" style="display:block; font-size:12px; font-weight:900; color:#0369a1; margin-bottom:6px;">
+                    ⏱️ Thời lượng làm bài (phút) — Mặc định 90 phút:
+                </label>
+                <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
+                    <input type="number" id="qbst-minutes-input" min="1" max="600" value="90" style="width:110px; padding:6px 10px; border-radius:8px; border:1.5px solid #38bdf8; font-size:14px; font-weight:900; color:#0f172a; outline:none; background:#fff;">
+                    <span style="font-size:12px; font-weight:700; color:#475569;">phút</span>
+                </div>
+                <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                    <button type="button" class="btn-qbank" style="background:#fff; color:#0369a1; border:1px solid #7dd3fc; padding:3px 8px; font-size:11px;" onclick="setSavedExamTimePreset(15)">15p</button>
+                    <button type="button" class="btn-qbank" style="background:#fff; color:#0369a1; border:1px solid #7dd3fc; padding:3px 8px; font-size:11px;" onclick="setSavedExamTimePreset(30)">30p</button>
+                    <button type="button" class="btn-qbank" style="background:#fff; color:#0369a1; border:1px solid #7dd3fc; padding:3px 8px; font-size:11px;" onclick="setSavedExamTimePreset(45)">45p</button>
+                    <button type="button" class="btn-qbank" style="background:#fff; color:#0369a1; border:1px solid #7dd3fc; padding:3px 8px; font-size:11px;" onclick="setSavedExamTimePreset(60)">60p</button>
+                    <button type="button" class="btn-qbank" style="background:#e0f2fe; color:#0c4a6e; border:1.2px solid #0284c7; padding:3px 8px; font-size:11px;" onclick="setSavedExamTimePreset(90)">90p (Mặc định)</button>
+                    <button type="button" class="btn-qbank" style="background:#fff; color:#0369a1; border:1px solid #7dd3fc; padding:3px 8px; font-size:11px;" onclick="setSavedExamTimePreset(120)">120p</button>
+                </div>
+            </div>
+
+            <div style="background:#fffbeb; border:1.2px solid #fde68a; border-radius:10px; padding:10px 12px; margin-bottom:11px;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:7px; flex-wrap:wrap;">
+                    <span style="font-size:12px; font-weight:900; color:#92400e;">📅 Đặt ngày giờ thi (Để trống = Thời gian vô hạn):</span>
+                    <button type="button" class="btn-qbank" style="background:#fff; color:#b45309; border:1px solid #f59e0b; padding:3px 8px; font-size:10.5px;" onclick="setSavedExamScheduleInfinite()">♾️ Đặt vô hạn</button>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
+                    <div>
+                        <label for="qbst-start-input" style="display:block; font-size:11px; font-weight:800; color:#475569; margin-bottom:3px;">Mở đề (Bắt đầu):</label>
+                        <input type="datetime-local" id="qbst-start-input" style="width:100%; box-sizing:border-box; padding:5px 7px; border-radius:7px; border:1.2px solid #cbd5e1; font-size:11.5px; font-weight:700; background:#fff; outline:none;">
+                    </div>
+                    <div>
+                        <label for="qbst-end-input" style="display:block; font-size:11px; font-weight:800; color:#475569; margin-bottom:3px;">Đóng đề (Hết hạn):</label>
+                        <input type="datetime-local" id="qbst-end-input" style="width:100%; box-sizing:border-box; padding:5px 7px; border-radius:7px; border:1.2px solid #cbd5e1; font-size:11.5px; font-weight:700; background:#fff; outline:none;">
+                    </div>
+                </div>
+                <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                    <button type="button" class="btn-qbank" style="background:#fff; color:#92400e; border:1px solid #fcd34d; padding:3px 8px; font-size:10.5px;" onclick="setSavedExamScheduleNowPlus(90)">⚡ Mở ngay ➔ +90 phút</button>
+                    <button type="button" class="btn-qbank" style="background:#fff; color:#92400e; border:1px solid #fcd34d; padding:3px 8px; font-size:10.5px;" onclick="setSavedExamScheduleNowPlus(120)">⚡ Mở ngay ➔ +2 giờ</button>
+                    <button type="button" class="btn-qbank" style="background:#fff; color:#92400e; border:1px solid #fcd34d; padding:3px 8px; font-size:10.5px;" onclick="setSavedExamScheduleNowPlus(1440)">⚡ Mở ngay ➔ +24 giờ</button>
+                </div>
+            </div>
+
+            <div id="qbst-live-sync-box" style="display:none; background:#ecfdf5; border:1.5px solid #6ee7b7; border-radius:10px; padding:9px 11px; margin-bottom:12px;">
+                <label style="display:flex; align-items:flex-start; gap:8px; cursor:pointer; font-size:11.5px; font-weight:800; color:#065f46; line-height:1.4;">
+                    <input type="checkbox" id="qbst-sync-live-classes" checked style="width:16px; height:16px; margin-top:2px; accent-color:#059669; flex-shrink:0; cursor:pointer;">
+                    <span id="qbst-live-sync-text">⚡ Cập nhật ngay sang các lớp đã chuyển (đồng bộ trực tiếp nếu học sinh đang thi)</span>
+                </label>
+            </div>
+
+            <div style="display:flex; gap:8px; justify-content:flex-end;">
+                <button type="button" class="btn-qbank" style="background:#f1f5f9; color:#475569; border:1px solid #cbd5e1;" onclick="closeSavedExamTimeConfigModal()">Hủy</button>
+                <button type="button" class="btn-qbank btn-qbank-success" id="btn-qbst-save" onclick="saveSavedExamTimeConfig()" style="padding:8px 16px;">💾 Lưu cấu hình thời gian</button>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(div);
+}
+
+function openSavedExamTimeConfigModal(examId, focusMode = "minutes", event = null) {
+    if (event) { event.preventDefault(); event.stopPropagation(); }
+    if (!requireQbankAdminOrPrompt()) return;
+    const exam = (qbankState.savedExams || []).find(e => String(e.id) === String(examId));
+    if (!exam) return alert("⚠️ Không tìm thấy đề thi này!");
+
+    _currentEditingSavedExamTimeId = exam.id;
+    createSavedExamTimeModalInDOM();
+
+    const titleEl = document.getElementById("qbst-exam-title");
+    const minsInp = document.getElementById("qbst-minutes-input");
+    const startInp = document.getElementById("qbst-start-input");
+    const endInp = document.getElementById("qbst-end-input");
+    const liveBox = document.getElementById("qbst-live-sync-box");
+    const liveChk = document.getElementById("qbst-sync-live-classes");
+    const liveTxt = document.getElementById("qbst-live-sync-text");
+
+    const mins = getSavedExamTimeLimit(exam);
+    const sched = getSavedExamSchedule(exam);
+
+    if (titleEl) titleEl.textContent = `📑 ${exam.title || "Đề thi"}`;
+    if (minsInp) minsInp.value = String(mins);
+    if (startInp) startInp.value = sched.startStr || "";
+    if (endInp) endInp.value = sched.endStr || "";
+
+    const targets = resolveTransferredTargetsForSavedExam(exam);
+    if (liveBox && liveChk && liveTxt) {
+        if (targets.length > 0) {
+            const clsNames = Array.from(new Set(targets.map(t => t.className || t.categoryId))).join(", ");
+            liveBox.style.display = "block";
+            liveChk.checked = true;
+            liveTxt.innerHTML = `⚡ Cập nhật đồng bộ ngay sang <b>${targets.length}</b> lớp đã chuyển (<i>${escapeQbankHtml(clsNames)}</i>) — <b>đổi giờ trực tiếp kể cả khi học sinh đang thi!</b>`;
+        } else {
+            liveBox.style.display = "none";
+            liveChk.checked = false;
+        }
+    }
+
+    const modal = document.getElementById("modal-qbank-saved-time");
+    if (modal) modal.style.display = "flex";
+
+    setTimeout(() => {
+        if (focusMode === "schedule" && startInp) startInp.focus();
+        else if (minsInp) { minsInp.focus(); minsInp.select(); }
+    }, 30);
+}
+
+function closeSavedExamTimeConfigModal() {
+    const modal = document.getElementById("modal-qbank-saved-time");
+    if (modal) modal.style.display = "none";
+    _currentEditingSavedExamTimeId = null;
+}
+
+function setSavedExamTimePreset(mins) {
+    const inp = document.getElementById("qbst-minutes-input");
+    if (inp) inp.value = String(mins);
+}
+
+function setSavedExamScheduleInfinite() {
+    const s = document.getElementById("qbst-start-input");
+    const e = document.getElementById("qbst-end-input");
+    if (s) s.value = "";
+    if (e) e.value = "";
+}
+
+function setSavedExamScheduleNowPlus(durationMins) {
+    const pad = n => String(n).padStart(2, "0");
+    const toLocalStr = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    const now = new Date();
+    const end = new Date(now.getTime() + (Number(durationMins) || 90) * 60000);
+    const s = document.getElementById("qbst-start-input");
+    const e = document.getElementById("qbst-end-input");
+    if (s) s.value = toLocalStr(now);
+    if (e) e.value = toLocalStr(end);
+}
+
+async function saveSavedExamTimeConfig() {
+    if (!requireQbankAdminOrPrompt()) return;
+    if (!_currentEditingSavedExamTimeId) return;
+    const exam = (qbankState.savedExams || []).find(e => String(e.id) === String(_currentEditingSavedExamTimeId));
+    if (!exam) return closeSavedExamTimeConfigModal();
+
+    const minsInp = document.getElementById("qbst-minutes-input");
+    const startInp = document.getElementById("qbst-start-input");
+    const endInp = document.getElementById("qbst-end-input");
+    const liveChk = document.getElementById("qbst-sync-live-classes");
+    const btn = document.getElementById("btn-qbst-save");
+
+    const mins = parseInt(minsInp ? minsInp.value : "", 10);
+    if (isNaN(mins) || mins <= 0) {
+        alert("⚠️ Vui lòng nhập số phút làm bài hợp lệ (> 0)!");
+        if (minsInp) minsInp.focus();
+        return;
+    }
+
+    const startStr = (startInp && startInp.value && startInp.value.trim()) ? startInp.value.trim() : null;
+    const endStr = (endInp && endInp.value && endInp.value.trim()) ? endInp.value.trim() : null;
+    if (startStr && endStr && new Date(endStr).getTime() <= new Date(startStr).getTime()) {
+        alert("⚠️ Thời gian đóng đề (Hết hạn) phải sau thời gian mở đề (Bắt đầu)!");
+        if (endInp) endInp.focus();
+        return;
+    }
+
+    if (btn) { btn.disabled = true; btn.innerText = "⏳ Đang lưu..."; }
+
+    try {
+        _savedExamsLoadEpoch++;
+        exam.timeLimitMinutes = mins;
+        exam.examStartTimeStr = startStr;
+        exam.examEndTimeStr = endStr;
+        exam.updatedAt = new Date().toISOString();
+
+        const saveRes = await saveSavedExamsToCloud(qbankState.savedExams);
+        if (!saveRes.ok) {
+            throw saveRes.error || new Error("Không thể lưu cấu hình lên Supabase!");
+        }
+
+        let liveUpdatedCount = 0;
+        const shouldSyncLive = Boolean(liveChk && liveChk.checked);
+        if (shouldSyncLive) {
+            const targets = resolveTransferredTargetsForSavedExam(exam);
+            const uniqueQuizIds = Array.from(new Set(targets.map(t => t.quizId).filter(Boolean)));
+            const client = getQbankSupabaseClient();
+            if (client && uniqueQuizIds.length > 0) {
+                const { error: qUpErr } = await client
+                    .from("quizzes")
+                    .update({
+                        time_limit_minutes: mins,
+                        exam_start_time: startStr,
+                        exam_end_time: endStr
+                    })
+                    .in("id", uniqueQuizIds);
+                if (qUpErr) throw qUpErr;
+
+                const { error: lUpErr } = await client
+                    .from("custom_links")
+                    .update({
+                        time_limit_minutes: mins,
+                        exam_start_time_str: startStr,
+                        exam_end_time_str: endStr
+                    })
+                    .in("id", uniqueQuizIds);
+                if (lUpErr) throw lUpErr;
+
+                uniqueQuizIds.forEach(qid => {
+                    try { localStorage.removeItem(`exam_quiz_cache_${qid}`); } catch (e) {}
+                    const timeBox = document.getElementById(`time-box-${qid}`);
+                    if (timeBox && typeof buildTimeBoxHtml === "function") {
+                        timeBox.innerHTML = buildTimeBoxHtml(mins, startStr, endStr, "");
+                    }
+                });
+                liveUpdatedCount = uniqueQuizIds.length;
+                if (typeof loadDataFromSupabase === "function") {
+                    try { loadDataFromSupabase(); } catch (e) {}
+                }
+            }
+        }
+
+        filterSavedExamsList(qbankState.savedExamFilter);
+
+        const transferModal = document.getElementById("modal-transfer-exam");
+        if (transferModal && transferModal.style.display === "flex" && qbankState.currentExamToTransfer && String(qbankState.currentExamToTransfer.id) === String(exam.id)) {
+            updateTransferExamTimeSummaryUI(exam);
+        }
+
+        closeSavedExamTimeConfigModal();
+        const schedText = formatSavedExamScheduleShort(startStr, endStr);
+        if (liveUpdatedCount > 0) {
+            alert(`✅ Đã lưu thời gian thi: ${mins} phút • Khung giờ: ${schedText}\n⚡ Đã cập nhật trực tiếp sang ${liveUpdatedCount} lớp đang thi (máy học sinh tự nhận giờ mới qua Realtime)!`);
+        } else if (typeof showQbankToast === "function") {
+            showQbankToast(`✅ Đã lưu thời gian thi: ${mins} phút • Ngày giờ thi: ${schedText}`, "success");
+        }
+    } catch (err) {
+        alert("❌ Lỗi lưu cấu hình thời gian: " + (err.message || err));
+    } finally {
+        if (btn && btn.isConnected) {
+            btn.disabled = false;
+            btn.innerText = "💾 Lưu cấu hình thời gian";
+        }
+    }
 }
 
 function previewSavedExam(examId) {
@@ -1272,7 +1668,7 @@ function openInSoiDeFromBank(examId) {
             id: exam.id,
             title: exam.title,
             maDe: "101",
-            timeLimitMinutes: 90,
+            timeLimitMinutes: getSavedExamTimeLimit(exam),
             images: { ...(exam.images || {}) },
             questions: JSON.parse(JSON.stringify(exam.questions || [])),
             scoringConfig: exam.scoringConfig || { mode: "option1" }
@@ -1284,6 +1680,26 @@ function openInSoiDeFromBank(examId) {
     }
 }
 
+function updateTransferExamTimeSummaryUI(exam) {
+    const box = document.getElementById("transfer-exam-time-summary");
+    if (!box || !exam) return;
+    const mins = getSavedExamTimeLimit(exam);
+    const sched = getSavedExamSchedule(exam);
+    const schedText = formatSavedExamScheduleShort(sched.startStr, sched.endStr);
+    box.innerHTML = `
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <span>⏱️ <b>${mins} phút</b> &nbsp;•&nbsp; 📅 Ngày giờ thi: <b>${escapeQbankHtml(schedText)}</b></span>
+            <button type="button" class="btn-qbank" style="background:#fff; color:#0284c7; border:1px solid #7dd3fc; padding:2px 7px; font-size:10.5px;" onclick="editCurrentTransferExamTime(event)">✏️ Chỉnh giờ</button>
+        </div>
+    `;
+}
+
+function editCurrentTransferExamTime(event) {
+    if (event) { event.preventDefault(); event.stopPropagation(); }
+    const exam = qbankState.currentExamToTransfer;
+    if (exam) openSavedExamTimeConfigModal(exam.id, "minutes", event);
+}
+
 function openTransferExamModal(examId) {
     if (!requireQbankAdminOrPrompt()) return;
     const exam = qbankState.savedExams.find(e => String(e.id) === String(examId));
@@ -1292,6 +1708,7 @@ function openTransferExamModal(examId) {
     createTransferModalInDOM();
     const titleEl = document.getElementById("transfer-exam-title");
     if (titleEl) titleEl.innerText = exam.title;
+    updateTransferExamTimeSummaryUI(exam);
     const modal = document.getElementById("modal-transfer-exam");
     if (modal) modal.style.display = "flex";
 }
@@ -1302,12 +1719,13 @@ function createTransferModalInDOM() {
     div.id = "modal-transfer-exam";
     div.className = "qbank-modal-overlay";
     div.innerHTML = `
-        <div class="qbank-modal-container" style="width:480px; height:auto; padding:18px;">
+        <div class="qbank-modal-container" style="width:490px; max-width:95vw; height:auto; padding:18px;">
             <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1.5px solid #e2e8f0; padding-bottom:6px; margin-bottom:10px;">
                 <h3 style="font-size:14.5px; font-weight:900; color:#0284c7;">🚀 CHUYỂN VÀO LỚP THI</h3>
                 <button onclick="document.getElementById('modal-transfer-exam').style.display='none'" style="background:none; border:none; font-size:18px; font-weight:900; cursor:pointer;">✕</button>
             </div>
-            <div style="font-size:12px; font-weight:700; color:#1e293b; margin-bottom:10px;" id="transfer-exam-title">...</div>
+            <div style="font-size:12px; font-weight:700; color:#1e293b; margin-bottom:8px;" id="transfer-exam-title">...</div>
+            <div id="transfer-exam-time-summary" style="font-size:11.5px; color:#0369a1; background:#f0f9ff; border:1px solid #bae6fd; border-radius:8px; padding:6px 10px; margin-bottom:10px;"></div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:14px;" id="transfer-class-list">
                 <label class="cat-checkbox-item"><input type="checkbox" value="lop-11a"> <span>🏫 Lớp 11A</span></label>
                 <label class="cat-checkbox-item"><input type="checkbox" value="lop-11c"> <span>🏫 Lớp 11C</span></label>
@@ -1344,6 +1762,11 @@ async function confirmTransferExamToClasses() {
         const resolvedScoring = (exam.scoringConfig && typeof exam.scoringConfig === "object") ? exam.scoringConfig : { mode: "option1" };
         const sourceImages = (exam.images && typeof exam.images === "object") ? exam.images : {};
 
+        const finalTimeLimitMinutes = getSavedExamTimeLimit(exam);
+        const sched = getSavedExamSchedule(exam);
+        const finalStartTimeStr = sched.startStr;
+        const finalEndTimeStr = sched.endStr;
+
         const rebuiltImagesMap = {};
         const cleanQuestions = Array.isArray(exam.questions)
             ? exam.questions.map((q, qIdx) => normalizeQuestionForExamOutput(q, qIdx, rebuiltImagesMap, sourceImages))
@@ -1360,7 +1783,9 @@ async function confirmTransferExamToClasses() {
                 id: classQuizId,
                 title: exam.title,
                 made: "101",
-                time_limit_minutes: 90,
+                time_limit_minutes: finalTimeLimitMinutes,
+                exam_start_time: finalStartTimeStr,
+                exam_end_time: finalEndTimeStr,
                 allow_free: true,
                 result_mode: "show_all",
                 allow_review_original: false,
@@ -1389,7 +1814,9 @@ async function confirmTransferExamToClasses() {
                 show_online_count: true,
                 allow_export_exam: false,
                 scoring_config: resolvedScoring,
-                time_limit_minutes: 90,
+                time_limit_minutes: finalTimeLimitMinutes,
+                exam_start_time_str: finalStartTimeStr,
+                exam_end_time_str: finalEndTimeStr,
                 timestamp: baseTs + idx
             });
         });
@@ -1404,10 +1831,22 @@ async function confirmTransferExamToClasses() {
         if (!exam.assignedClasses) exam.assignedClasses = [];
         checked.map(c => classNamesMap[c] || c).forEach(c => { if (!exam.assignedClasses.includes(c)) exam.assignedClasses.push(c); });
 
+        if (!Array.isArray(exam.assignedQuizLinks)) exam.assignedQuizLinks = [];
+        checked.forEach((cat, idx) => {
+            const qid = quizRows[idx].id;
+            exam.assignedQuizLinks.push({
+                quizId: qid,
+                categoryId: cat,
+                className: classNamesMap[cat] || cat,
+                transferredAt: baseTs
+            });
+        });
+
         _savedExamsLoadEpoch++;
         await saveSavedExamsToCloud(qbankState.savedExams);
 
-        alert(`🎉 ĐÃ CHUYỂN ĐỀ "${exam.title}" THÀNH CÔNG VÀO ${checked.length} LỚP!\n(Mỗi lớp đều có mã đề độc lập 100%, khóa cứng hình ảnh theo từng câu & bảo lưu toàn bộ đáp án)`);
+        const schedLabel = formatSavedExamScheduleShort(finalStartTimeStr, finalEndTimeStr);
+        alert(`🎉 ĐÃ CHUYỂN ĐỀ "${exam.title}" THÀNH CÔNG VÀO ${checked.length} LỚP!\n⏱️ Thời gian thi: ${finalTimeLimitMinutes} phút • 📅 Ngày giờ thi: ${schedLabel}\n(Mỗi lớp đều có mã đề độc lập 100%, hỗ trợ đổi giờ trực tiếp khi đang thi, khóa cứng hình ảnh & bảo lưu toàn bộ đáp án)`);
         document.getElementById("modal-transfer-exam").style.display = "none";
         filterSavedExamsList(qbankState.savedExamFilter);
         if (typeof loadDataFromSupabase === "function") loadDataFromSupabase();
@@ -1461,6 +1900,7 @@ async function copySavedExam(examId, event) {
         const clonedScoring = (clonedSource.scoringConfig && typeof clonedSource.scoringConfig === "object")
             ? clonedSource.scoringConfig
             : { mode: "option1" };
+        const sourceSched = getSavedExamSchedule(sourceExam);
 
         const baseTitle = String(sourceExam.title || "Đề thi").trim();
         const newTitle = `${baseTitle} - copy`;
@@ -1473,7 +1913,11 @@ async function copySavedExam(examId, event) {
             grade: sourceExam.grade || "Lop_11",
             questionCount: clonedQuestions.length,
             createdAt: new Date().toISOString(),
+            timeLimitMinutes: getSavedExamTimeLimit(sourceExam),
+            examStartTimeStr: sourceSched.startStr,
+            examEndTimeStr: sourceSched.endStr,
             assignedClasses: [],
+            assignedQuizLinks: [],
             questions: clonedQuestions,
             images: clonedImages,
             scoringConfig: clonedScoring
@@ -1511,19 +1955,20 @@ function exportSavedExamFromBank(examId, format) {
     const exam = (qbankState.savedExams || []).find(e => String(e.id) === String(examId));
     if (!exam) return;
     const includeKey = confirm(`Xuất "${exam.title}" ra ${format === "pdf" ? "PDF" : "Word"}:\n\n• Bấm [OK] để xuất KÈM ĐÁP ÁN & LỜI GIẢI\n• Bấm [Cancel] để xuất CHỈ ĐỀ THI (không đáp án)`);
+    const mins = getSavedExamTimeLimit(exam);
     const exportData = {
         title: exam.title,
         maDe: "101",
-        timeLimitMinutes: 90,
+        timeLimitMinutes: mins,
         questions: exam.questions || [],
         images: exam.images || {}
     };
     if (format === "pdf") {
         if (typeof exportExamToPDF !== "function") return alert("❌ Không tìm thấy bộ xuất PDF!");
-        exportExamToPDF(exportData, exam.title, "101", 90, includeKey);
+        exportExamToPDF(exportData, exam.title, "101", mins, includeKey);
     } else {
         if (typeof exportExamToWord !== "function") return alert("❌ Không tìm thấy bộ xuất Word!");
-        exportExamToWord(exportData, exam.title, "101", 90, includeKey);
+        exportExamToWord(exportData, exam.title, "101", mins, includeKey);
     }
 }
 
@@ -1572,6 +2017,15 @@ async function deleteSavedExam(examId, event) {
 }
 
 // Xuất ra window scope
+window.getSavedExamTimeLimit = getSavedExamTimeLimit;
+window.getSavedExamSchedule = getSavedExamSchedule;
+window.openSavedExamTimeConfigModal = openSavedExamTimeConfigModal;
+window.closeSavedExamTimeConfigModal = closeSavedExamTimeConfigModal;
+window.setSavedExamTimePreset = setSavedExamTimePreset;
+window.setSavedExamScheduleInfinite = setSavedExamScheduleInfinite;
+window.setSavedExamScheduleNowPlus = setSavedExamScheduleNowPlus;
+window.saveSavedExamTimeConfig = saveSavedExamTimeConfig;
+window.editCurrentTransferExamTime = editCurrentTransferExamTime;
 window.getEditingSavedExamState = getEditingSavedExamState;
 window.getEditingSavedExamOrphanQuestions = getEditingSavedExamOrphanQuestions;
 window.getTotalSelectedQuestionsCountForBuilder = getTotalSelectedQuestionsCountForBuilder;
