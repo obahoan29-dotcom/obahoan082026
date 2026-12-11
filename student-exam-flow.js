@@ -2,7 +2,8 @@
 // FILE: student-exam-flow.js 
 // (BẢN FIX TRIỆT ĐỂ: ĐỒNG BỘ TÀI KHOẢN TỪ SUPABASE TRÊN CẢ thi.html,
 //  CHÍNH XÁC SỐ LẦN & THỜI GIAN CHUYỂN TAB KHI NỘP BÀI,
-//  TÍNH THỜI GIAN CÒN LẠI KHI VÀO MUỘN SO VỚI HẠN ĐÓNG ĐỀ MÀ VẪN NỘP BÌNH THƯỜNG,
+//  CHẶN VÀO THI RÁC KHI ĐÃ ĐÓNG ĐỀ / XÓA SẠCH originKey SAU KHI NỘP,
+//  ĐẾM LƯỢT TRUY CẬP KHI VÀO PHÒNG THI,
 //  ĐỒNG BỘ DOM & KIỂM CHỨNG CHÉO CHẤM ĐIỂM TUYỆT ĐỐI CHÍNH XÁC 100%)
 // =========================================================
 
@@ -549,6 +550,18 @@ async function executeStartExamAPI(sId, sName, sClass, isFreeStudent = false, is
         ? EXAM_NAME 
         : ((typeof examData !== 'undefined' && examData && examData.title) ? examData.title : "Đề thi");
 
+    const nowMs = Date.now();
+    const endMsCheck = (typeof getExamEndTimeMs === 'function') ? getExamEndTimeMs() : Infinity;
+    const hasCachedAnswers = Boolean(window.SECURE_VAULT && window.SECURE_VAULT.userAnswers && Object.keys(window.SECURE_VAULT.userAnswers).length > 0);
+
+    // CHỐT CHẶN CHỐNG TẠO BÀI RÁC 0 CÂU KHI ĐÃ QUÁ HẠN ĐÓNG ĐỀ HOẶC CÒN < 10 GIÂY
+    if (!effectiveAdmin && !hasCachedAnswers && isFinite(endMsCheck) && (nowMs >= endMsCheck || (endMsCheck - nowMs) < 10000)) {
+        safeLocal.setItem("last_submission_cleared", "true");
+        alert("⚠️ KHUNG GIỜ LÀM BÀI THI NÀY ĐÃ KẾT THÚC (HOẶC CHỈ CÒN DƯỚI 10 GIÂY)!\nHệ thống không nhận bài làm mới. Vui lòng quay lại trang chủ.");
+        window.location.replace("./index.html");
+        return false;
+    }
+
     let currentAttempt = 1;
     if (!effectiveAdmin) {
         try {
@@ -560,17 +573,16 @@ async function executeStartExamAPI(sId, sName, sClass, isFreeStudent = false, is
     window.currentStudentAttemptNumber = currentAttempt;
 
     const originKey = `exam_start_time_origin_${currentQuizId}_${cleanSbd}_lan${currentAttempt}`;
-    const nowMs = Date.now();
     let effectiveStartTime = nowMs;
 
     const existingOrigin = safeLocal.getItem(originKey);
     const activeLimitMins = (typeof TIME_LIMIT_MINUTES !== 'undefined' && TIME_LIMIT_MINUTES > 0) ? TIME_LIMIT_MINUTES : 90;
     const maxLimitSec = activeLimitMins * 60;
-    const endMsCheck = (typeof getExamEndTimeMs === 'function') ? getExamEndTimeMs() : Infinity;
 
     if (existingOrigin && !effectiveAdmin) {
         const parsedOrigin = parseInt(existingOrigin, 10);
-        const isWithinDuration = !isNaN(parsedOrigin) && parsedOrigin > 0 && (nowMs - parsedOrigin) < (maxLimitSec * 1000);
+        const remainingFromOriginMs = (parsedOrigin + maxLimitSec * 1000) - nowMs;
+        const isWithinDuration = !isNaN(parsedOrigin) && parsedOrigin > 0 && remainingFromOriginMs > (hasCachedAnswers ? 5000 : 60000);
         const isBeforeEnd = (nowMs < endMsCheck);
         if (isWithinDuration && isBeforeEnd) {
             effectiveStartTime = parsedOrigin;
@@ -631,6 +643,10 @@ async function executeStartExamAPI(sId, sName, sClass, isFreeStudent = false, is
 
     if (!effectiveAdmin) {
         sendStartExamBackupLogToDrive(cleanSbd, sName, strictClassName, currentQuizId, exactExamTitle, currentAttempt);
+        // Đếm lượt truy cập khi học sinh vào phòng thi (bất đồng bộ nền, 0ms trễ)
+        if (typeof window.trackVisitFromExamRoom === 'function') {
+            setTimeout(() => window.trackVisitFromExamRoom(), 100);
+        }
     }
 
     safeLocal.removeItem("pending_exam_submission");
@@ -652,7 +668,6 @@ async function executeStartExamAPI(sId, sName, sClass, isFreeStudent = false, is
         window.SECURE_VAULT = { userAnswers: {}, explanations: {}, answers: {}, padletClicked: {} };
     }
     
-    const hasCachedAnswers = window.SECURE_VAULT.userAnswers && Object.keys(window.SECURE_VAULT.userAnswers).length > 0;
     if (!hasCachedAnswers) {
         window.SECURE_VAULT.userAnswers = {};
         window.SECURE_VAULT.padletClicked = {};
@@ -800,7 +815,6 @@ function buildCompleteSubmissionPayload(isForceSubmit = false) {
             window.ORIGINAL_EXAM_DATA.scoringConfig || examData.scoringConfig || { mode: 'option1' }
         );
 
-        // Đồng bộ lại SECURE_VAULT.answers theo chính đề UI hiện tại để hộp kết quả và phần xem lại chi tiết khớp 100%
         if (typeof buildOriginalAnswerVault === 'function') {
             window.SECURE_VAULT.answers = buildOriginalAnswerVault(examData.questions);
         }
@@ -1353,6 +1367,7 @@ async function executeSubmitExam(isForceSubmit = false) {
         if (typeof getStorageKey === 'function') {
             safeLocal.removeItem(getStorageKey(currentAttemptNumber));
         }
+        safeLocal.removeItem(`exam_start_time_origin_${payload.quiz_id}_${payload.sbd}_lan${currentAttemptNumber}`);
         safeLocal.removeItem(`shuffled_exam_${payload.quiz_id}_${getExamCode()}`);
         safeLocal.removeItem(`shuffled_exam_${getExamCode()}`);
         safeLocal.setItem("last_submission_cleared", "true");
