@@ -1,6 +1,7 @@
 // =========================================================
 // FILE: portal-results-core.js 
-// (BẢN TỐI ƯU BĂNG THÔNG + LỌC ĐÚNG KHUNG GIỜ PHIÊN THI + ĐỒNG BỘ 100% 2 CỘT CHUYỂN TAB)
+// (BẢN TỐI ƯU BĂNG THÔNG + LỌC ĐÚNG KHUNG GIỜ PHIÊN THI
+//  + ĐỒNG BỘ 100% 2 CỘT CHUYỂN TAB + TÁCH CHUẨN T.G BẮT ĐẦU & T.G NỘP BÀI)
 // =========================================================
 
 let currentExamResultData = {
@@ -165,6 +166,25 @@ function getSubmissionTimestamp(sub) {
     return 0;
 }
 
+function getSubmissionSubmitTimestamp(sub) {
+    return getSubmissionTimestamp(sub);
+}
+
+function getSubmissionStartTimestamp(sub) {
+    if (!sub) return 0;
+    if (sub.startTime && !isNaN(Number(sub.startTime)) && Number(sub.startTime) > 0) {
+        return Number(sub.startTime);
+    }
+    const submitMs = getSubmissionSubmitTimestamp(sub);
+    if (!submitMs) return 0;
+    const spentSec = parseCompletionTimeSeconds(sub.completionTime, sub.spentMins);
+    if (spentSec > 0) {
+        const estStart = submitMs - (spentSec * 1000);
+        return estStart > 0 ? estStart : submitMs;
+    }
+    return submitMs;
+}
+
 function formatShortCheatDuration(rawDur) {
     if (!rawDur) return "";
     const str = String(rawDur).trim();
@@ -240,7 +260,6 @@ function getAttemptCheatStats(row, targetSub = null) {
                 });
             }
         }
-        // Khi attempts.length === 1: giữ nguyên toàn bộ entries của bài thi đó, không cắt theo đồng hồ máy học sinh
     }
 
     const logDurations = scopedEntries.map(e => e.durationShort).filter(Boolean);
@@ -395,7 +414,7 @@ async function fetchAndRenderExamResults(item, isSilent = false) {
 
     if (!isSilent) {
         const tbody = document.getElementById("result-table-tbody");
-        if (tbody) tbody.innerHTML = `<tr><td colspan="17" style="text-align:center; padding:30px; font-weight:700; color:#0284c7;">⏳ Đang tải dữ liệu từ máy chủ Supabase...</td></tr>`;
+        if (tbody) tbody.innerHTML = `<tr><td colspan="18" style="text-align:center; padding:30px; font-weight:700; color:#0284c7;">⏳ Đang tải dữ liệu từ máy chủ Supabase...</td></tr>`;
     }
 
     try {
@@ -507,7 +526,7 @@ async function fetchAndRenderExamResults(item, isSilent = false) {
     } catch(err) {
         console.error("❌ Lỗi nạp bảng điểm Supabase:", err);
         const tbody = document.getElementById("result-table-tbody");
-        if (tbody && !isSilent) tbody.innerHTML = `<tr><td colspan="17" style="text-align:center; padding:30px; font-weight:700; color:#dc2626;">❌ Lỗi tải dữ liệu: ${err.message}</td></tr>`;
+        if (tbody && !isSilent) tbody.innerHTML = `<tr><td colspan="18" style="text-align:center; padding:30px; font-weight:700; color:#dc2626;">❌ Lỗi tải dữ liệu: ${err.message}</td></tr>`;
     }
 }
 
@@ -799,6 +818,9 @@ window.isSbdMatchedFlexibly = isSbdMatchedFlexibly;
 window.extractTabCountFromDataString = extractTabCountFromDataString;
 window.extractTabTimesFromDataString = extractTabTimesFromDataString;
 window.parseDurationTokenToSeconds = parseDurationTokenToSeconds;
+window.getSubmissionTimestamp = getSubmissionTimestamp;
+window.getSubmissionSubmitTimestamp = getSubmissionSubmitTimestamp;
+window.getSubmissionStartTimestamp = getSubmissionStartTimestamp;
 window.getAttemptCheatStats = getAttemptCheatStats;
 window.startRealtimeSubmissionsListener = startRealtimeSubmissionsListener;
 window.stopRealtimeSubmissionsListener = stopRealtimeSubmissionsListener;
