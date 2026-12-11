@@ -2,7 +2,7 @@
 // FILE: exam-engine-core.js 
 // (BẢN FIX TRIỆT ĐỂ: ĐỒNG BỘ 100% ĐÁP ÁN TRỘN ↔ ĐỀ GỐC,
 //  KHÓA CỨNG ẢNH + ZOOM + ĐA NGUỒN ẢNH KHI TRỘN & KHÔI PHỤC CACHE,
-//  TÍNH THỜI GIAN CÒN LẠI THEO HẠN ĐÓNG ĐỀ KHI VÀO MUỘN MÀ VẪN NỘP BÌNH THƯỜNG,
+//  TÍNH THỜI GIAN CÒN LẠI THEO HẠN ĐÓNG ĐỀ & CHỐNG TỰ NỘP TRẮNG KHI MỚI VÀO,
 //  TỐI ƯU CACHE ĐỀ 3 GIỜ GIẢM EGRESS MÀ VẪN CHECK METADATA TỨC THÌ)
 // =========================================================
 
@@ -705,7 +705,7 @@ function computeEffectiveRemainingSeconds(startTimeMs, isAdminPreview = false) {
 
 async function fetchQuizWithSmartCache(client, quizId, isAdminMode, isReview) {
     const cacheKey = `exam_quiz_cache_${quizId}`;
-    const QUIZ_CACHE_TTL_MS = 3 * 60 * 60 * 1000; // 3 giờ (luôn check META_COLS ~500B mỗi lần vào)
+    const QUIZ_CACHE_TTL_MS = 3 * 60 * 60 * 1000;
     const META_COLS = 'id, title, made, time_limit_minutes, exam_start_time, exam_end_time, allow_free, result_mode, allow_review_original, show_online_count, allow_export_exam, is_shuffled, scoring_config';
 
     if (!isAdminMode && !isReview) {
@@ -1119,9 +1119,13 @@ async function checkSessionStatus(isAutostart = false) {
         const timeRemaining = computeEffectiveRemainingSeconds(examStartTime, isAdminPreviewUrl);
 
         if (timeRemaining <= 0 && totalTimeSeconds > 0 && !isAdminPreviewUrl) {
+            const cleanSbd = String(sId || "").replace(/[^a-zA-Z0-9]/g, '_');
             safeLocal.removeItem(getStorageKey(attempt));
             if (typeof getStorageKey === 'function') {
                 safeLocal.removeItem(getStorageKey());
+            }
+            if (quizId && cleanSbd) {
+                safeLocal.removeItem(`exam_start_time_origin_${quizId}_${cleanSbd}_lan${attempt}`);
             }
             if (typeof examIndexedDB !== 'undefined') {
                 try {
@@ -1174,8 +1178,13 @@ async function checkSessionStatus(isAutostart = false) {
                 remainingSeconds = Math.max(0, timeRemaining);
             }
             startCountdownTimer(); 
-            if (!isAdminPreviewUrl) startPresenceSystem(sId);
-            if (!isAdminPreviewUrl) ensureActiveSessionAndDraft();
+            if (!isAdminPreviewUrl) {
+                startPresenceSystem(sId);
+                ensureActiveSessionAndDraft();
+                if (typeof window.trackVisitFromExamRoom === 'function') {
+                    setTimeout(() => window.trackVisitFromExamRoom(), 100);
+                }
+            }
             return; 
         }
     }
@@ -1534,12 +1543,25 @@ function startCountdownTimer() {
         const elapsedTimeSec = Math.max(0, Math.floor((now - examStartTime) / 1000)); 
         remainingSeconds = computeEffectiveRemainingSeconds(examStartTime, isAdminPreview);
 
-        // Chỉ chặn nếu học sinh vào phòng thi KHI ĐÃ QUÁ GIỜ ĐÓNG ĐỀ ngay từ đầu (nhưng nếu đã vào từ trước lúc đóng đề và đếm ngược về 0 thì vẫn tự nộp bài bình thường!)
-        if (!isAdminPreview && !hasStartedTicking && now >= currentEndTimeMs && elapsedTimeSec <= 2) {
+        const answeredCountNow = (window.SECURE_VAULT && window.SECURE_VAULT.userAnswers)
+            ? Object.keys(window.SECURE_VAULT.userAnswers).length
+            : 0;
+
+        // Chặn nộp rác 0 câu khi HS vừa vào phòng thi đúng khoảnh khắc hết hạn đóng đề (kể cả mạng load trễ tới 15s)
+        if (!isAdminPreview && !hasStartedTicking && now >= currentEndTimeMs && (elapsedTimeSec <= 2 || (elapsedTimeSec <= 15 && answeredCountNow === 0))) {
             clearInterval(timerInterval);
             timerInterval = null;
+            try {
+                const sId = document.getElementById("student-id")?.value.trim() || safeLocal.getItem("saved_student_sbd") || "";
+                const qId = urlParams.get('id') || (typeof examData !== 'undefined' && examData && examData.id) || "";
+                const cleanSbd = String(sId).replace(/[^a-zA-Z0-9]/g, '_');
+                const att = window.currentStudentAttemptNumber || 1;
+                if (typeof clearPresence === 'function' && sId) clearPresence(sId);
+                if (typeof getStorageKey === 'function') safeLocal.removeItem(getStorageKey(att));
+                if (qId && cleanSbd) safeLocal.removeItem(`exam_start_time_origin_${qId}_${cleanSbd}_lan${att}`);
+            } catch(e) {}
             alert("⚠️ KHUNG GIỜ LÀM BÀI THI NÀY ĐÃ KẾT THÚC!\nHệ thống không nhận bài làm mới. Vui lòng quay lại trang chủ.");
-            window.location.href = "./index.html";
+            window.location.replace("./index.html");
             return;
         }
         hasStartedTicking = true;
@@ -1679,6 +1701,7 @@ function restoreExamStateFromStorage() {
 
             if (!isAdminPreviewUrl && (Date.now() >= effectiveDeadlineMs || parsed.isExamLocked)) {
                 safeLocal.removeItem(storageKey);
+                if (cleanSbd) safeLocal.removeItem(originKey);
                 if (typeof examIndexedDB !== 'undefined') {
                     try {
                         examIndexedDB.removeItem('exam_states', storageKey).catch(() => {});
