@@ -4,6 +4,7 @@
 // TỐI ƯU BĂNG THÔNG SUPABASE & ĐỒNG BỘ CHÍNH XÁC 100% LOG CHUYỂN TAB (RETRY + FALLBACK SCHEMA)
 // ĐÃ FIX: getStorageKey() GẮN KÈM quizId CHỐNG ĐÈ CACHE GIỮA CÁC ĐỀ NHÂN BẢN
 //         + ĐỒNG BỘ THỜI GIAN CÒN LẠI THEO HẠN ĐÓNG ĐỀ KHI GIA HẠN / QUAY LẠI TAB
+//         + ĐẾM LƯỢT TRUY CẬP KHI VÀO THI & CHỐNG BFCACHE TỰ NỘP LẠI TRÊN MOBILE
 // =========================================================
 
 const URL1_TAB_CHEATING = "https://script.google.com/macros/s/AKfycbzAPaLBO8gjPdbzrXOhvChUMzBHsnrhIMbJQIsDhqFtNfsW2Rf1Dki-bYJf-YCM-CCU/exec";
@@ -41,7 +42,7 @@ let _isFlushingTabLogs = false;
 window.localOnlineCount = 1; 
 
 const PENDING_TAB_LOGS_KEY = "pending_tab_cheating_logs_v1";
-const RT_CFG_CACHE_TTL_MS = 10 * 60 * 1000; // 10 phút qua safeLocal giảm query lặp
+const RT_CFG_CACHE_TTL_MS = 10 * 60 * 1000;
 
 function isMobileInAppBrowser() {
     const ua = navigator.userAgent || navigator.vendor || window.opera || '';
@@ -62,7 +63,98 @@ function formatFullTabDuration(durationSec) {
     return mins > 0 ? `${mins} phút ${secs} giây` : `${secs} giây`;
 }
 
-// CẤU HÌNH LẮNG NGHE REALTIME TOÀN CỤC (MẶC ĐỊNH PING 60s TIẾT KIỆM 58% REQUEST)
+async function trackVisitFromExamRoom() {
+    if (window.__examRoomVisitCounted) return;
+    window.__examRoomVisitCounted = true;
+
+    try {
+        const client = (typeof getSupabaseClient === 'function') ? getSupabaseClient() : supabaseClient;
+        if (!client) return;
+
+        const now = new Date();
+        let todayKey = "";
+        let hour = 0;
+        try {
+            todayKey = new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'Asia/Ho_Chi_Minh',
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit'
+            }).format(now);
+            const hStr = new Intl.DateTimeFormat('en-GB', {
+                timeZone: 'Asia/Ho_Chi_Minh',
+                hour: '2-digit',
+                hourCycle: 'h23'
+            }).format(now);
+            hour = (parseInt(hStr, 10) || 0) % 24;
+        } catch (e) {
+            const vnMs = now.getTime() + (now.getTimezoneOffset() * 60000) + (7 * 3600 * 1000);
+            const vn = new Date(vnMs);
+            const pad = n => String(n).padStart(2, '0');
+            todayKey = `${vn.getFullYear()}-${pad(vn.getMonth() + 1)}-${pad(vn.getDate())}`;
+            hour = vn.getHours() % 24;
+        }
+
+        const hourStr = String(hour).padStart(2, '0');
+
+        try {
+            const { error: rpcErr } = await client.rpc('increment_site_visit', {
+                p_day_key: todayKey,
+                p_hour: hourStr
+            });
+            if (!rpcErr) {
+                if (typeof safeSession !== 'undefined') safeSession.removeItem("visit_badge_cache_v1");
+                return;
+            }
+        } catch (rpcEx) {}
+
+        for (let attempt = 0; attempt < 3; attempt++) {
+            if (attempt > 0) {
+                await new Promise(r => setTimeout(r, 90 + Math.floor(Math.random() * 200)));
+            }
+            const { data: curRow, error: readErr } = await client
+                .from('site_visits')
+                .select('day_key, total, hours')
+                .eq('day_key', todayKey)
+                .maybeSingle();
+
+            if (readErr) continue;
+
+            if (!curRow) {
+                const initHours = {};
+                initHours[hourStr] = 1;
+                const { error: insErr } = await client.from('site_visits').insert([{
+                    day_key: todayKey,
+                    total: 1,
+                    hours: initHours
+                }]);
+                if (!insErr) {
+                    if (typeof safeSession !== 'undefined') safeSession.removeItem("visit_badge_cache_v1");
+                    return;
+                }
+                continue;
+            }
+
+            const prevTotal = Number(curRow.total) || 0;
+            const nextTotal = prevTotal + 1;
+            const nextHours = (curRow.hours && typeof curRow.hours === 'object') ? { ...curRow.hours } : {};
+            nextHours[hourStr] = (Number(nextHours[hourStr]) || 0) + 1;
+
+            const { data: updatedRows, error: updErr } = await client
+                .from('site_visits')
+                .update({ total: nextTotal, hours: nextHours })
+                .eq('day_key', todayKey)
+                .eq('total', prevTotal)
+                .select('day_key');
+
+            if (!updErr && Array.isArray(updatedRows) && updatedRows.length > 0) {
+                if (typeof safeSession !== 'undefined') safeSession.removeItem("visit_badge_cache_v1");
+                return;
+            }
+        }
+    } catch (e) {}
+}
+
 window.CURRENT_RT_CONFIG = {
     watchOnlineCount: true,
     watchForceSubmit: true,
@@ -688,7 +780,7 @@ function startTimeWatcherRealtime(quizId) {
                     timerBox.classList.add("timer-updated");
                     setTimeout(() => timerBox.classList.remove("timer-updated"), 2000);
                 }
-                if (typeof startCountdownTimer === 'function' && !isExamLocked && remainingSeconds > 0) {
+                if (typeof startCountdownTimer === 'function' && (typeof isExamLocked === 'undefined' || !isExamLocked) && remainingSeconds > 0) {
                     startCountdownTimer();
                 }
             }
@@ -730,6 +822,17 @@ function setupBackPrevention() {
         window.addEventListener('pagehide', function() {
             if (!isSubmitted && examStartTime) {
                 if (typeof window.__saveExamState === 'function') window.__saveExamState();
+            }
+        });
+
+        // Chống lỗi Back-Forward Cache (bfcache) trên iOS Safari / Android Chrome làm hồi sinh trang thi cũ sau khi đã nộp
+        window.addEventListener('pageshow', function(event) {
+            if (event && event.persisted) {
+                const urlParams = new URLSearchParams(window.location.search);
+                const isAdminOrReview = (urlParams.get('admin') === '1' || urlParams.get('review') === '1');
+                if (!isAdminOrReview && (isSubmitted || safeLocal.getItem("last_submission_cleared") === "true")) {
+                    window.location.replace("./index.html");
+                }
             }
         });
     } catch(e) {}
@@ -915,7 +1018,8 @@ document.addEventListener("visibilitychange", async function() {
     if (wakeLockSentinel === null && !document.hidden) { 
         await requestWakeLock(); 
     }
-    if (!examStartTime || isSubmitted) return; 
+    if (typeof hasInitExamEngine !== 'undefined' && !hasInitExamEngine) return;
+    if (!examStartTime || !totalTimeSeconds || isSubmitted || (typeof isExamLocked !== 'undefined' && isExamLocked)) return; 
 
     const sId = document.getElementById("student-id")?.value.trim() || safeLocal.getItem("saved_student_sbd") || "";
     const cleanSbd = (sId || "user").replace(/[^a-zA-Z0-9]/g, '_');
@@ -931,6 +1035,14 @@ document.addEventListener("visibilitychange", async function() {
                 ? computeEffectiveRemainingSeconds(examStartTime, false)
                 : (totalTimeSeconds - Math.floor((Date.now() - examStartTime) / 1000));
             if (remNow <= 0) {
+                const elapsedSecNow = Math.max(0, Math.floor((Date.now() - examStartTime) / 1000));
+                const ansCountNow = (window.SECURE_VAULT && window.SECURE_VAULT.userAnswers)
+                    ? Object.keys(window.SECURE_VAULT.userAnswers).length
+                    : 0;
+                if (elapsedSecNow <= 15 && ansCountNow === 0) {
+                    window.location.replace("./index.html");
+                    return;
+                }
                 finalizePendingTabLeaveIfAny(false);
                 if (typeof window.__saveExamState === 'function') window.__saveExamState();
                 if (typeof window.executeSubmitExam === 'function') {
@@ -975,6 +1087,7 @@ window.addEventListener("focus", function() {
     }
 });
 
+window.trackVisitFromExamRoom = trackVisitFromExamRoom;
 window.startForceSubmitWatcher = startForceSubmitWatcher;
 window.updateTopBackupStatus = updateTopBackupStatus;
 window.refreshOnlineCount = refreshOnlineCount;
