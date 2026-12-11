@@ -1,8 +1,8 @@
 // =========================================================
 // FILE: portal-results-table.js 
-// BẢNG KẾT QUẢ THI: ĐÃ BỔ SUNG CẢM ỨNG 2 NGÓN TAY PHÓNG TO THU NHỎ
+// BẢNG KẾT QUẢ THI (18 CỘT: T.G BẮT ĐẦU & T.G NỘP BÀI + GIỮ NGUYÊN MỌI CỘT KHÁC)
 // ĐÃ FIX TRIỆT ĐỂ:
-// 1. VỪA MÀN HIỂN THỊ ĐỦ 100% CẢ 17 CỘT TRÊN 1 MÀN HÌNH (PC)
+// 1. VỪA MÀN HIỂN THỊ ĐỦ 100% CẢ 18 CỘT TRÊN 1 MÀN HÌNH (PC)
 //    VÀ CHO PHÉP KÉO ĐỘ RỘNG TỪNG CỘT NGAY TRONG CHẾ ĐỘ VỪA MÀN (CHUỘT + CẢM ỨNG)
 // 2. TRÊN ĐIỆN THOẠI KHI BẤM VỪA MÀN: HIỂN THỊ CỠ CHỮ TO NHẤT CÓ THỂ
 //    VÀ KHÔNG BỊ MẤT CHỮ TRONG Ô (KHÔNG CẮT DẤU ...)
@@ -10,7 +10,7 @@
 //    BÊN TRONG #result-floating-dropdown-portal ĐỘC LẬP TRÊN DOCUMENT.BODY
 // 4. TÍNH TỌA ĐỘ CHUẨN XÁC BẤT CHẤP CSS ZOOM (CHROME/EDGE/SAFARI/FIREFOX)
 // 5. KHÔNG TỰ ĐÓNG MENU KHI BẢNG CẬP NHẬT NGẦM (REALTIME / AUTO-REFRESH)
-// 6. HIỂN THỊ CHUẨN SỐ LẦN & THỜI GIAN CHUYỂN TAB (5s | 10s, KHÔNG CÓ "Bắt đầuLần1")
+// 6. HIỂN THỊ CHUẨN T.G BẮT ĐẦU VÀ T.G NỘP BÀI CHO TỪNG LẦN THI
 // =========================================================
 
 let tableDisplaySettings = { fontSize: 13, rowPadding: 9 };
@@ -402,28 +402,31 @@ let _activeFloatingMenuMeta = null; // { type: 'attempt' | 'rank' | 'exam', key:
             padding: 1px 2px !important;
         }
 
-        /* Phân bổ mặc định 100% cho toàn bộ 17 cột trên PC (KHÔNG dùng !important để kéo chỉnh độ rộng tự do) */
+        /* Phân bổ mặc định 100% cho toàn bộ 18 cột trên PC (KHÔNG dùng !important để kéo chỉnh độ rộng tự do) */
         .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th.td-stt,
-        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(1) { width: 2.5%; }
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(1) { width: 2.4%; }
         .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th.td-exam-col,
-        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(2) { width: 9.0%; }
-        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(3) { width: 4.8%; }
-        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(4) { width: 8.2%; }
-        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(5) { width: 6.8%; }
-        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(6) { width: 10.7%; }
-        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(7) { width: 3.3%; }
-        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(8) { width: 4.3%; }
-        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(9) { width: 6.6%; }
-        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(10) { width: 4.8%; }
-        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(11) { width: 3.4%; }
-        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(12) { width: 5.8%; }
-        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(13) { width: 5.2%; }
-        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(14) { width: 5.2%; }
-        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(15) { width: 11.6%; }
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(2) { width: 8.5%; }
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(3) { width: 4.6%; }
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th.th-start-time-col,
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(4) { width: 7.6%; }
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th.th-submit-time-col,
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(5) { width: 7.6%; }
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(6) { width: 6.4%; }
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(7) { width: 10.1%; }
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(8) { width: 3.1%; }
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(9) { width: 4.1%; }
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(10) { width: 6.3%; }
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(11) { width: 4.6%; }
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(12) { width: 3.2%; }
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(13) { width: 5.5%; }
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(14) { width: 4.8%; }
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(15) { width: 4.8%; }
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(16) { width: 9.0%; }
         .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th.th-force-submit-col,
-        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(16) { width: 4.8%; }
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(17) { width: 4.5%; }
         .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th.th-row-action-col,
-        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(17) { width: 3.0%; }
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(18) { width: 2.9%; }
 
         /* Khi đã kéo chỉnh độ rộng cột trong chế độ Vừa màn */
         .result-table.table-fitted-compact.has-custom-widths {
@@ -466,7 +469,7 @@ let _activeFloatingMenuMeta = null; // { type: 'attempt' | 'rank' | 'exam', key:
         .result-table.table-fitted-compact.table-fitted-mobile-fulltext:not(.has-custom-widths) .btn-exam-picker,
         .result-table.table-fitted-compact.table-fitted-mobile-fulltext:not(.has-custom-widths) .btn-exam-picker-text,
         .result-table.table-fitted-compact.table-fitted-mobile-fulltext:not(.has-custom-widths) .btn-rank-picker,
-        .result-table.table-fitted-compact.table-fitted-mobile-fulltext:not(.has-custom-widths) td:nth-child(12) span {
+        .result-table.table-fitted-compact.table-fitted-mobile-fulltext:not(.has-custom-widths) td.td-rank span {
             width: auto !important;
             max-width: none !important;
             overflow: visible !important;
@@ -528,7 +531,7 @@ let _activeFloatingMenuMeta = null; // { type: 'attempt' | 'rank' | 'exam', key:
             padding: 0px 3px !important;
             margin-left: 2px !important;
         }
-        .result-table.table-fitted-compact:not(.table-fitted-mobile-fulltext) td:nth-child(12) span {
+        .result-table.table-fitted-compact:not(.table-fitted-mobile-fulltext) td.td-rank span {
             padding: 0px 4px !important;
             font-size: 0.9em !important;
             line-height: 1.22 !important;
@@ -538,7 +541,7 @@ let _activeFloatingMenuMeta = null; // { type: 'attempt' | 'rank' | 'exam', key:
             text-overflow: ellipsis !important;
             vertical-align: middle !important;
         }
-        .result-table.table-fitted-compact.table-fitted-mobile-fulltext td:nth-child(12) span {
+        .result-table.table-fitted-compact.table-fitted-mobile-fulltext td.td-rank span {
             padding: 0px 5px !important;
             font-size: 0.92em !important;
             line-height: 1.22 !important;
@@ -807,7 +810,6 @@ function ensureResultFloatingPortal() {
     return portal;
 }
 
-// Tính tọa độ màn hình thật sự của phần tử bất chấp trình duyệt có scale getBoundingClientRect() theo CSS zoom hay không
 function getZoomSafeViewportRect(el) {
     const raw = el.getBoundingClientRect();
     const mainView = document.getElementById("result-modal-main-view");
@@ -1005,7 +1007,7 @@ function adjustModalZoomStep(step) {
     if (fitBtn) {
         fitBtn.classList.remove("is-fitted");
         fitBtn.innerHTML = "📐 Vừa màn";
-        fitBtn.title = "Tự động co tỷ lệ để hiển thị trọn vẹn toàn bộ 17 cột & học sinh trên 1 màn hình";
+        fitBtn.title = "Tự động co tỷ lệ để hiển thị trọn vẹn toàn bộ 18 cột & học sinh trên 1 màn hình";
     }
     clearFitClassesAndWidths();
     applyTableSettings();
@@ -1019,7 +1021,7 @@ function resetModalZoom() {
     if (fitBtn) {
         fitBtn.classList.remove("is-fitted");
         fitBtn.innerHTML = "📐 Vừa màn";
-        fitBtn.title = "Tự động co tỷ lệ để hiển thị trọn vẹn toàn bộ 17 cột & học sinh trên 1 màn hình";
+        fitBtn.title = "Tự động co tỷ lệ để hiển thị trọn vẹn toàn bộ 18 cột & học sinh trên 1 màn hình";
     }
     clearFitClassesAndWidths();
     applyTableSettings();
@@ -1033,7 +1035,7 @@ function resetResultModalZoomOnClose() {
     if (fitBtn) {
         fitBtn.classList.remove("is-fitted");
         fitBtn.innerHTML = "📐 Vừa màn";
-        fitBtn.title = "Tự động co tỷ lệ để hiển thị trọn vẹn toàn bộ 17 cột & học sinh trên 1 màn hình";
+        fitBtn.title = "Tự động co tỷ lệ để hiển thị trọn vẹn toàn bộ 18 cột & học sinh trên 1 màn hình";
     }
     clearFitClassesAndWidths();
     applyModalZoomLevel(1.0);
@@ -1062,7 +1064,6 @@ function computeAndApplyFitAllRows() {
         let chosenZoom = 1.0;
 
         if (isMobileFit) {
-            // TRÊN ĐIỆN THOẠI: TỐI ĐA HÓA CỠ CHỮ HIỂN THỊ & KHÔNG BỊ MẤT CHỮ TRONG Ô
             let foundUnzoomed = false;
             for (let fs = 18; fs >= 11; fs -= 0.5) {
                 table.style.setProperty("--table-font-size", fs + "px");
@@ -1076,7 +1077,6 @@ function computeAndApplyFitAllRows() {
             }
 
             if (!foundUnzoomed) {
-                // Chọn cặp (fs, zoom) sao cho kích thước chữ thực tế (fs * zoom) LỚN NHẤT nhưng vẫn vừa chiều cao
                 let bestEffectiveFs = -1;
                 let bestCandFs = 14;
                 let bestCandZoom = 1.0;
@@ -1114,8 +1114,7 @@ function computeAndApplyFitAllRows() {
                 guard++;
             }
         } else {
-            // TRÊN PC / MÀN HÌNH RỘNG (>= 950px): KHÍT CẢ 17 CỘT VÀ TOÀN BỘ DÒNG
-            const maxFsByWidth = Math.min(18, Math.max(9.5, Math.floor((availW / 106) * 2) / 2));
+            const maxFsByWidth = Math.min(18, Math.max(9.5, Math.floor((availW / 112) * 2) / 2));
             chosenFs = 9.0;
             chosenZoom = 1.0;
             let foundPerfect = false;
@@ -1196,7 +1195,7 @@ function fitAllRowsInView(event) {
         if (fitBtn) {
             fitBtn.classList.remove("is-fitted");
             fitBtn.innerHTML = "📐 Vừa màn";
-            fitBtn.title = "Tự động co tỷ lệ để hiển thị trọn vẹn toàn bộ 17 cột & học sinh trên 1 màn hình";
+            fitBtn.title = "Tự động co tỷ lệ để hiển thị trọn vẹn toàn bộ 18 cột & học sinh trên 1 màn hình";
         }
         clearFitClassesAndWidths();
         initTableSettings();
@@ -1239,7 +1238,7 @@ function ensureModalZoomControlsInHeader() {
         fitBtn.type = "button";
         fitBtn.className = "btn-fit-all-rows";
         fitBtn.id = "btn-fit-all-rows";
-        fitBtn.title = "Tự động co tỷ lệ để hiển thị trọn vẹn toàn bộ 17 cột & học sinh trên 1 màn hình mà không cần cuộn chuột";
+        fitBtn.title = "Tự động co tỷ lệ để hiển thị trọn vẹn toàn bộ 18 cột & học sinh trên 1 màn hình mà không cần cuộn chuột";
         fitBtn.innerHTML = "📐 Vừa màn";
         fitBtn.onclick = (e) => fitAllRowsInView(e);
 
@@ -1470,7 +1469,7 @@ function exitFitModeForManualSettings() {
     if (fitBtn) {
         fitBtn.classList.remove("is-fitted");
         fitBtn.innerHTML = "📐 Vừa màn";
-        fitBtn.title = "Tự động co tỷ lệ để hiển thị trọn vẹn toàn bộ 17 cột & học sinh trên 1 màn hình";
+        fitBtn.title = "Tự động co tỷ lệ để hiển thị trọn vẹn toàn bộ 18 cột & học sinh trên 1 màn hình";
     }
     clearFitClassesAndWidths();
     applyModalZoomLevel(1.0);
@@ -1869,6 +1868,7 @@ async function openExamResultModal(item, categoryIdOrEvent, maybeEvent) {
     headSub.innerText = `Chuyên mục: ${displayCatName} | Ngày cập nhật: ${item.date || "---"}`;
     if (currentExamBtnText) currentExamBtnText.innerText = `📑 ${item.title}`;
 
+    ensureActionColumnHeaders();
     ensureModalZoomControlsInHeader();
     resetResultModalZoomOnClose();
     initTableSettings();
@@ -2081,6 +2081,36 @@ function ensureActionColumnHeaders() {
 
     let addedHeader = false;
 
+    // 1. Đổi tên cột "THỜI GIAN VÀO THI" -> "T.G BẮT ĐẦU" và thêm "T.G NỘP BÀI" ngay bên phải
+    let thStart = theadTr.querySelector(".th-start-time-col");
+    if (!thStart) {
+        const allThs = Array.from(theadTr.children);
+        thStart = allThs.find(th => {
+            const txt = (th.textContent || "").trim().toUpperCase();
+            return txt.includes("THỜI GIAN VÀO THI") || txt === "T.G BẮT ĐẦU";
+        }) || allThs[3];
+
+        if (thStart) {
+            thStart.classList.add("th-start-time-col");
+            thStart.innerText = "T.G BẮT ĐẦU";
+            addedHeader = true;
+        }
+    } else if ((thStart.textContent || "").trim().toUpperCase() !== "T.G BẮT ĐẦU") {
+        thStart.innerText = "T.G BẮT ĐẦU";
+        addedHeader = true;
+    }
+
+    let thSubmit = theadTr.querySelector(".th-submit-time-col");
+    if (!thSubmit && thStart) {
+        thSubmit = document.createElement("th");
+        thSubmit.className = "th-submit-time-col";
+        thSubmit.style.width = thStart.style.width || "148px";
+        thSubmit.innerText = "T.G NỘP BÀI";
+        thStart.insertAdjacentElement("afterend", thSubmit);
+        addedHeader = true;
+    }
+
+    // 2. Hai cột hành động cuối bảng: THU ÉP & XÓA
     let thForce = theadTr.querySelector(".th-force-submit-col");
     if (!thForce) {
         thForce = document.createElement("th");
@@ -2166,7 +2196,7 @@ function renderFilteredResultTable(rows, opts = {}) {
     }
 
     if (!rows || rows.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="17" style="text-align:center; padding:30px; font-weight:700; color:#64748b;">Không tìm thấy dữ liệu học sinh nào!</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="18" style="text-align:center; padding:30px; font-weight:700; color:#64748b;">Không tìm thấy dữ liệu học sinh nào!</td></tr>`;
         if (typeof window.syncResultEnhancementUI === "function") window.syncResultEnhancementUI();
         reapplyFitAllRowsIfActive();
         return;
@@ -2263,7 +2293,8 @@ function renderFilteredResultTable(rows, opts = {}) {
             `;
         }
 
-        let col2_inTime = `<span class="status-not-submitted">---</span>`; 
+        let col2_startTime = `<span class="status-not-submitted">---</span>`; 
+        let col2b_submitTime = `<span class="status-not-submitted">---</span>`;
         let col3_spentTime = `<span class="status-not-submitted">---</span>`;
         let col6_status = `<span class="status-pill status-pending">Chưa thi</span>`; 
         let col7_correct = `<span class="status-not-submitted">---</span>`;
@@ -2274,8 +2305,15 @@ function renderFilteredResultTable(rows, opts = {}) {
         let col11_details = `<span class="status-not-submitted">---</span>`;
 
         if (currentSub) {
-            let subDateMs = getSubmissionTimestamp(currentSub);
-            col2_inTime = `<span style="font-family:monospace; font-weight:700; color:#0369a1;">${subDateMs ? formatDateTimeFull(subDateMs) : (currentSub.timestamp || "---")}</span>`;
+            const submitDateMs = (typeof getSubmissionSubmitTimestamp === 'function')
+                ? getSubmissionSubmitTimestamp(currentSub)
+                : getSubmissionTimestamp(currentSub);
+            const startDateMs = (typeof getSubmissionStartTimestamp === 'function')
+                ? getSubmissionStartTimestamp(currentSub)
+                : submitDateMs;
+
+            col2_startTime = `<span style="font-family:monospace; font-weight:700; color:#0369a1;">${startDateMs ? formatDateTimeFull(startDateMs) : (currentSub.timestamp || "---")}</span>`;
+            col2b_submitTime = `<span style="font-family:monospace; font-weight:700; color:#0f766e;">${submitDateMs ? formatDateTimeFull(submitDateMs) : (currentSub.timestamp || "---")}</span>`;
             
             const spentText = currentSub.completionTime || `${currentSub.spentMins || 0} phút`;
             const isForceSubmittedText = String(spentText).includes("Thu ép");
@@ -2317,7 +2355,8 @@ function renderFilteredResultTable(rows, opts = {}) {
             let liveDuration = formatElapsedDuration(startMs);
 
             if (!currentSub) {
-                col2_inTime = `<span style="color:#7e22ce; font-weight:800; font-family:monospace;">${formattedIn}</span>`;
+                col2_startTime = `<span style="color:#7e22ce; font-weight:800; font-family:monospace;">${formattedIn}</span>`;
+                col2b_submitTime = `<span style="color:#9333ea; font-style:italic; font-weight:700;">Đang làm...</span>`;
                 col3_spentTime = `<span class="live-doing-timer-pill" title="Thời gian đang thi (tự động đếm)"><span class="timer-clock-icon">⏱</span> <span class="live-doing-timer-val" data-starttime="${startMs}">${liveDuration}</span></span>`;
                 
                 if (row.isFreeDoing) {
@@ -2365,7 +2404,8 @@ function renderFilteredResultTable(rows, opts = {}) {
             <td class="td-stt">${col1_stt}</td>
             <td class="td-exam-col" title="${currentExamTitle.replace(/"/g, '&quot;')}">${col_examName}</td>
             <td class="td-attempt-cell-wrap">${col_attemptCount}</td>
-            <td class="td-truncate" title="${stripHtml(col2_inTime)}">${col2_inTime}</td>
+            <td class="td-truncate" title="${stripHtml(col2_startTime)}">${col2_startTime}</td>
+            <td class="td-truncate" title="${stripHtml(col2b_submitTime)}">${col2b_submitTime}</td>
             <td class="td-truncate" title="${stripHtml(col3_spentTime)}">${col3_spentTime}</td>
             <td class="td-truncate" title="${String(rawName).replace(/"/g, '&quot;')}">${col4_name}</td>
             <td class="td-class td-truncate" title="${String(rawClass).replace(/"/g, '&quot;')}">${col_class}</td>
@@ -2373,7 +2413,7 @@ function renderFilteredResultTable(rows, opts = {}) {
             <td style="text-align:center;" title="${safeTitleCol6.replace(/"/g, '&quot;')}">${col6_status}</td>
             <td style="text-align:center;" title="${stripHtml(col7_correct)}">${col7_correct}</td>
             <td class="td-score">${col8_score}</td>
-            <td style="text-align:center;" title="${safeTitleRank.replace(/"/g, '&quot;')}">${col_rank}</td>
+            <td class="td-rank" style="text-align:center;" title="${safeTitleRank.replace(/"/g, '&quot;')}">${col_rank}</td>
             <td class="td-tabs">${col9_tabs}</td>
             <td class="td-tab-times td-truncate" title="${safeTitleCol10.replace(/"/g, '&quot;')}">${col10_cheatTime}</td>
             <td class="td-truncate">${col11_details}</td>
