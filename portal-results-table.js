@@ -3,7 +3,8 @@
 // BẢNG KẾT QUẢ THI (18 CỘT: T.G BẮT ĐẦU & T.G NỘP BÀI + GIỮ NGUYÊN MỌI CỘT KHÁC)
 // ĐÃ FIX TRIỆT ĐỂ:
 // 1. VỪA MÀN HIỂN THỊ ĐỦ 100% CẢ 18 CỘT TRÊN 1 MÀN HÌNH (PC)
-//    VÀ CHO PHÉP KÉO ĐỘ RỘNG TỪNG CỘT NGAY TRONG CHẾ ĐỘ VỪA MÀN (CHUỘT + CẢM ỨNG)
+//    + CHỮ TO NHẤT CÓ THỂ + TỰ ĐỘNG DÀN ĐỀU CÁC HÀNG CHẠM SÁT ĐÁY MÀN HÌNH
+//    + CHO PHÉP KÉO ĐỘ RỘNG TỪNG CỘT NGAY TRONG CHẾ ĐỘ VỪA MÀN (CHUỘT + CẢM ỨNG)
 // 2. TRÊN ĐIỆN THOẠI KHI BẤM VỪA MÀN: HIỂN THỊ CỠ CHỮ TO NHẤT CÓ THỂ
 //    VÀ KHÔNG BỊ MẤT CHỮ TRONG Ô (KHÔNG CẮT DẤU ...)
 // 3. MENU LẦN THI (2 LẦN), XẾP HẠNG & SỐ ĐỀ THI LUÔN NỔI TRÊN CÙNG (z-index: 2147483647)
@@ -19,7 +20,7 @@ let _liveDoingTickerInterval = null;
 let modalCustomZoomLevel = 1.0;
 let isFitAllRowsActive = false;
 let _fitResizeTimer = null;
-let _activeFloatingMenuMeta = null; // { type: 'attempt' | 'rank' | 'exam', key: string }
+let _activeFloatingMenuMeta = null;
 
 (function injectAttemptDropdownStyles() {
     const styleId = "status-attempt-dropdown-styles";
@@ -350,10 +351,9 @@ let _activeFloatingMenuMeta = null; // { type: 'attempt' | 'rank' | 'exam', key:
 
         /* ========================================================= */
         /* CHẾ ĐỘ VỪA MÀN: HỖ TRỢ KÉO ĐỘ RỘNG CỘT + CHỐNG MẤT CHỮ    */
+        /* + DÀN ĐỀU CHIỀU CAO ĐẾN ĐÁY MÀN HÌNH                      */
         /* ========================================================= */
         .result-table.table-fitted-compact {
-            --table-row-padding-y: 0px !important;
-            --table-row-padding-x: 2px !important;
             -webkit-text-size-adjust: 100%;
             text-size-adjust: 100%;
         }
@@ -363,7 +363,7 @@ let _activeFloatingMenuMeta = null; // { type: 'attempt' | 'rank' | 'exam', key:
             table-layout: fixed;
         }
         .result-table.table-fitted-compact thead th {
-            padding: 2px 3px !important;
+            padding: calc(var(--table-row-padding-y, 1px) + 1px) 3px !important;
             font-size: max(9px, calc(var(--table-font-size, 12px) - 1px)) !important;
             line-height: 1.15 !important;
             border-right: 1px solid #334155 !important;
@@ -385,9 +385,9 @@ let _activeFloatingMenuMeta = null; // { type: 'attempt' | 'rank' | 'exam', key:
             height: auto !important;
         }
         .result-table.table-fitted-compact tbody td {
-            padding: 1px 3px !important;
+            padding: var(--table-row-padding-y, 1px) 3px !important;
             font-size: var(--table-font-size, 12px) !important;
-            line-height: 1.16 !important;
+            line-height: 1.18 !important;
             border-right: 1px solid #cbd5e1 !important;
             border-bottom: 1px solid #cbd5e1 !important;
             white-space: nowrap !important;
@@ -399,21 +399,21 @@ let _activeFloatingMenuMeta = null; // { type: 'attempt' | 'rank' | 'exam', key:
             min-width: 0;
         }
         .result-table.table-fitted-compact tbody td.td-attempt-cell-wrap {
-            padding: 1px 2px !important;
+            padding: var(--table-row-padding-y, 1px) 2px !important;
         }
 
-        /* Phân bổ mặc định 100% cho toàn bộ 18 cột trên PC (KHÔNG dùng !important để kéo chỉnh độ rộng tự do) */
+        /* Phân bổ mặc định 100% cho toàn bộ 18 cột trên PC */
         .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th.td-stt,
-        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(1) { width: 2.4%; }
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(1) { width: 2.3%; }
         .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th.td-exam-col,
-        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(2) { width: 8.5%; }
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(2) { width: 8.0%; }
         .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(3) { width: 4.6%; }
         .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th.th-start-time-col,
-        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(4) { width: 7.6%; }
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(4) { width: 7.5%; }
         .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th.th-submit-time-col,
-        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(5) { width: 7.6%; }
-        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(6) { width: 6.4%; }
-        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(7) { width: 10.1%; }
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(5) { width: 7.5%; }
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(6) { width: 6.3%; }
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(7) { width: 10.0%; }
         .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(8) { width: 3.1%; }
         .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(9) { width: 4.1%; }
         .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(10) { width: 6.3%; }
@@ -422,13 +422,12 @@ let _activeFloatingMenuMeta = null; // { type: 'attempt' | 'rank' | 'exam', key:
         .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(13) { width: 5.5%; }
         .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(14) { width: 4.8%; }
         .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(15) { width: 4.8%; }
-        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(16) { width: 9.0%; }
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(16) { width: 9.1%; }
         .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th.th-force-submit-col,
-        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(17) { width: 4.5%; }
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(17) { width: 5.1%; }
         .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th.th-row-action-col,
-        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(18) { width: 2.9%; }
+        .result-table.table-fitted-compact:not(.has-custom-widths):not(.table-fitted-mobile-fulltext) th:nth-child(18) { width: 3.2%; }
 
-        /* Khi đã kéo chỉnh độ rộng cột trong chế độ Vừa màn */
         .result-table.table-fitted-compact.has-custom-widths {
             table-layout: fixed;
             min-width: 100%;
@@ -457,7 +456,7 @@ let _activeFloatingMenuMeta = null; // { type: 'attempt' | 'rank' | 'exam', key:
             white-space: nowrap !important;
             overflow: visible !important;
             text-overflow: clip !important;
-            padding: 2px 7px !important;
+            padding: var(--table-row-padding-y, 2px) 7px !important;
         }
         .result-table.table-fitted-compact.table-fitted-mobile-fulltext:not(.has-custom-widths) thead th {
             padding-right: 16px !important;
@@ -495,13 +494,18 @@ let _activeFloatingMenuMeta = null; // { type: 'attempt' | 'rank' | 'exam', key:
             line-height: 1.15 !important;
             margin-top: 1px !important;
             border-radius: 4px !important;
+            max-width: 100% !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
         }
         .result-table.table-fitted-compact .btn-attempt-badge-multi,
         .result-table.table-fitted-compact .btn-attempt-badge-single {
             padding: 0px 5px !important;
             font-size: 0.9em !important;
-            line-height: 1.22 !important;
+            line-height: 1.2 !important;
             border-radius: 9px !important;
+            max-width: 100% !important;
+            overflow: hidden !important;
         }
         .result-table.table-fitted-compact .status-pill,
         .result-table.table-fitted-compact .status-doing-heartbeat,
@@ -513,7 +517,7 @@ let _activeFloatingMenuMeta = null; // { type: 'attempt' | 'rank' | 'exam', key:
         .result-table.table-fitted-compact .live-doing-timer-pill {
             padding: 0px 4px !important;
             font-size: 0.9em !important;
-            line-height: 1.22 !important;
+            line-height: 1.2 !important;
             border-width: 1px !important;
         }
         .result-table.table-fitted-compact .status-doing-heartbeat .heartbeat-icon {
@@ -523,8 +527,10 @@ let _activeFloatingMenuMeta = null; // { type: 'attempt' | 'rank' | 'exam', key:
         .result-table.table-fitted-compact .btn-delete-result-row {
             padding: 0px 4px !important;
             font-size: 0.88em !important;
-            line-height: 1.22 !important;
+            line-height: 1.2 !important;
             border-radius: 4px !important;
+            max-width: 100% !important;
+            overflow: hidden !important;
         }
         .result-table.table-fitted-compact .tag-free-student {
             font-size: 0.78em !important;
@@ -534,7 +540,7 @@ let _activeFloatingMenuMeta = null; // { type: 'attempt' | 'rank' | 'exam', key:
         .result-table.table-fitted-compact:not(.table-fitted-mobile-fulltext) td.td-rank span {
             padding: 0px 4px !important;
             font-size: 0.9em !important;
-            line-height: 1.22 !important;
+            line-height: 1.2 !important;
             display: inline-block !important;
             max-width: 100% !important;
             overflow: hidden !important;
@@ -544,7 +550,7 @@ let _activeFloatingMenuMeta = null; // { type: 'attempt' | 'rank' | 'exam', key:
         .result-table.table-fitted-compact.table-fitted-mobile-fulltext td.td-rank span {
             padding: 0px 5px !important;
             font-size: 0.92em !important;
-            line-height: 1.22 !important;
+            line-height: 1.2 !important;
             display: inline-block !important;
             vertical-align: middle !important;
         }
@@ -693,7 +699,6 @@ let _activeFloatingMenuMeta = null; // { type: 'attempt' | 'rank' | 'exam', key:
 
         .attempt-picker-wrapper { position: relative !important; display: inline-block !important; }
 
-        /* PORTAL ĐỘC LẬP GẮN TRỰC TIẾP VÀO DOCUMENT.BODY (KHÔNG BAO GIỜ BỊ CHÌM SAU DÒNG HAY BỊ ZOOM CẮT) */
         #result-floating-dropdown-portal {
             position: fixed !important;
             inset: 0 !important;
@@ -997,6 +1002,8 @@ function clearFitClassesAndWidths() {
     if (!table) return;
     table.classList.remove("table-fitted-compact", "table-fitted-mobile-fulltext");
     table.style.fontSize = "";
+    table.style.removeProperty("--table-font-size");
+    table.style.removeProperty("--table-row-padding-y");
     resetTableColumnWidths();
 }
 
@@ -1050,6 +1057,7 @@ function computeAndApplyFitAllRows() {
     const hasCustomWidths = table.classList.contains("has-custom-widths");
 
     table.classList.add("table-fitted-compact");
+    table.style.setProperty("--table-row-padding-y", "1px");
     applyModalZoomLevel(1.0);
 
     requestAnimationFrame(() => {
@@ -1086,7 +1094,7 @@ function computeAndApplyFitAllRows() {
                     table.style.setProperty("--table-font-size", candFs + "px");
                     table.style.fontSize = candFs + "px";
                     const h = Math.max(1, table.scrollHeight);
-                    const rawZ = (availH - 2) / h;
+                    const rawZ = (availH - 1) / h;
                     const clampedZ = Math.min(1.0, Math.max(minMobileZoom, Math.floor(rawZ * 100) / 100));
                     const effectiveFs = candFs * clampedZ;
                     if (effectiveFs > bestEffectiveFs) {
@@ -1099,77 +1107,132 @@ function computeAndApplyFitAllRows() {
                 chosenFs = bestCandFs;
                 chosenZoom = bestCandZoom;
             }
-
-            table.style.setProperty("--table-font-size", chosenFs + "px");
-            table.style.fontSize = chosenFs + "px";
-            applyModalZoomLevel(chosenZoom);
-
-            let guard = 0;
-            while (
-                scrollWrap.scrollHeight > scrollWrap.clientHeight + 2 &&
-                modalCustomZoomLevel > 0.56 &&
-                guard < 14
-            ) {
-                applyModalZoomLevel(modalCustomZoomLevel - 0.02);
-                guard++;
-            }
         } else {
-            const maxFsByWidth = Math.min(18, Math.max(9.5, Math.floor((availW / 112) * 2) / 2));
-            chosenFs = 9.0;
-            chosenZoom = 1.0;
-            let foundPerfect = false;
+            // TRÊN PC: CHỌN CẶP (CỠ CHỮ, ZOOM) ĐỂ CHỮ HIỂN THỊ THỰC TẾ TO NHẤT CÓ THỂ MÀ VẪN ĐỦ 18 CỘT & ALL HÀNG
+            let bestEffectiveFs = -1;
+            let bestCandFs = 12.0;
+            let bestCandZoom = 1.0;
+            const pcCandidates = [18, 17, 16, 15, 14, 13.5, 13, 12.5, 12, 11.5, 11, 10.5, 10, 9.5, 9];
 
-            for (let fs = maxFsByWidth; fs >= 8.5; fs -= 0.5) {
-                table.style.setProperty("--table-font-size", fs + "px");
-                table.style.fontSize = fs + "px";
-
-                const fitsWidth = hasCustomWidths ? true : (table.scrollWidth <= availW + 1);
-                if (table.scrollHeight <= availH && fitsWidth) {
-                    chosenFs = fs;
-                    chosenZoom = 1.0;
-                    foundPerfect = true;
-                    break;
-                }
-            }
-
-            if (!foundPerfect) {
-                chosenFs = Math.min(10.5, maxFsByWidth);
-                table.style.setProperty("--table-font-size", chosenFs + "px");
-                table.style.fontSize = chosenFs + "px";
+            for (let i = 0; i < pcCandidates.length; i++) {
+                const candFs = pcCandidates[i];
+                table.style.setProperty("--table-font-size", candFs + "px");
+                table.style.fontSize = candFs + "px";
 
                 const unscaledH = Math.max(1, table.scrollHeight);
                 const unscaledW = Math.max(1, table.scrollWidth);
-                const reqZoomH = (availH - 2) / unscaledH;
-                const reqZoomW = hasCustomWidths ? 1.0 : ((availW - 2) / unscaledW);
-                chosenZoom = Math.min(1.0, Math.max(0.40, Math.floor(Math.min(reqZoomH, reqZoomW) * 100) / 100));
+                const reqZoomH = (availH - 1) / unscaledH;
+                const reqZoomW = hasCustomWidths ? 1.0 : ((availW - 1) / unscaledW);
+                const candZoom = Math.min(1.0, Math.max(0.40, Math.floor(Math.min(reqZoomH, reqZoomW) * 100) / 100));
+
+                const effectiveFs = candFs * candZoom;
+                // Ưu tiên chữ thực tế to nhất; nếu gần bằng nhau (sai lệch < 0.08px) ưu tiên mức zoom cao hơn để sắc nét
+                if (effectiveFs > bestEffectiveFs + 0.08 || (Math.abs(effectiveFs - bestEffectiveFs) <= 0.08 && candZoom > bestCandZoom)) {
+                    bestEffectiveFs = effectiveFs;
+                    bestCandFs = candFs;
+                    bestCandZoom = candZoom;
+                }
+
+                if (candZoom >= 0.999) break;
             }
 
-            table.style.setProperty("--table-font-size", chosenFs + "px");
-            table.style.fontSize = chosenFs + "px";
-            applyModalZoomLevel(chosenZoom);
-
-            let guard = 0;
-            while (
-                (scrollWrap.scrollHeight > scrollWrap.clientHeight + 2 || (!hasCustomWidths && scrollWrap.scrollWidth > scrollWrap.clientWidth + 2)) &&
-                modalCustomZoomLevel > 0.42 &&
-                guard < 10
-            ) {
-                applyModalZoomLevel(modalCustomZoomLevel - 0.02);
-                guard++;
-            }
+            chosenFs = bestCandFs;
+            chosenZoom = bestCandZoom;
         }
 
-        scrollWrap.scrollTop = 0;
-        scrollWrap.scrollLeft = 0;
+        table.style.setProperty("--table-font-size", chosenFs + "px");
+        table.style.fontSize = chosenFs + "px";
+        applyModalZoomLevel(chosenZoom);
+
+        // Chờ 1 nhịp vẽ sau khi đặt zoom thật để tinh chỉnh tăng chữ tối đa & dàn đều hàng chạm sát đáy màn hình
+        requestAnimationFrame(() => {
+            if (!table.isConnected || !isFitAllRowsActive) return;
+
+            const checkFitsVertical = () => (scrollWrap.scrollHeight <= scrollWrap.clientHeight + 1);
+            const checkFitsHorizontal = () => (isMobileFit || hasCustomWidths || scrollWrap.scrollWidth <= scrollWrap.clientWidth + 1);
+
+            // 1. Nếu bị tràn dọc hoặc ngang nhẹ, lùi zoom nhẹ cho vừa khít
+            let shrinkGuard = 0;
+            const minZ = isMobileFit ? 0.56 : 0.40;
+            while ((!checkFitsVertical() || !checkFitsHorizontal()) && modalCustomZoomLevel > minZ && shrinkGuard < 18) {
+                applyModalZoomLevel(modalCustomZoomLevel - 0.01);
+                shrinkGuard++;
+            }
+
+            // 2. Nếu vẫn còn trống dưới đáy: thử tăng Zoom lên thêm (tối đa 1.0) mà không tràn
+            let growZoomGuard = 0;
+            while (modalCustomZoomLevel < 1.0 && growZoomGuard < 25) {
+                const prevZ = modalCustomZoomLevel;
+                applyModalZoomLevel(prevZ + 0.01);
+                if (!checkFitsVertical() || !checkFitsHorizontal()) {
+                    applyModalZoomLevel(prevZ);
+                    break;
+                }
+                growZoomGuard++;
+            }
+
+            // 3. Tiếp tục thử tăng cỡ chữ (--table-font-size) lên hết mức có thể mà không tràn dọc/ngang
+            let growFsGuard = 0;
+            while (chosenFs < 20 && growFsGuard < 16) {
+                const nextFs = chosenFs + 0.5;
+                table.style.setProperty("--table-font-size", nextFs + "px");
+                table.style.fontSize = nextFs + "px";
+                if (!checkFitsVertical() || !checkFitsHorizontal()) {
+                    table.style.setProperty("--table-font-size", chosenFs + "px");
+                    table.style.fontSize = chosenFs + "px";
+                    break;
+                }
+                chosenFs = nextFs;
+                growFsGuard++;
+            }
+
+            // 4. Dàn đều các hàng (--table-row-padding-y) để bảng chạm sát đáy cuối cùng màn hình
+            let currentPad = 1.0;
+            const rowCount = Math.max(1, table.querySelectorAll("thead tr, tbody tr").length);
+            const tableRenderedH = table.offsetHeight || table.scrollHeight;
+            const freeH = scrollWrap.clientHeight - tableRenderedH;
+
+            if (freeH > 3) {
+                let estPad = currentPad + Math.floor(((freeH - 2) / (rowCount * 2)) * 2) / 2;
+                estPad = Math.max(1.0, Math.min(32, estPad));
+                table.style.setProperty("--table-row-padding-y", estPad + "px");
+
+                if (!checkFitsVertical()) {
+                    let downGuard = 0;
+                    while (!checkFitsVertical() && estPad > 0 && downGuard < 64) {
+                        estPad = Math.max(0, Math.round((estPad - 0.5) * 2) / 2);
+                        table.style.setProperty("--table-row-padding-y", estPad + "px");
+                        downGuard++;
+                    }
+                } else {
+                    let upGuard = 0;
+                    while (estPad < 32 && upGuard < 30) {
+                        const nextPad = Math.round((estPad + 0.5) * 2) / 2;
+                        table.style.setProperty("--table-row-padding-y", nextPad + "px");
+                        if (!checkFitsVertical()) {
+                            table.style.setProperty("--table-row-padding-y", estPad + "px");
+                            break;
+                        }
+                        estPad = nextPad;
+                        upGuard++;
+                    }
+                }
+                currentPad = estPad;
+            }
+
+            scrollWrap.scrollTop = 0;
+            scrollWrap.scrollLeft = 0;
+
+            if (fitBtn) {
+                fitBtn.classList.add("is-fitted");
+                fitBtn.innerHTML = "↺ 100%";
+                fitBtn.title = isMobileFit
+                    ? `Đang bật Vừa màn Mobile (Chữ ${chosenFs}px • Đệm ${currentPad}px • Tỷ lệ ${Math.round(modalCustomZoomLevel * 100)}%, hiển thị đủ chữ mọi ô)`
+                    : `Đang bật Vừa màn (Chữ ${chosenFs}px • Đệm ${currentPad}px • Tỷ lệ ${Math.round(modalCustomZoomLevel * 100)}%) — Dàn đều sát đáy màn hình`;
+            }
+        });
+
         isFitAllRowsActive = true;
-
-        if (fitBtn) {
-            fitBtn.classList.add("is-fitted");
-            fitBtn.innerHTML = "↺ 100%";
-            fitBtn.title = isMobileFit
-                ? `Đang bật Vừa màn Mobile (Chữ ${chosenFs}px • Tỷ lệ ${Math.round(modalCustomZoomLevel * 100)}%, hiển thị đủ chữ mọi ô) — Kéo mép tiêu đề cột để chỉnh độ rộng`
-                : `Đang bật Vừa màn (Chữ ${chosenFs}px • Tỷ lệ ${Math.round(modalCustomZoomLevel * 100)}%) — Kéo mép tiêu đề cột để chỉnh độ rộng`;
-        }
     });
 }
 
@@ -1654,7 +1717,6 @@ function initTableResizable() {
     });
 }
 
-// MENU CHỌN ĐỀ THI (LUÔN NỔI TRÊN CÙNG TRONG PORTAL)
 function toggleExamPickerMenu(event) {
     if (event) { event.preventDefault(); event.stopPropagation(); }
     const isSame = (_activeFloatingMenuMeta && _activeFloatingMenuMeta.type === 'exam');
@@ -1716,7 +1778,6 @@ window.selectExamFromPortal = async function(idx, event) {
     if (exam) await switchExamResult(exam);
 };
 
-// MENU XẾP HẠNG (LUÔN NỔI TRÊN CÙNG TRONG CHẾ ĐỘ VỪA MÀN)
 function toggleRankSortMenu(event) {
     if (event) { event.preventDefault(); event.stopPropagation(); }
     const isSame = (_activeFloatingMenuMeta && _activeFloatingMenuMeta.type === 'rank');
@@ -1924,7 +1985,6 @@ function calculateRanksForRows(rows) {
     });
 }
 
-// MENU CHỌN LẦN THI (LUÔN NỔI PHÍA TRÊN / PHÍA TRƯỚC CÁC DÒNG TRONG CHẾ ĐỘ VỪA MÀN)
 function toggleAttemptMenu(rowUid, event) {
     if (event) { event.stopPropagation(); event.preventDefault(); }
     const isSame = (_activeFloatingMenuMeta && _activeFloatingMenuMeta.type === 'attempt' && _activeFloatingMenuMeta.key === rowUid);
@@ -2081,7 +2141,6 @@ function ensureActionColumnHeaders() {
 
     let addedHeader = false;
 
-    // 1. Đổi tên cột "THỜI GIAN VÀO THI" -> "T.G BẮT ĐẦU" và thêm "T.G NỘP BÀI" ngay bên phải
     let thStart = theadTr.querySelector(".th-start-time-col");
     if (!thStart) {
         const allThs = Array.from(theadTr.children);
@@ -2110,7 +2169,6 @@ function ensureActionColumnHeaders() {
         addedHeader = true;
     }
 
-    // 2. Hai cột hành động cuối bảng: THU ÉP & XÓA
     let thForce = theadTr.querySelector(".th-force-submit-col");
     if (!thForce) {
         thForce = document.createElement("th");
