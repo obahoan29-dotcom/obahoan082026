@@ -3,7 +3,8 @@
 // (BẢN FIX TRIỆT ĐỂ: ĐỒNG BỘ 100% ĐÁP ÁN TRỘN ↔ ĐỀ GỐC,
 //  KHÓA CỨNG ẢNH + ZOOM + ĐA NGUỒN ẢNH KHI TRỘN & KHÔI PHỤC CACHE,
 //  TÍNH THỜI GIAN CÒN LẠI THEO HẠN ĐÓNG ĐỀ & CHỐNG TỰ NỘP TRẮNG KHI MỚI VÀO,
-//  TỐI ƯU CACHE ĐỀ 3 GIỜ GIẢM EGRESS MÀ VẪN CHECK METADATA TỨC THÌ)
+//  TỐI ƯU CACHE ĐỀ 3 GIỜ GIẢM EGRESS MÀ VẪN CHECK METADATA TỨC THÌ,
+//  FIX TRIỆT ĐỂ active_sessions_pkey BẰNG upsertActiveSessionSafe)
 // =========================================================
 
 window.SECURE_VAULT = window.SECURE_VAULT || {
@@ -277,7 +278,7 @@ function calculateTemporaryDraftScore() {
 }
 
 async function ensureActiveSessionAndDraft() {
-    if (isSubmitted) return;
+    if (isSubmitted || isSubmittingInProgress) return;
     const sId = document.getElementById("student-id")?.value.trim() || safeLocal.getItem("saved_student_sbd");
     if (!sId) return;
 
@@ -306,32 +307,26 @@ async function ensureActiveSessionAndDraft() {
             const parsedOrigin = originStored ? parseInt(originStored, 10) : NaN;
             const trueStartTime = (!isNaN(parsedOrigin) && parsedOrigin > 0) ? parsedOrigin : (examStartTime || nowMs);
 
-            const { data: updatedAct } = await client.from('active_sessions')
-                .update({
-                    name: sName,
-                    class_name: strictClassName,
-                    category_id: currentCat,
-                    is_free: !(typeof findStudentFromDatabase === 'function' && findStudentFromDatabase(sId, currentCat)),
-                    ma_de: typeof getMaDe === 'function' ? getMaDe() : "101",
-                    exam_title: typeof EXAM_NAME !== 'undefined' ? EXAM_NAME : "Đề thi",
-                    last_ping: nowMs
-                })
-                .match({ quiz_id: quizId, sbd: cleanSbd })
-                .select('sbd');
+            const sessionPayload = {
+                quiz_id: quizId,
+                sbd: cleanSbd,
+                name: sName,
+                class_name: strictClassName,
+                category_id: currentCat,
+                is_free: !(typeof findStudentFromDatabase === 'function' && findStudentFromDatabase(sId, currentCat)),
+                ma_de: typeof getMaDe === 'function' ? getMaDe() : "101",
+                exam_title: typeof EXAM_NAME !== 'undefined' ? EXAM_NAME : "Đề thi",
+                start_time: trueStartTime,
+                last_ping: nowMs
+            };
 
-            if (!updatedAct || updatedAct.length === 0) {
-                await client.from('active_sessions').insert([{
-                    quiz_id: quizId,
-                    sbd: cleanSbd,
-                    name: sName,
-                    class_name: strictClassName,
-                    category_id: currentCat,
-                    is_free: !(typeof findStudentFromDatabase === 'function' && findStudentFromDatabase(sId, currentCat)),
-                    ma_de: typeof getMaDe === 'function' ? getMaDe() : "101",
-                    exam_title: typeof EXAM_NAME !== 'undefined' ? EXAM_NAME : "Đề thi",
-                    start_time: trueStartTime,
-                    last_ping: nowMs
-                }]);
+            if (typeof window.upsertActiveSessionSafe === 'function') {
+                await window.upsertActiveSessionSafe(client, sessionPayload, { minIntervalMs: 4000 });
+            } else {
+                const res = await client.from('active_sessions').upsert([sessionPayload], { onConflict: 'quiz_id,sbd' });
+                if (res && res.error && String(res.error.code || "") === "42P10") {
+                    await client.from('active_sessions').upsert([sessionPayload]);
+                }
             }
         }
     } catch(err) {}
@@ -1556,7 +1551,7 @@ function startCountdownTimer() {
                 const qId = urlParams.get('id') || (typeof examData !== 'undefined' && examData && examData.id) || "";
                 const cleanSbd = String(sId).replace(/[^a-zA-Z0-9]/g, '_');
                 const att = window.currentStudentAttemptNumber || 1;
-                if (typeof clearPresence === 'function' && sId) clearPresence(sId);
+                if (typeof clearPresence === 'function' && sId) clearPresence(sId, qId);
                 if (typeof getStorageKey === 'function') safeLocal.removeItem(getStorageKey(att));
                 if (qId && cleanSbd) safeLocal.removeItem(`exam_start_time_origin_${qId}_${cleanSbd}_lan${att}`);
             } catch(e) {}
