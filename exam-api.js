@@ -5,6 +5,7 @@
 // ĐÃ FIX: getStorageKey() GẮN KÈM quizId CHỐNG ĐÈ CACHE GIỮA CÁC ĐỀ NHÂN BẢN
 //         + ĐỒNG BỘ THỜI GIAN CÒN LẠI THEO HẠN ĐÓNG ĐỀ KHI GIA HẠN / QUAY LẠI TAB
 //         + ĐẾM LƯỢT TRUY CẬP KHI VÀO THI & CHỐNG BFCACHE TỰ NỘP LẠI TRÊN MOBILE
+//         + FIX TRIỆT ĐỂ active_sessions_pkey BẰNG upsertActiveSessionSafe CHỐNG ĐỤNG ĐỘ
 // =========================================================
 
 const URL1_TAB_CHEATING = "https://script.google.com/macros/s/AKfycbzAPaLBO8gjPdbzrXOhvChUMzBHsnrhIMbJQIsDhqFtNfsW2Rf1Dki-bYJf-YCM-CCU/exec";
@@ -622,12 +623,108 @@ async function startPresenceSystem(sId) {
     flushPendingTabLogs();
 }
 
+const _activeSessionInFlight = new Map();
+const _activeSessionLastSync = new Map();
+let _activeSessionsConflictMode = 'composite';
+
+async function upsertActiveSessionSafe(client, sessionPayload, options = {}) {
+    if (!client || !sessionPayload || !sessionPayload.quiz_id || !sessionPayload.sbd) {
+        return { data: null, error: null };
+    }
+
+    const quizId = String(sessionPayload.quiz_id).trim();
+    const sbd = String(sessionPayload.sbd).trim();
+    const lockKey = `${quizId}__${sbd}`;
+    const minIntervalMs = (typeof options.minIntervalMs === 'number') ? options.minIntervalMs : 4000;
+    const nowMs = Date.now();
+
+    if (_activeSessionInFlight.has(lockKey)) {
+        return _activeSessionInFlight.get(lockKey);
+    }
+
+    const lastSyncedAt = _activeSessionLastSync.get(lockKey) || 0;
+    if (!options.force && lastSyncedAt > 0 && (nowMs - lastSyncedAt) < minIntervalMs) {
+        return { data: null, error: null, skipped: true };
+    }
+
+    const runPromise = (async () => {
+        try {
+            let res;
+            if (_activeSessionsConflictMode === 'composite') {
+                res = await client
+                    .from('active_sessions')
+                    .upsert([sessionPayload], { onConflict: 'quiz_id,sbd' });
+            } else {
+                res = await client
+                    .from('active_sessions')
+                    .upsert([sessionPayload]);
+            }
+
+            if (!res.error) {
+                _activeSessionLastSync.set(lockKey, Date.now());
+                return res;
+            }
+
+            const errCode = String(res.error.code || "");
+            const errMsg = String(res.error.message || "").toLowerCase();
+
+            // Fallback nếu bảng active_sessions trên DB không khai báo khóa kép (quiz_id, sbd)
+            if (_activeSessionsConflictMode === 'composite' && (errCode === "42P10" || errMsg.includes("no unique or exclusion constraint"))) {
+                _activeSessionsConflictMode = 'default_pk';
+                const resDefaultPk = await client
+                    .from('active_sessions')
+                    .upsert([sessionPayload]);
+
+                if (!resDefaultPk.error) {
+                    _activeSessionLastSync.set(lockKey, Date.now());
+                    return resDefaultPk;
+                }
+                res = resDefaultPk;
+            }
+
+            // Fallback cuối nếu vẫn báo 23505 (ví dụ PK chỉ là cột sbd)
+            const code2 = String(res.error?.code || "");
+            const msg2 = String(res.error?.message || "").toLowerCase();
+            if (code2 === "23505" || msg2.includes("duplicate key") || msg2.includes("active_sessions_pkey")) {
+                const { quiz_id: _q, sbd: _s, ...updateFields } = sessionPayload;
+                const resUpd = await client
+                    .from('active_sessions')
+                    .update(updateFields)
+                    .match({ quiz_id: quizId, sbd: sbd })
+                    .select('sbd');
+
+                if (!resUpd.error && Array.isArray(resUpd.data) && resUpd.data.length > 0) {
+                    _activeSessionLastSync.set(lockKey, Date.now());
+                    return resUpd;
+                }
+
+                const resUpdBySbd = await client
+                    .from('active_sessions')
+                    .update(sessionPayload)
+                    .eq('sbd', sbd);
+
+                if (!resUpdBySbd.error) {
+                    _activeSessionLastSync.set(lockKey, Date.now());
+                }
+                return resUpdBySbd;
+            }
+
+            return res;
+        } finally {
+            _activeSessionInFlight.delete(lockKey);
+        }
+    })();
+
+    _activeSessionInFlight.set(lockKey, runPromise);
+    return runPromise;
+}
+
 async function updatePresence(cleanSbd, force = false) {
     try {
         const client = (typeof getSupabaseClient === 'function') ? getSupabaseClient() : supabaseClient;
         const urlParams = new URLSearchParams(window.location.search); 
         const currentQuizId = urlParams.get('id') || "";
-        if (!currentQuizId || isSubmitted || !client) return;
+        if (!currentQuizId || isSubmitted || (typeof isSubmittingInProgress !== 'undefined' && isSubmittingInProgress) || !client) return;
 
         const nowMs = Date.now();
         if (!force && _lastPresencePingMs > 0 && (nowMs - _lastPresencePingMs) < 15000) {
@@ -638,35 +735,34 @@ async function updatePresence(cleanSbd, force = false) {
         const sId = document.getElementById("student-id")?.value.trim() || cleanSbd;
         const sName = document.getElementById("student-name")?.value.trim() || "Thí sinh";
         const sClass = document.getElementById("student-class")?.value.trim() || "Lớp";
+        const currentCat = typeof getExamCategory === 'function' ? getExamCategory() : "them-11";
+        const strictClassName = typeof getStrictStandardClassName === 'function'
+            ? getStrictStandardClassName(sClass || currentCat, sId)
+            : sClass;
 
         const currentAttempt = window.currentStudentAttemptNumber || 1;
         const originStored = safeLocal.getItem(`exam_start_time_origin_${currentQuizId}_${cleanSbd}_lan${currentAttempt}`);
         const parsedOrigin = originStored ? parseInt(originStored, 10) : NaN;
         const reliableStartTime = (!isNaN(parsedOrigin) && parsedOrigin > 0) ? parsedOrigin : (examStartTime || nowMs);
 
-        const { data: updated } = await client.from('active_sessions')
-            .update({ last_ping: nowMs })
-            .match({ quiz_id: currentQuizId, sbd: cleanSbd })
-            .select('sbd');
+        const sessionPayload = {
+            quiz_id: currentQuizId,
+            sbd: cleanSbd,
+            name: sName,
+            class_name: strictClassName,
+            category_id: currentCat,
+            is_free: !(typeof findStudentFromDatabase === 'function' && findStudentFromDatabase(sId, currentCat)),
+            ma_de: typeof getMaDe === 'function' ? getMaDe() : "101",
+            exam_title: typeof EXAM_NAME !== 'undefined' ? EXAM_NAME : "Đề thi",
+            start_time: reliableStartTime,
+            last_ping: nowMs
+        };
 
-        if (!updated || updated.length === 0) {
-            await client.from('active_sessions').insert([{
-                quiz_id: currentQuizId,
-                sbd: cleanSbd,
-                name: sName,
-                class_name: sClass,
-                category_id: typeof getExamCategory === 'function' ? getExamCategory() : "them-11",
-                is_free: !(typeof findStudentFromDatabase === 'function' && findStudentFromDatabase(sId, typeof getExamCategory === 'function' ? getExamCategory() : "them-11")),
-                ma_de: typeof getMaDe === 'function' ? getMaDe() : "101",
-                exam_title: typeof EXAM_NAME !== 'undefined' ? EXAM_NAME : "Đề thi",
-                start_time: reliableStartTime,
-                last_ping: nowMs
-            }]);
-        }
+        await upsertActiveSessionSafe(client, sessionPayload, { minIntervalMs: 4000 });
     } catch(e) {}
 }
 
-function clearPresence(sId) {
+function clearPresence(sId, quizIdOverride = null) {
     if (presenceInterval) {
         clearInterval(presenceInterval);
         presenceInterval = null;
@@ -684,9 +780,10 @@ function clearPresence(sId) {
 
     const cleanSbd = (sId || "user").replace(/[^a-zA-Z0-9]/g, '_');
     const urlParams = new URLSearchParams(window.location.search); 
-    const currentQuizId = urlParams.get('id') || "";
+    const currentQuizId = quizIdOverride || urlParams.get('id') || (typeof examData !== 'undefined' && examData && examData.id) || "";
 
     if (client && currentQuizId) {
+        _activeSessionLastSync.delete(`${currentQuizId}__${cleanSbd}`);
         client.from('active_sessions').delete().match({ quiz_id: currentQuizId, sbd: cleanSbd }).then();
     }
 }
@@ -1087,6 +1184,7 @@ window.addEventListener("focus", function() {
     }
 });
 
+window.upsertActiveSessionSafe = upsertActiveSessionSafe;
 window.trackVisitFromExamRoom = trackVisitFromExamRoom;
 window.startForceSubmitWatcher = startForceSubmitWatcher;
 window.updateTopBackupStatus = updateTopBackupStatus;
