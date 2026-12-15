@@ -4,7 +4,8 @@
 //  CHÍNH XÁC SỐ LẦN & THỜI GIAN CHUYỂN TAB KHI NỘP BÀI,
 //  CHẶN VÀO THI RÁC KHI ĐÃ ĐÓNG ĐỀ / XÓA SẠCH originKey SAU KHI NỘP,
 //  ĐẾM LƯỢT TRUY CẬP KHI VÀO PHÒNG THI,
-//  ĐỒNG BỘ DOM & KIỂM CHỨNG CHÉO CHẤM ĐIỂM TUYỆT ĐỐI CHÍNH XÁC 100%)
+//  ĐỒNG BỘ DOM & KIỂM CHỨNG CHÉO CHẤM ĐIỂM TUYỆT ĐỐI CHÍNH XÁC 100%,
+//  FIX TRIỆT ĐỂ active_sessions_pkey BẰNG upsertActiveSessionSafe)
 // =========================================================
 
 let submissionCountdownTimer = null;
@@ -615,22 +616,13 @@ async function executeStartExamAPI(sId, sName, sClass, isFreeStudent = false, is
                     last_ping: nowMs
                 };
 
-                const { data: updated } = await client.from('active_sessions')
-                    .update({
-                        name: sName,
-                        class_name: strictClassName,
-                        category_id: currentCat,
-                        is_free: isFreeStudent,
-                        ma_de: typeof getMaDe === 'function' ? getMaDe() : "101",
-                        exam_title: exactExamTitle,
-                        start_time: effectiveStartTime,
-                        last_ping: nowMs
-                    })
-                    .match({ quiz_id: currentQuizId, sbd: cleanSbd })
-                    .select();
-
-                if (!updated || updated.length === 0) {
-                    await client.from('active_sessions').insert([sessionPayload]);
+                if (typeof window.upsertActiveSessionSafe === 'function') {
+                    await window.upsertActiveSessionSafe(client, sessionPayload, { force: true });
+                } else {
+                    const res = await client.from('active_sessions').upsert([sessionPayload], { onConflict: 'quiz_id,sbd' });
+                    if (res && res.error && String(res.error.code || "") === "42P10") {
+                        await client.from('active_sessions').upsert([sessionPayload]);
+                    }
                 }
             };
 
@@ -1357,9 +1349,12 @@ async function executeSubmitExam(isForceSubmit = false) {
         }
         if (client) {
             client.from('live_drafts').delete().match({ quiz_id: payload.quiz_id, sbd: payload.sbd }).then();
+        }
+        if (typeof clearPresence === 'function') {
+            clearPresence(payload.sbd, payload.quiz_id);
+        } else if (client) {
             client.from('active_sessions').delete().match({ quiz_id: payload.quiz_id, sbd: payload.sbd }).then();
         }
-        if (typeof clearPresence === 'function') clearPresence(payload.sbd);
         if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
 
         safeLocal.removeItem("pending_exam_submission");
