@@ -1,7 +1,7 @@
 // =============================================================================
 // FILE: xu-ly-google-ai-studio.js
-// LÕI KẾT NỐI GOOGLE AI STUDIO (GEMINI API) + QUẢN LÝ PROMPT WORD (.DOCX)
-// + ĐỌC ĐỀ PDF/WORD + PARSE JSON CHUẨN MẪU NGÂN HÀNG CÂU HỎI
+// LÕI KẾT NỐI GOOGLE AI STUDIO (GEMINI API) + THINKING LEVEL + HEADER x-goog-api-key
+// + QUẢN LÝ PROMPT WORD (.DOCX) + ĐỌC ĐỀ PDF/WORD + PARSE JSON CHUẨN
 // =============================================================================
 
 (function (global) {
@@ -9,16 +9,27 @@
 
     const LS_API_KEY = "gais_api_key_v1";
     const LS_MODEL_KEY = "gais_model_v1";
+    const LS_THINKING_LEVEL_KEY = "gais_thinking_level_v1";
     const LS_PROMPT_LIB_KEY = "gais_prompt_library_v1";
     const LS_ACTIVE_PROMPT_ID = "gais_active_prompt_id_v1";
 
     const DEFAULT_MODELS = [
-        { id: "gemini-3.5-flash", label: "Gemini 3.5 Flash (Nhanh, Khuyên dùng đọc đề Toán)" },
-        { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite (Siêu nhanh, Tiết kiệm)" },
-        { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash (Thế hệ mới, Suy luận tốt)" },
-        { id: "gemini-helium", label: "Gemini Helium (Đa năng Free/Paid)" },
-        { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen (Chuẩn mới)" },
-        { id: "gemini-4-neon", label: "Gemini 4 Neon (Giải Toán khó mạnh nhất)" }
+        { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen (gemini-4-hydrogen — Nhanh, Chuẩn mới)" },
+        { id: "gemini-4-neon", label: "Gemini 4 Neon (gemini-4-neon — Giải Toán khó mạnh)" },
+        { id: "gemini-4-carbon", label: "Gemini 4 Carbon (gemini-4-carbon — Suy luận sâu)" },
+        { id: "gemini-helium", label: "Gemini Helium (gemini-helium — Đa năng Free/Paid)" },
+        { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash (gemini-3.8-flash — Nhanh)" },
+        { id: "gemini-3.5-flash", label: "Gemini 3.5 Flash (gemini-3.5-flash — Đọc đề ổn định)" },
+        { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite (gemini-3.5-flash-lite — Tiết kiệm)" }
+    ];
+
+    const THINKING_LEVEL_OPTIONS = [
+        { id: "HIGH", label: "HIGH — Suy luận sâu (Khuyên dùng giải Toán, khớp Playground)" },
+        { id: "XHIGH", label: "XHIGH — Suy luận tối đa (Hydrogen / Neon / Helium)" },
+        { id: "MEDIUM", label: "MEDIUM — Cân bằng tốc độ & độ chính xác" },
+        { id: "LOW", label: "LOW — Phản hồi nhanh, tiết kiệm token" },
+        { id: "MINIMAL", label: "MINIMAL — Gần như tắt suy nghĩ (Chỉ Helium / 3.5 Flash)" },
+        { id: "AUTO", label: "AUTO — Mặc định theo từng Model của Google" }
     ];
 
     const SYSTEM_JSON_CONTRACT = `
@@ -98,6 +109,45 @@ Yêu cầu chi tiết:
         try { localStorage.setItem(LS_MODEL_KEY, String(modelId || "").trim()); } catch (e) {}
     }
 
+    function getSavedThinkingLevel() {
+        try { return localStorage.getItem(LS_THINKING_LEVEL_KEY) || "HIGH"; } catch (e) { return "HIGH"; }
+    }
+    function saveThinkingLevel(lvl) {
+        try { localStorage.setItem(LS_THINKING_LEVEL_KEY, String(lvl || "HIGH").toUpperCase()); } catch (e) {}
+    }
+
+    // Chuẩn hóa mức suy nghĩ hợp lệ theo từng dòng model Gemini 3 / Gemini 4 (chống lỗi 400 INVALID_ARGUMENT)
+    function normalizeThinkingLevelForModel(modelId, rawLevel) {
+        const m = String(modelId || "").toLowerCase();
+        let lvl = String(rawLevel || "HIGH").trim().toUpperCase();
+        if (!lvl || lvl === "AUTO" || lvl === "DEFAULT") return null;
+
+        // Các model đời cũ 2.x hoặc gemma không dùng thinkingLevel
+        if (/gemini-2\.|gemini-1\.|gemma/i.test(m)) return null;
+
+        // Gemini 4 Carbon / Argon hỗ trợ: LOW, MEDIUM, HIGH (clamp XHIGH -> HIGH, MINIMAL -> LOW)
+        if (/carbon|argon/i.test(m)) {
+            if (lvl === "XHIGH") return "HIGH";
+            if (lvl === "MINIMAL") return "LOW";
+            return ["LOW", "MEDIUM", "HIGH"].includes(lvl) ? lvl : "HIGH";
+        }
+
+        // Gemini 4 Hydrogen / Neon hỗ trợ: LOW, MEDIUM, HIGH, XHIGH (không hỗ trợ MINIMAL -> nâng lên LOW)
+        if (/hydrogen|neon/i.test(m)) {
+            if (lvl === "MINIMAL") return "LOW";
+            return ["LOW", "MEDIUM", "HIGH", "XHIGH"].includes(lvl) ? lvl : "HIGH";
+        }
+
+        // Gemini Helium hỗ trợ đủ 5 mức: MINIMAL, LOW, MEDIUM, HIGH, XHIGH
+        if (/helium/i.test(m)) {
+            return ["MINIMAL", "LOW", "MEDIUM", "HIGH", "XHIGH"].includes(lvl) ? lvl : "HIGH";
+        }
+
+        // Gemini 3.x Flash / Pro hỗ trợ: MINIMAL, LOW, MEDIUM, HIGH
+        if (lvl === "XHIGH") return "HIGH";
+        return ["MINIMAL", "LOW", "MEDIUM", "HIGH"].includes(lvl) ? lvl : "HIGH";
+    }
+
     function getPromptLibrary() {
         try {
             const raw = localStorage.getItem(LS_PROMPT_LIB_KEY);
@@ -108,11 +158,9 @@ Yêu cầu chi tiết:
         } catch (e) {}
         return DEFAULT_PROMPT_LIBRARY.map(x => ({ ...x }));
     }
-
     function savePromptLibrary(list) {
         try { localStorage.setItem(LS_PROMPT_LIB_KEY, JSON.stringify(list || [])); } catch (e) {}
     }
-
     function getActivePromptId() {
         try { return localStorage.getItem(LS_ACTIVE_PROMPT_ID) || DEFAULT_PROMPT_LIBRARY[0].id; }
         catch (e) { return DEFAULT_PROMPT_LIBRARY[0].id; }
@@ -120,7 +168,6 @@ Yêu cầu chi tiết:
     function setActivePromptId(id) {
         try { localStorage.setItem(LS_ACTIVE_PROMPT_ID, String(id || "")); } catch (e) {}
     }
-
     function savePromptEntry(id, name, content) {
         const lib = getPromptLibrary();
         const idx = lib.findIndex(x => x.id === id);
@@ -136,7 +183,6 @@ Yêu cầu chi tiết:
         setActivePromptId(newEntry.id);
         return newEntry;
     }
-
     function deletePromptEntry(id) {
         let lib = getPromptLibrary().filter(x => x.id !== id);
         if (lib.length === 0) lib = DEFAULT_PROMPT_LIBRARY.map(x => ({ ...x }));
@@ -423,13 +469,22 @@ Yêu cầu chi tiết:
     }
 
     // =========================================================================
-    // KẾT NỐI GOOGLE AI STUDIO (GEMINI API): LIST MODELS, TEST KEY, GENERATE
+    // KẾT NỐI GOOGLE AI STUDIO (GEMINI API) QUA HEADER x-goog-api-key
     // =========================================================================
     async function fetchModelsFromApiKey(apiKey) {
         const key = String(apiKey || "").trim();
         if (!key) throw new Error("Vui lòng nhập Google AI Studio API Key!");
-        const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`;
-        const res = await fetch(url);
+
+        let res;
+        try {
+            res = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100", {
+                method: "GET",
+                headers: { "x-goog-api-key": key }
+            });
+        } catch (netErr) {
+            res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=100&key=${encodeURIComponent(key)}`);
+        }
+
         const data = await res.json().catch(() => null);
         if (!res.ok) {
             throw new Error((data && data.error && data.error.message) || `Lỗi HTTP ${res.status}`);
@@ -447,9 +502,11 @@ Yêu cầu chi tiết:
 
         usable.sort((a, b) => {
             const score = (id) => {
-                if (/flash/i.test(id) && !/lite/i.test(id)) return 100;
-                if (/helium|hydrogen|flash-lite/i.test(id)) return 90;
-                if (/neon|pro/i.test(id)) return 80;
+                if (/gemini-4-hydrogen/i.test(id)) return 120;
+                if (/gemini-4-neon/i.test(id)) return 115;
+                if (/gemini-4-carbon/i.test(id)) return 110;
+                if (/gemini-helium/i.test(id)) return 105;
+                if (/flash/i.test(id) && !/lite/i.test(id)) return 95;
                 return 50;
             };
             return score(b.id) - score(a.id);
@@ -457,24 +514,38 @@ Yêu cầu chi tiết:
         return usable;
     }
 
-    async function testApiKey(apiKey, modelId) {
+    async function testApiKey(apiKey, modelId, thinkingLevel = "HIGH") {
         const key = String(apiKey || "").trim();
         const model = String(modelId || getSavedModel()).trim();
         if (!key) throw new Error("Chưa nhập API Key!");
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+
+        const cleanModel = model.replace(/^models\//, "");
+        const resolvedLevel = normalizeThinkingLevelForModel(cleanModel, thinkingLevel);
+        const generationConfig = { maxOutputTokens: 128 };
+        if (resolvedLevel) {
+            // Test nhanh dùng LOW để phản hồi tức thì, xác nhận cả model & thinkingConfig hoạt động
+            generationConfig.thinkingConfig = {
+                thinkingLevel: resolvedLevel === "MINIMAL" ? "MINIMAL" : "LOW"
+            };
+        }
+
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent`;
         const res = await fetch(url, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+                "Content-Type": "application/json",
+                "x-goog-api-key": key
+            },
             body: JSON.stringify({
                 contents: [{ role: "user", parts: [{ text: "Trả lời ngắn gọn: OK" }] }],
-                generationConfig: { maxOutputTokens: 16 }
+                generationConfig
             })
         });
         const data = await res.json().catch(() => null);
         if (!res.ok) {
             throw new Error((data && data.error && data.error.message) || `Lỗi HTTP ${res.status}`);
         }
-        return true;
+        return { ok: true, model: cleanModel, thinkingLevel: resolvedLevel || "Mặc định" };
     }
 
     function arrayBufferToBase64(buffer) {
@@ -488,10 +559,10 @@ Yêu cầu chi tiết:
     }
 
     async function uploadFileToGeminiFilesApi(apiKey, file, mimeType) {
-        const startUrl = `https://generativelanguage.googleapis.com/upload/v1beta/files?key=${encodeURIComponent(apiKey)}`;
-        const startRes = await fetch(startUrl, {
+        const startRes = await fetch("https://generativelanguage.googleapis.com/upload/v1beta/files", {
             method: "POST",
             headers: {
+                "x-goog-api-key": apiKey,
                 "X-Goog-Upload-Protocol": "resumable",
                 "X-Goog-Upload-Command": "start",
                 "X-Goog-Upload-Header-Content-Length": String(file.size),
@@ -545,15 +616,13 @@ Yêu cầu chi tiết:
             parsed = JSON.parse(bodyPart);
         } catch (e1) {
             try {
-                // Hỗ trợ định dạng JS có comment // ... giống tong12.14-66cau...js
                 parsed = new Function("return (\n" + bodyPart + "\n);")();
             } catch (e2) {
-                // Thử sửa dấu phẩy thừa cuối mảng/object
                 const cleaned = bodyPart.replace(/,\s*([}\]])/g, "$1");
                 try {
                     parsed = JSON.parse(cleaned);
                 } catch (e3) {
-                    throw new Error("AI xuất JSON bị lỗi cú pháp (có thể do đề quá dài bị cắt cụt giữa chừng). Hãy thử chạy theo khoảng trang ngắn hơn hoặc xem log thô.");
+                    throw new Error("AI xuất JSON bị lỗi cú pháp (có thể do đề quá dài bị cắt cụt giữa chừng). Thầy thử giảm số câu mỗi lượt hoặc kiểm tra lại.");
                 }
             }
         }
@@ -566,12 +635,16 @@ Yêu cầu chi tiết:
     }
 
     async function runGeminiOnExamFiles(params) {
-        const { apiKey, model, promptText, extraNote, inputItems, signal, onLog } = params;
+        const { apiKey, model, thinkingLevel, promptText, extraNote, inputItems, signal, onLog } = params;
         const log = typeof onLog === "function" ? onLog : () => {};
 
-        if (!apiKey) throw new Error("Vui lòng nhập Google AI Studio API Key!");
+        const cleanKey = String(apiKey || "").trim();
+        const cleanModel = String(model || getSavedModel()).trim().replace(/^models\//, "");
+
+        if (!cleanKey) throw new Error("Vui lòng nhập Google AI Studio API Key!");
         if (!inputItems || inputItems.length === 0) throw new Error("Vui lòng chọn ít nhất 1 file đề PDF hoặc Word (.docx)!");
 
+        const resolvedThinkingLevel = normalizeThinkingLevelForModel(cleanModel, thinkingLevel);
         const parts = [];
         const fullPrompt = [
             "=== YÊU CẦU TỪ GIÁO VIÊN ===",
@@ -594,7 +667,7 @@ Yêu cầu chi tiết:
                     parts.push({ inline_data: { mime_type: "application/pdf", data: b64 } });
                 } else {
                     log(`☁️ File PDF lớn >14MB, đang tải lên Gemini File API...`);
-                    const fileUri = await uploadFileToGeminiFilesApi(apiKey, f, "application/pdf");
+                    const fileUri = await uploadFileToGeminiFilesApi(cleanKey, f, "application/pdf");
                     parts.push({ file_data: { mime_type: "application/pdf", file_uri: fileUri } });
                 }
             } else if (item.kind === "docx") {
@@ -609,18 +682,28 @@ Yêu cầu chi tiết:
             }
         }
 
-        log(`🚀 Đang gửi yêu cầu tới Google AI Studio (${model})... Thầy vui lòng đợi AI đọc đề và giải chi tiết...`);
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const generationConfig = {
+            temperature: 0.15,
+            maxOutputTokens: 65536
+        };
+        if (resolvedThinkingLevel) {
+            generationConfig.thinkingConfig = {
+                thinkingLevel: resolvedThinkingLevel
+            };
+        }
+
+        log(`🚀 Đang gọi ${cleanModel} (Thinking level: ${resolvedThinkingLevel || "Mặc định"}) qua header x-goog-api-key...`);
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent`;
         const res = await fetch(endpoint, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+                "Content-Type": "application/json",
+                "x-goog-api-key": cleanKey
+            },
             signal,
             body: JSON.stringify({
                 contents: [{ role: "user", parts }],
-                generationConfig: {
-                    temperature: 0.15,
-                    maxOutputTokens: 65536
-                }
+                generationConfig
             })
         });
 
@@ -633,14 +716,14 @@ Yêu cầu chi tiết:
         const cand = data && data.candidates && data.candidates[0];
         const finishReason = cand && cand.finishReason;
         const outText = cand && cand.content && Array.isArray(cand.content.parts)
-            ? cand.content.parts.map(p => p.text || "").join("\n")
+            ? cand.content.parts.filter(p => !p.thought).map(p => p.text || "").join("\n")
             : "";
 
         if (!outText) {
-            throw new Error(`AI không trả về dữ liệu (finishReason: ${finishReason || "unknown"})`);
+            throw new Error(`AI không trả về dữ liệu văn bản (finishReason: ${finishReason || "unknown"})`);
         }
         if (finishReason === "MAX_TOKENS") {
-            log("⚠️ Cảnh báo: AI đạt giới hạn độ dài trả lời (MAX_TOKENS). Nếu bị thiếu câu cuối, thầy chia đề làm 2 đợt ngắn hơn nhé.");
+            log("⚠️ Cảnh báo: AI đạt giới hạn maxOutputTokens. Nếu bị thiếu câu cuối, thầy giảm bớt số đề/lần hoặc chọn mức Thinking level MEDIUM/HIGH.");
         }
 
         log("📦 Đang phân tích & chuẩn hóa JSON từ phản hồi AI...");
@@ -649,11 +732,15 @@ Yêu cầu chi tiết:
 
     global.GoogleAiStudioEngine = {
         DEFAULT_MODELS,
+        THINKING_LEVEL_OPTIONS,
         SYSTEM_JSON_CONTRACT,
         getSavedApiKey,
         saveApiKey,
         getSavedModel,
         saveModel,
+        getSavedThinkingLevel,
+        saveThinkingLevel,
+        normalizeThinkingLevelForModel,
         getPromptLibrary,
         savePromptLibrary,
         getActivePromptId,
