@@ -61,14 +61,15 @@
         .ai-card { background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 12px; padding: 14px; box-shadow: 0 3px 12px rgba(15,23,42,0.06); display: flex; flex-direction: column; gap: 10px; }
         .ai-card-title { font-size: 13.5px; font-weight: 900; color: #0f172a; border-bottom: 1.5px solid #e2e8f0; padding-bottom: 7px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
         .ai-field-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-        .ai-input, .ai-select { flex: 1; min-width: 180px; padding: 7px 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 12.5px; font-weight: 700; outline: none; background: #f8fafc; color: #0f172a; }
+        .ai-field-label { font-size: 11.5px; font-weight: 800; color: #334155; white-space: nowrap; }
+        .ai-input, .ai-select { flex: 1; min-width: 170px; padding: 7px 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 12.5px; font-weight: 700; outline: none; background: #f8fafc; color: #0f172a; }
         .ai-input:focus, .ai-select:focus { border-color: #0284c7; background: #ffffff; }
-        .ai-textarea { width: 100%; min-height: 210px; padding: 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 12.5px; line-height: 1.5; outline: none; resize: vertical; background: #f8fafc; color: #0f172a; font-family: 'Segoe UI', Arial, sans-serif; }
+        .ai-textarea { width: 100%; min-height: 195px; padding: 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 12.5px; line-height: 1.5; outline: none; resize: vertical; background: #f8fafc; color: #0f172a; font-family: 'Segoe UI', Arial, sans-serif; }
         .ai-textarea:focus { border-color: #0284c7; background: #ffffff; }
         .ai-textarea[readonly] { background: #f1f5f9; color: #334155; cursor: default; }
         .ai-file-list { display: flex; flex-direction: column; gap: 6px; max-height: 210px; overflow-y: auto; }
         .ai-file-pill { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #f8fafc; border: 1.2px solid #cbd5e1; border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 700; }
-        .ai-log-box { background: #0f172a; color: #a7f3d0; font-family: Consolas, monospace; font-size: 12px; line-height: 1.5; padding: 10px 12px; border-radius: 8px; min-height: 165px; max-height: 260px; overflow-y: auto; white-space: pre-wrap; }
+        .ai-log-box { background: #0f172a; color: #a7f3d0; font-family: Consolas, monospace; font-size: 12px; line-height: 1.5; padding: 10px 12px; border-radius: 8px; min-height: 175px; max-height: 280px; overflow-y: auto; white-space: pre-wrap; }
 
         /* CHẾ ĐỘ 2: SOI JSON, ẢNH & FILE GỐC (2 CỘT) */
         .main-split { flex: 1; display: none; overflow: hidden; min-height: 0; }
@@ -102,7 +103,6 @@
         .json-dirty-badge.show { display: inline-block; }
         .json-raw-textarea { flex: 1; width: 100%; border: none; outline: none; resize: none; background: #0b1120; color: #e2e8f0; font-family: Consolas, 'Courier New', monospace; font-size: 12.5px; line-height: 1.5; padding: 12px; }
 
-        /* THẺ CÂU HỎI */
         .slot-card { border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 9px 10px; cursor: pointer; background: #ffffff; }
         .slot-card.cropped { border-color: #f59e0b; border-left: 4px solid #f59e0b; background: #fffbeb; }
         .slot-card.done { border-color: #22c55e; border-left: 4px solid #16a34a; background: #f0fdf4; }
@@ -144,7 +144,6 @@
         table.qb-data-table th { background: #e0f2fe; color: #0f172a; font-weight: 800; }
         table.qb-data-table th.qb-row-label, table.qb-data-table td.qb-row-label { background: #f1f5f9; color: #0f172a; font-weight: 800; text-align: left; white-space: normal; }
 
-        /* CỘT PHẢI: FILE GỐC PDF / WORD */
         .viewer-nav-bar { background: #1e293b; color: #f8fafc; padding: 6px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1.5px solid #475569; flex-shrink: 0; flex-wrap: wrap; }
         .viewer-nav-group { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 800; flex-wrap: wrap; }
         .pdf-doc-select { padding: 4px 8px; border-radius: 6px; border: 1.5px solid #38bdf8; background: #0f172a; color: #fde047; font-weight: 800; font-size: 12px; max-width: 210px; outline: none; }
@@ -246,7 +245,7 @@
     </div>
 
     <div class="status-strip">
-        <span id="status-global">⏳ Bước 1: Nhập Google AI Studio API Key ➔ Bước 2: Chọn/Upload Prompt Word ➔ Bước 3: Chọn file đề PDF/Word ➔ Bấm [Chạy AI sinh JSON & Cắt ảnh]</span>
+        <span id="status-global">⏳ Chọn API Key, Model, Thinking level &amp; Prompt ➔ Chọn file đề PDF/Word ➔ Bấm [⚡ Chạy AI sinh JSON &amp; Cắt ảnh]</span>
         <span style="color:#94a3b8; font-size:11px;">Trong chế độ Soi 2 cột: chọn câu trái, kéo khoanh trên phải hoặc <b>Ctrl+V</b> dán ảnh đè!</span>
     </div>
 
@@ -256,24 +255,28 @@
     <!-- CHẾ ĐỘ 1: BẢNG CẤU HÌNH GOOGLE AI STUDIO API & CHẠY ĐỀ -->
     <!-- =============================================================== -->
     <div class="ai-studio-workspace" id="ai-studio-workspace">
-        <!-- CỘT TRÁI: API KEY + QUẢN LÝ PROMPT WORD (LƯU / SỬA) -->
         <div style="display:flex; flex-direction:column; gap:14px;">
             <div class="ai-card">
                 <div class="ai-card-title">
-                    <span>🔑 1. Kết nối Google AI Studio API &amp; Model</span>
+                    <span>🔑 1. Kết nối Google AI Studio API, Model &amp; Thinking level</span>
                     <button type="button" class="btn btn-sky" style="padding:5px 10px; font-size:11.5px;" onclick="handleFetchModelsAndTestKey()">🔄 Quét Model &amp; Test Key</button>
                 </div>
                 <div class="ai-field-row">
-                    <input type="password" id="inp-api-key" class="ai-input" placeholder="Dán Google AI Studio API Key (AIzaSy...) vào đây..." oninput="onApiKeyInput()">
+                    <input type="password" id="inp-api-key" class="ai-input" placeholder="Dán Google AI Studio API Key vào đây..." oninput="onApiKeyInput()">
                     <button type="button" class="btn btn-slate" style="padding:7px 10px;" onclick="toggleApiKeyVis()" title="Hiện / Ẩn API Key">👁️</button>
                     <button type="button" class="btn btn-green" style="padding:7px 10px;" onclick="saveApiKeyExplicit()">💾 Lưu Key</button>
                 </div>
                 <div class="ai-field-row">
+                    <span class="ai-field-label">🤖 Model:</span>
                     <select id="sel-ai-model" class="ai-select" onchange="onModelSelectChange(this.value)"></select>
-                    <input type="text" id="inp-custom-model" class="ai-input" style="max-width:210px;" placeholder="Hoặc gõ tên model khác..." onchange="onCustomModelChange(this.value)">
+                    <input type="text" id="inp-custom-model" class="ai-input" style="max-width:195px;" placeholder="Hoặc gõ ID model..." onchange="onCustomModelChange(this.value)">
+                </div>
+                <div class="ai-field-row">
+                    <span class="ai-field-label">🧠 Thinking level:</span>
+                    <select id="sel-thinking-level" class="ai-select" onchange="onThinkingLevelChange(this.value)"></select>
                 </div>
                 <div id="api-key-status" style="font-size:11.5px; font-weight:700; color:#475569;">
-                    💡 Key lưu an toàn trong trình duyệt máy thầy (localStorage). Bấm <b>[🔄 Quét Model &amp; Test Key]</b> để lấy danh sách model mới nhất đang mở trên Key.
+                    💡 Key gửi bảo mật qua header <b>x-goog-api-key</b>; cấp độ suy nghĩ gửi trong <code>thinkingConfig.thinkingLevel</code>. Bấm <b>[🔄 Quét Model &amp; Test Key]</b> để xác thực.
                 </div>
             </div>
 
@@ -302,7 +305,6 @@
             </div>
         </div>
 
-        <!-- CỘT PHẢI: DANH SÁCH FILE ĐỀ ĐẦU VÀO + NHẬT KÝ CHẠY AI -->
         <div style="display:flex; flex-direction:column; gap:14px;">
             <div class="ai-card">
                 <div class="ai-card-title">
@@ -334,7 +336,7 @@
                     <span>🖥️ 4. Nhật ký xử lý AI &amp; Cắt ảnh</span>
                     <button type="button" class="btn btn-slate" style="padding:4px 9px; font-size:11px;" onclick="clearAiLog()">Xóa log</button>
                 </div>
-                <div class="ai-log-box" id="ai-log-box">Sẵn sàng. Chọn Key, Prompt và File đề để bắt đầu...</div>
+                <div class="ai-log-box" id="ai-log-box">Sẵn sàng. Chọn Key, Model, Thinking level, Prompt và File đề để bắt đầu...</div>
             </div>
         </div>
     </div>
@@ -441,13 +443,13 @@
         const MC = window.ExamMediaCropModule;
 
         const state = {
-            viewMode: "ai", // "ai" | "soi"
-            leftTab: "preview", // "preview" | "json"
+            viewMode: "ai",
+            leftTab: "preview",
             jsonEditorDirty: false,
             promptEditUnlocked: false,
             isBusy: false,
             abortCtrl: null,
-            inputItems: [], // { id, kind: 'pdf'|'docx', file, docxPayload }
+            inputItems: [],
             pdfDocs: [],
             nextPdfUid: 1,
             currentVisiblePdfId: null,
@@ -482,9 +484,6 @@
         function hideResultBanner() { const b = document.getElementById("result-banner"); b.style.display = "none"; b.className = "result-banner"; b.innerHTML = ""; }
         function showResultBanner(html, isErr = false) { const b = document.getElementById("result-banner"); b.className = isErr ? "result-banner is-error" : "result-banner"; b.style.display = "flex"; b.innerHTML = html; }
 
-        // =====================================================================
-        // KHỞI TẠO CÀI ĐẶT KEY, MODEL, PROMPT, KHO MẶC ĐỊNH
-        // =====================================================================
         (function initPage() {
             const params = new URLSearchParams(window.location.search);
             const preKho = params.get("kho");
@@ -494,10 +493,10 @@
 
             document.getElementById("inp-api-key").value = AI.getSavedApiKey();
             renderModelOptions(AI.DEFAULT_MODELS, AI.getSavedModel());
+            renderThinkingLevelOptions();
             refreshPromptDropdown();
         })();
 
-        // Kéo co giãn 2 cột
         (function initSplitResizer() {
             const resizer = document.getElementById("split-resizer");
             const leftCol = document.getElementById("left-col");
@@ -526,7 +525,7 @@
         }
 
         // =====================================================================
-        // QUẢN LÝ API KEY & MODEL
+        // QUẢN LÝ API KEY, MODEL & THINKING LEVEL
         // =====================================================================
         function onApiKeyInput() { AI.saveApiKey(document.getElementById("inp-api-key").value); }
         function saveApiKeyExplicit() {
@@ -540,9 +539,26 @@
         }
         function renderModelOptions(list, selectedId) {
             const sel = document.getElementById("sel-ai-model");
-            sel.innerHTML = list.map(m => `<option value="${MC.escAttr(m.id)}">${MC.escHtml(m.label || m.id)}</option>`).join("");
-            if (selectedId && list.some(m => m.id === selectedId)) sel.value = selectedId;
-            else if (list.length) { sel.value = list[0].id; AI.saveModel(list[0].id); }
+            const cur = selectedId || AI.getSavedModel();
+            const merged = [...list];
+            if (cur && !merged.some(m => m.id === cur)) {
+                merged.unshift({ id: cur, label: `${cur} (Đang lưu)` });
+            }
+            sel.innerHTML = merged.map(m => `<option value="${MC.escAttr(m.id)}">${MC.escHtml(m.label || m.id)}</option>`).join("");
+            if (cur && merged.some(m => m.id === cur)) sel.value = cur;
+            else if (merged.length) { sel.value = merged[0].id; AI.saveModel(merged[0].id); }
+        }
+        function renderThinkingLevelOptions() {
+            const sel = document.getElementById("sel-thinking-level");
+            sel.innerHTML = AI.THINKING_LEVEL_OPTIONS.map(t => `<option value="${MC.escAttr(t.id)}">${MC.escHtml(t.label)}</option>`).join("");
+            const saved = AI.getSavedThinkingLevel();
+            sel.value = AI.THINKING_LEVEL_OPTIONS.some(t => t.id === saved) ? saved : "HIGH";
+        }
+        function onThinkingLevelChange(val) {
+            AI.saveThinkingLevel(val);
+            const m = getCurrentModelId();
+            const resolved = AI.normalizeThinkingLevelForModel(m, val);
+            setGlobalStatus(`🧠 Đã chọn Thinking level: ${val} (áp dụng cho ${m}: ${resolved || "Mặc định"})`);
         }
         function onModelSelectChange(val) {
             AI.saveModel(val);
@@ -556,12 +572,16 @@
             const custom = document.getElementById("inp-custom-model").value.trim();
             return custom || document.getElementById("sel-ai-model").value || AI.getSavedModel();
         }
+        function getCurrentThinkingLevel() {
+            return document.getElementById("sel-thinking-level").value || AI.getSavedThinkingLevel();
+        }
+
         async function handleFetchModelsAndTestKey() {
             const key = document.getElementById("inp-api-key").value.trim();
             const st = document.getElementById("api-key-status");
             if (!key) { st.innerHTML = "❌ Vui lòng nhập API Key trước!"; return; }
             AI.saveApiKey(key);
-            st.innerHTML = "⏳ Đang kết nối Google AI Studio để lấy danh sách Model &amp; kiểm tra Key...";
+            st.innerHTML = "⏳ Đang kết nối Google AI Studio qua header x-goog-api-key để quét Model &amp; Test Key...";
             try {
                 const models = await AI.fetchModelsFromApiKey(key);
                 if (models.length) {
@@ -569,9 +589,10 @@
                     renderModelOptions(models, models.some(m => m.id === prev) ? prev : models[0].id);
                 }
                 const activeModel = getCurrentModelId();
-                await AI.testApiKey(key, activeModel);
-                st.innerHTML = `✅ <b>Kết nối thành công!</b> Tìm thấy <b>${models.length}</b> model khả dụng (đang chọn: <b>${MC.escHtml(activeModel)}</b>).`;
-                appendAiLog(`✅ Test API Key OK (${models.length} models, đang dùng ${activeModel}).`);
+                const activeThinking = getCurrentThinkingLevel();
+                const testRes = await AI.testApiKey(key, activeModel, activeThinking);
+                st.innerHTML = `✅ <b>Kết nối thành công!</b> Tìm thấy <b>${models.length}</b> model • Đang chọn: <b>${MC.escHtml(testRes.model)}</b> • Thinking: <b>${MC.escHtml(activeThinking)}</b>.`;
+                appendAiLog(`✅ Test API Key OK (${models.length} models, chọn ${testRes.model}, Thinking: ${activeThinking}).`);
             } catch (err) {
                 st.innerHTML = `❌ <b>Lỗi Key / Kết nối:</b> ${MC.escHtml(err.message)}`;
                 appendAiLog(`❌ Lỗi Test Key: ${err.message}`);
@@ -758,6 +779,7 @@
             if (state.isBusy) return;
             const apiKey = document.getElementById("inp-api-key").value.trim();
             const model = getCurrentModelId();
+            const thinkingLevel = getCurrentThinkingLevel();
             const promptText = document.getElementById("ta-prompt-content").value;
             const extraNote = document.getElementById("inp-extra-note").value;
 
@@ -766,6 +788,7 @@
 
             AI.saveApiKey(apiKey);
             AI.saveModel(model);
+            AI.saveThinkingLevel(thinkingLevel);
             hideResultBanner();
 
             state.isBusy = true;
@@ -775,9 +798,9 @@
             checkReadyButtons();
 
             try {
-                appendAiLog(`=== BẮT ĐẦU XỬ LÝ (${state.inputItems.length} file, model ${model}) ===`);
+                appendAiLog(`=== BẮT ĐẦU XỬ LÝ (${state.inputItems.length} file, model=${model}, thinking=${thinkingLevel}) ===`);
                 const aiRes = await AI.runGeminiOnExamFiles({
-                    apiKey, model, promptText, extraNote,
+                    apiKey, model, thinkingLevel, promptText, extraNote,
                     inputItems: state.inputItems,
                     signal: state.abortCtrl.signal,
                     onLog: (m) => { appendAiLog(m); setGlobalStatus(m); }
@@ -804,7 +827,7 @@
                 renderRightViewerControls();
                 renderSlots();
                 switchWorkspaceView("soi");
-                setGlobalStatus(`🎉 Hoàn tất! AI sinh ${state.examObj.questions.length} câu & tự cắt ${cutRes.matchedCount} ảnh — Hãy Soi lại hoặc bấm [☁️ Up Cloudinary+Drive]!`);
+                setGlobalStatus(`🎉 Hoàn tất! AI (${model} / ${thinkingLevel}) sinh ${state.examObj.questions.length} câu & cắt ${cutRes.matchedCount} ảnh!`);
             } catch (err) {
                 if (err.name === "AbortError") {
                     appendAiLog("⏹️ Đã dừng tác vụ AI theo yêu cầu.");
@@ -935,7 +958,7 @@
 
             const cutByPdf = {};
             Object.values(state.croppedBase64Map).forEach(c => { if (c && c.pdfId) cutByPdf[c.pdfId] = (cutByPdf[c.pdfId] || 0) + 1; });
-            state.pdfDocs.forEach((d, idx) => {
+            state.pdfDocs.forEach((d) => {
                 if (!d.cardEl) return;
                 d.cardEl.classList.toggle("is-active-doc", d.pdfId === activeDoc.pdfId);
                 const cutsEl = d.cardEl.querySelector(".pdf-doc-cuts-pill");
