@@ -1,0 +1,670 @@
+// =============================================================================
+// FILE: xu-ly-google-ai-studio.js
+// LÕI KẾT NỐI GOOGLE AI STUDIO (GEMINI API) + QUẢN LÝ PROMPT WORD (.DOCX)
+// + ĐỌC ĐỀ PDF/WORD + PARSE JSON CHUẨN MẪU NGÂN HÀNG CÂU HỎI
+// =============================================================================
+
+(function (global) {
+    "use strict";
+
+    const LS_API_KEY = "gais_api_key_v1";
+    const LS_MODEL_KEY = "gais_model_v1";
+    const LS_PROMPT_LIB_KEY = "gais_prompt_library_v1";
+    const LS_ACTIVE_PROMPT_ID = "gais_active_prompt_id_v1";
+
+    const DEFAULT_MODELS = [
+        { id: "gemini-3.5-flash", label: "Gemini 3.5 Flash (Nhanh, Khuyên dùng đọc đề Toán)" },
+        { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite (Siêu nhanh, Tiết kiệm)" },
+        { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash (Thế hệ mới, Suy luận tốt)" },
+        { id: "gemini-helium", label: "Gemini Helium (Đa năng Free/Paid)" },
+        { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen (Chuẩn mới)" },
+        { id: "gemini-4-neon", label: "Gemini 4 Neon (Giải Toán khó mạnh nhất)" }
+    ];
+
+    const SYSTEM_JSON_CONTRACT = `
+QUY CHUẨN ĐẦU RA JSON BẮT BUỘC CHO HỆ THỐNG OBAHOAN:
+1. Chỉ trả về đúng 1 đối tượng JSON hợp lệ (hoặc bọc trong \`\`\`json ... \`\`\`), KHÔNG chèn bình luận ngoài JSON.
+2. Cấu trúc bắt buộc của đối tượng JSON:
+{
+  "maDe": "Mã đề (VD: 123)",
+  "title": "TIÊU ĐỀ ĐỀ THI VIẾT HOA",
+  "password": "",
+  "timeLimitMinutes": 90,
+  "examStartTimeStr": null,
+  "examEndTimeStr": null,
+  "images": {
+    "no1_p1_c1": "https://i.ibb.co/placeholder/no1_p1_c1.png"
+  },
+  "questions": [
+    {
+      "id": 1,
+      "type": "multiple_choice",
+      "question": "// No1 - TÊN ĐỀ (MĐ ...)/TRANG 1(tr1) - PHẦN I - CÂU 1\\n[CÂU NÀY CÓ ẢNH/ HÌNH VẼ MINH HỌA] Nội dung câu hỏi...",
+      "imageKey": "no1_p1_c1",
+      "needsImage": true,
+      "options": ["Phương án A", "Phương án B", "Phương án C", "Phương án D"],
+      "correct": 0,
+      "explanation": "(ĐA GỐC hoặc Tự giải) Lời giải chi tiết..."
+    }
+  ]
+}
+3. Quy ước 4 loại câu hỏi:
+- Phần I (Trắc nghiệm 4 lựa chọn): "type": "multiple_choice", "options": [4 chuỗi], "correct": số nguyên 0..3 (A=0, B=1, C=2, D=3).
+- Phần II (Đúng/Sai): "type": "true_false", "statements": [{"id":"a","statement":"...","correct":true},{"id":"b","statement":"...","correct":false},{"id":"c","statement":"...","correct":true},{"id":"d","statement":"...","correct":false}].
+- Phần III (Trả lời ngắn): "type": "short_answer", "correctAnswer": "0,5" (dùng dấu phẩy hoặc dấu chấm nhất quán, không kèm đơn vị dài dòng).
+- Phần IV (Tự luận chuyển thành trả lời ngắn hoặc tự luận): "type": "short_answer" (hoặc "essay"), "correctAnswer": "...".
+4. Quy ước ĐẶC BIỆT cho CẮT ẢNH TỰ ĐỘNG và BẢNG ĐẸP:
+- BẮT BUỘC giữ nguyên dòng địa chỉ nguồn ở dòng đầu mỗi câu: "// No1 - .../TRANG X(trX) - PHẦN ... - CÂU Y\\n".
+- Câu nào có hình vẽ, đồ thị, bảng biến thiên, bảng xét dấu hoặc hình không gian: BẮT BUỘC thêm "[CÂU NÀY CÓ ẢNH/ HÌNH VẼ MINH HỌA]" ngay trước thân câu, đặt "needsImage": true, gán "imageKey": "no{k}_p{trang}_c{cau}" duy nhất và liệt kê vào "images".
+- Bảng số liệu ghép nhóm / bảng thống kê dạng chữ: xuất trực tiếp bằng HTML <div class="qb-table-scroll"><table class="qb-data-table"><tr><th class="qb-row-label">...</th>...</tr></table></div> (khi đó câu chỉ có bảng số liệu không cần imageKey).
+- Toàn bộ công thức toán BẮT BUỘC viết bằng LaTeX chuẩn bọc trong $...$ hoặc $$...$$ (trong JSON nhớ escape dấu gạch chéo ngược thành \\\\, ví dụ "\\\\frac{x^2+1}{x-1}", "\\\\overrightarrow{AB}").
+- Nếu đề có BẢNG ĐÁP ÁN / LỜI GIẢI ở các trang sau thì đối chiếu để lấy đúng đáp án và ghi "(ĐA GỐC)"; nếu đề trắng chưa có đáp án thì AI tự giải chi tiết từng bước, kiểm tra kỹ phép tính 2 lần và ghi "(Tự giải)".
+`.trim();
+
+    const DEFAULT_PROMPT_LIBRARY = [
+        {
+            id: "prompt_default_tonghop",
+            name: "1. Chuẩn tổng hợp đề & Tự giải chi tiết (Khớp mẫu 66 câu)",
+            isDefault: true,
+            content:
+`Hãy chuyển toàn bộ đề thi trong các tài liệu đính kèm thành 1 file JSON chuẩn của hệ thống thi trực tuyến Obahoan.
+Yêu cầu chi tiết:
+- Lấy đầy đủ không bỏ sót câu nào theo thứ tự: Phần I (Trắc nghiệm 4 phương án) -> Phần II (Trắc nghiệm Đúng/Sai) -> Phần III (Trả lời ngắn) -> Phần IV (Tự luận).
+- Nếu nạp nhiều file đề thì đặt tên nguồn lần lượt là No1, No2, No3... và ghi rõ ở dòng đầu mỗi câu: // No1 - TÊN ĐỀ/TRANG X(trX) - PHẦN ... - CÂU Y.
+- Với các câu có đồ thị, hình vẽ không gian, bảng biến thiên, bảng xét dấu: BẮT BUỘC ghi thêm [CÂU NÀY CÓ ẢNH/ HÌNH VẼ MINH HỌA], đặt needsImage: true và tạo imageKey riêng trong mục images để hệ thống tự cắt ảnh từ trang PDF.
+- Với các bảng số liệu thống kê ghép nhóm: dựng thành bảng HTML class="qb-table-scroll" / "qb-data-table".
+- Kiểm tra đáp án ở trang Bảng đáp án / Lời giải (nếu có trong file) và ghi chú (ĐA GỐC); nếu câu nào chưa có đáp án hoặc là đề trắng, hãy tự giải chi tiết, rà soát kỹ phép tính 2 lần rồi điền đáp án chính xác và ghi (Tự giải).`
+        },
+        {
+            id: "prompt_default_nhanh",
+            name: "2. Chuyển nhanh giữ nguyên đề & đáp án gốc",
+            isDefault: true,
+            content:
+`Hãy trích xuất chính xác toàn bộ câu hỏi, phương án, bảng số liệu và đáp án từ tài liệu đính kèm sang đúng cấu trúc JSON chuẩn của hệ thống (không làm thay đổi nội dung đề gốc, chuyển toàn bộ công thức toán sang LaTeX $...$, gắn imageKey & needsImage: true cho các câu có hình vẽ/đồ thị/bảng biến thiên).`
+        }
+    ];
+
+    function getSavedApiKey() {
+        try { return localStorage.getItem(LS_API_KEY) || ""; } catch (e) { return ""; }
+    }
+    function saveApiKey(key) {
+        try { localStorage.setItem(LS_API_KEY, String(key || "").trim()); } catch (e) {}
+    }
+
+    function getSavedModel() {
+        try { return localStorage.getItem(LS_MODEL_KEY) || DEFAULT_MODELS[0].id; } catch (e) { return DEFAULT_MODELS[0].id; }
+    }
+    function saveModel(modelId) {
+        try { localStorage.setItem(LS_MODEL_KEY, String(modelId || "").trim()); } catch (e) {}
+    }
+
+    function getPromptLibrary() {
+        try {
+            const raw = localStorage.getItem(LS_PROMPT_LIB_KEY);
+            if (raw) {
+                const arr = JSON.parse(raw);
+                if (Array.isArray(arr) && arr.length > 0) return arr;
+            }
+        } catch (e) {}
+        return DEFAULT_PROMPT_LIBRARY.map(x => ({ ...x }));
+    }
+
+    function savePromptLibrary(list) {
+        try { localStorage.setItem(LS_PROMPT_LIB_KEY, JSON.stringify(list || [])); } catch (e) {}
+    }
+
+    function getActivePromptId() {
+        try { return localStorage.getItem(LS_ACTIVE_PROMPT_ID) || DEFAULT_PROMPT_LIBRARY[0].id; }
+        catch (e) { return DEFAULT_PROMPT_LIBRARY[0].id; }
+    }
+    function setActivePromptId(id) {
+        try { localStorage.setItem(LS_ACTIVE_PROMPT_ID, String(id || "")); } catch (e) {}
+    }
+
+    function savePromptEntry(id, name, content) {
+        const lib = getPromptLibrary();
+        const idx = lib.findIndex(x => x.id === id);
+        if (idx !== -1) {
+            lib[idx] = { ...lib[idx], name: name || lib[idx].name, content: String(content || ""), updatedAt: Date.now() };
+            savePromptLibrary(lib);
+            setActivePromptId(lib[idx].id);
+            return lib[idx];
+        }
+        const newEntry = { id: "prompt_" + Date.now(), name: name || "Mẫu Prompt mới", content: String(content || ""), isDefault: false, updatedAt: Date.now() };
+        lib.push(newEntry);
+        savePromptLibrary(lib);
+        setActivePromptId(newEntry.id);
+        return newEntry;
+    }
+
+    function deletePromptEntry(id) {
+        let lib = getPromptLibrary().filter(x => x.id !== id);
+        if (lib.length === 0) lib = DEFAULT_PROMPT_LIBRARY.map(x => ({ ...x }));
+        savePromptLibrary(lib);
+        setActivePromptId(lib[0].id);
+        return lib;
+    }
+
+    // =========================================================================
+    // GIẢI NÉN FILE WORD (.DOCX) CHO CẢ PROMPT VÀ FILE ĐỀ THI ĐẦU VÀO
+    // =========================================================================
+    const UNICODE_MATH_MAP = {
+        "≠": "\\ne ", "≤": "\\le ", "≥": "\\ge ", "∈": "\\in ", "∉": "\\notin ",
+        "∞": "\\infty ", "×": "\\times ", "÷": "\\div ", "±": "\\pm ", "≈": "\\approx ",
+        "⇒": "\\Rightarrow ", "⇔": "\\Leftrightarrow ", "→": "\\to ", "∀": "\\forall ",
+        "∃": "\\exists ", "∆": "\\Delta ", "π": "\\pi ", "α": "\\alpha ", "β": "\\beta ",
+        "γ": "\\gamma ", "θ": "\\theta ", "φ": "\\varphi ", "ω": "\\omega ", "⋅": "\\cdot "
+    };
+
+    function mapMathChars(s) {
+        let out = String(s || "");
+        for (const [k, v] of Object.entries(UNICODE_MATH_MAP)) {
+            if (out.includes(k)) out = out.split(k).join(" " + v);
+        }
+        return out;
+    }
+
+    function getDirectChild(el, localName) {
+        if (!el || !el.childNodes) return null;
+        for (let i = 0; i < el.childNodes.length; i++) {
+            const c = el.childNodes[i];
+            if (c.nodeType === 1 && c.localName === localName) return c;
+        }
+        return null;
+    }
+    function getDirectChildren(el, localName) {
+        const res = [];
+        if (!el || !el.childNodes) return res;
+        for (let i = 0; i < el.childNodes.length; i++) {
+            const c = el.childNodes[i];
+            if (c.nodeType === 1 && c.localName === localName) res.push(c);
+        }
+        return res;
+    }
+    function getOmmlAttr(pr, name) {
+        const ch = getDirectChild(pr, name);
+        return ch ? (ch.getAttribute("m:val") || ch.getAttribute("w:val") || ch.getAttribute("val") || "") : "";
+    }
+
+    function ommlToLatex(node) {
+        if (!node) return "";
+        if (node.nodeType === 3) return mapMathChars(node.nodeValue || "");
+        if (node.nodeType !== 1) return "";
+        const ln = node.localName;
+        if (["oMathPara", "oMath", "e", "num", "den", "sup", "sub", "deg", "lim", "fName"].includes(ln)) {
+            let s = ""; for (let i = 0; i < node.childNodes.length; i++) s += ommlToLatex(node.childNodes[i]); return s;
+        }
+        if (ln === "r") {
+            const ts = node.getElementsByTagNameNS("*", "t");
+            let s = ""; for (let i = 0; i < ts.length; i++) s += ts[i].textContent || ""; return mapMathChars(s);
+        }
+        if (ln === "f") return `\\frac{${ommlToLatex(getDirectChild(node, "num")).trim()}}{${ommlToLatex(getDirectChild(node, "den")).trim()}}`;
+        if (ln === "rad") {
+            const d = ommlToLatex(getDirectChild(node, "deg")).trim(), e = ommlToLatex(getDirectChild(node, "e")).trim();
+            return d ? `\\sqrt[${d}]{${e}}` : `\\sqrt{${e}}`;
+        }
+        if (ln === "sSup") return `${ommlToLatex(getDirectChild(node, "e")).trim()}^{${ommlToLatex(getDirectChild(node, "sup")).trim()}}`;
+        if (ln === "sSub") return `${ommlToLatex(getDirectChild(node, "e")).trim()}_{${ommlToLatex(getDirectChild(node, "sub")).trim()}}`;
+        if (ln === "sSubSup") return `${ommlToLatex(getDirectChild(node, "e")).trim()}_{${ommlToLatex(getDirectChild(node, "sub")).trim()}}^{${ommlToLatex(getDirectChild(node, "sup")).trim()}}`;
+        if (ln === "nary") {
+            const pr = getDirectChild(node, "naryPr"), chr = getOmmlAttr(pr, "chr") || "∫";
+            const op = chr === "∑" ? "\\sum" : (chr === "∏" ? "\\prod" : "\\int");
+            const sub = ommlToLatex(getDirectChild(node, "sub")).trim(), sup = ommlToLatex(getDirectChild(node, "sup")).trim();
+            return `${op}${sub ? `_{${sub}}` : ""}${sup ? `^{${sup}}` : ""} ${ommlToLatex(getDirectChild(node, "e")).trim()}`;
+        }
+        if (ln === "d") {
+            const pr = getDirectChild(node, "dPr"), beg = getOmmlAttr(pr, "begChr") || "(", end = getOmmlAttr(pr, "endChr") || ")";
+            const eNodes = getDirectChildren(node, "e");
+            if (eNodes.length === 1 && getDirectChild(eNodes[0], "eqArr") && beg === "{") {
+                const rows = getDirectChildren(getDirectChild(eNodes[0], "eqArr"), "e").map(r => ommlToLatex(r).trim());
+                return `\\begin{cases} ${rows.join(" \\\\ ")} \\end{cases}`;
+            }
+            return `\\left${beg === "{" ? "\\{" : beg}${eNodes.map(e => ommlToLatex(e).trim()).join(", ")}\\right${end === "}" ? "\\}" : (end || ".")}`;
+        }
+        if (ln === "eqArr") return getDirectChildren(node, "e").map(r => ommlToLatex(r).trim()).join(" \\\\ ");
+        if (ln === "m") return `\\begin{pmatrix} ${getDirectChildren(node, "mr").map(mr => getDirectChildren(mr, "e").map(e => ommlToLatex(e).trim()).join(" & ")).join(" \\\\ ")} \\end{pmatrix}`;
+        if (ln === "acc") {
+            const chr = getOmmlAttr(getDirectChild(node, "accPr"), "chr") || "^", e = ommlToLatex(getDirectChild(node, "e")).trim();
+            if (chr.includes("\u20D7") || chr === "→") return e.length >= 2 ? `\\overrightarrow{${e}}` : `\\vec{${e}}`;
+            return chr === "^" || chr === "ˆ" ? `\\widehat{${e}}` : `\\overline{${e}}`;
+        }
+        if (ln === "bar") return `\\overline{${ommlToLatex(getDirectChild(node, "e")).trim()}}`;
+        if (ln === "limLow") {
+            const e = ommlToLatex(getDirectChild(node, "e")).trim(), l = ommlToLatex(getDirectChild(node, "lim")).trim();
+            return `${e === "lim" ? "\\lim" : e}_{${l}}`;
+        }
+        if (ln === "func") {
+            const fn = ommlToLatex(getDirectChild(node, "fName")).trim(), e = ommlToLatex(getDirectChild(node, "e")).trim();
+            return `${["sin", "cos", "tan", "cot", "lim", "log", "ln"].includes(fn) ? "\\" + fn : fn} ${e}`;
+        }
+        let s = ""; for (let i = 0; i < node.childNodes.length; i++) s += ommlToLatex(node.childNodes[i]); return s;
+    }
+
+    function escH(s) { return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+    function escA(s) { return escH(s).replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
+
+    async function extractPromptTextFromDocx(file) {
+        if (typeof window.JSZip === "undefined") throw new Error("Thiếu thư viện JSZip để đọc file .docx");
+        const zip = await window.JSZip.loadAsync(await file.arrayBuffer());
+        const xmlFile = zip.file("word/document.xml");
+        if (!xmlFile) throw new Error("File .docx không hợp lệ (không có word/document.xml)");
+        const docXml = new DOMParser().parseFromString(await xmlFile.async("string"), "application/xml");
+        const body = docXml.getElementsByTagNameNS("*", "body")[0];
+        if (!body) return "";
+        const lines = [];
+        const walkP = (p) => {
+            let txt = "";
+            const rec = (n) => {
+                if (!n || n.nodeType !== 1) return;
+                if (n.localName === "oMathPara" || n.localName === "oMath") { txt += `$${ommlToLatex(n).trim()}$`; return; }
+                if (n.localName === "t") { txt += n.textContent || ""; return; }
+                if (n.localName === "tab") { txt += " "; return; }
+                if (n.localName === "br") { txt += "\n"; return; }
+                for (let i = 0; i < n.childNodes.length; i++) rec(n.childNodes[i]);
+            };
+            rec(p);
+            return txt.trim();
+        };
+        for (let i = 0; i < body.childNodes.length; i++) {
+            const ch = body.childNodes[i];
+            if (ch.nodeType !== 1) continue;
+            if (ch.localName === "p") {
+                const l = walkP(ch);
+                if (l) lines.push(l);
+            } else if (ch.localName === "tbl") {
+                getDirectChildren(ch, "tr").forEach(tr => {
+                    const row = getDirectChildren(tr, "tc").map(tc => getDirectChildren(tc, "p").map(walkP).filter(Boolean).join(" ")).join(" | ");
+                    if (row.trim()) lines.push(row);
+                });
+            }
+        }
+        return lines.join("\n").trim();
+    }
+
+    async function extractDocxExamPayloadForAi(file) {
+        if (typeof window.JSZip === "undefined") throw new Error("Thiếu thư viện JSZip để đọc file .docx");
+        const zip = await window.JSZip.loadAsync(await file.arrayBuffer());
+        const docXmlStr = await zip.file("word/document.xml").async("string");
+        const relsStr = zip.file("word/_rels/document.xml.rels") ? await zip.file("word/_rels/document.xml.rels").async("string") : "";
+
+        const parser = new DOMParser();
+        const docXml = parser.parseFromString(docXmlStr, "application/xml");
+        const relsMap = {};
+        if (relsStr) {
+            const relsXml = parser.parseFromString(relsStr, "application/xml");
+            const relNodes = relsXml.getElementsByTagName("Relationship");
+            for (let i = 0; i < relNodes.length; i++) {
+                const id = relNodes[i].getAttribute("Id"), target = relNodes[i].getAttribute("Target");
+                if (id && target) relsMap[id] = target.replace(/^\/+/, "");
+            }
+        }
+
+        const mediaMap = {};
+        const mediaList = [];
+        for (const path of Object.keys(zip.files)) {
+            if (/^word\/media\//i.test(path)) {
+                const ext = (path.split(".").pop() || "png").toLowerCase();
+                if (["png", "jpg", "jpeg", "gif", "webp"].includes(ext)) {
+                    const b64 = await zip.file(path).async("base64");
+                    const mime = ext === "jpg" ? "image/jpeg" : `image/${ext}`;
+                    const filename = path.split("/").pop();
+                    const idx = mediaList.length + 1;
+                    const item = { id: `m_${idx}`, index: idx, tag: `[ẢNH_${idx}: ${filename}]`, path, filename, mime, base64: b64, dataUrl: `data:${mime};base64,${b64}` };
+                    mediaMap[path] = item;
+                    mediaMap[item.id] = item;
+                    mediaList.push(item);
+                }
+            }
+        }
+
+        const body = docXml.getElementsByTagNameNS("*", "body")[0];
+        const aiTextLines = [];
+        const previewBlocks = [];
+
+        const readP = (pNode) => {
+            let txt = "", html = "";
+            const walk = (n) => {
+                if (!n || n.nodeType !== 1) return;
+                const ln = n.localName;
+                if (ln === "oMathPara" || ln === "oMath") {
+                    const tex = `$${ommlToLatex(n).trim()}$`;
+                    txt += tex; html += escH(tex); return;
+                }
+                if (ln === "drawing" || ln === "pict") {
+                    const blips = n.getElementsByTagNameNS("*", "blip");
+                    const imgDatas = n.getElementsByTagNameNS("*", "imagedata");
+                    const ids = [];
+                    for (let i = 0; i < blips.length; i++) ids.push(blips[i].getAttribute("r:embed") || blips[i].getAttribute("embed"));
+                    for (let i = 0; i < imgDatas.length; i++) ids.push(imgDatas[i].getAttribute("r:id") || imgDatas[i].getAttribute("id"));
+                    ids.filter(Boolean).forEach(rId => {
+                        const target = relsMap[rId];
+                        if (!target) return;
+                        const fullPath = target.startsWith("word/") ? target : `word/${target}`;
+                        const m = mediaMap[fullPath];
+                        if (m) {
+                            txt += ` ${m.tag} `;
+                            html += `<div class="word-media-figure"><img src="${escA(m.dataUrl)}" alt="${escA(m.filename)}"><button type="button" class="word-copy-img-btn" onclick="copyWordImageToSelectedQuestion('${escA(m.id)}')">📥 Lấy ảnh #${m.index} vào Câu đang chọn</button></div>`;
+                        }
+                    });
+                    return;
+                }
+                if (ln === "r") {
+                    const rPr = getDirectChild(n, "rPr");
+                    let marked = false;
+                    if (rPr) {
+                        const u = getDirectChild(rPr, "u"), hl = getDirectChild(rPr, "highlight"), col = getDirectChild(rPr, "color");
+                        const cVal = col ? (col.getAttribute("w:val") || col.getAttribute("val") || "").toUpperCase() : "";
+                        if ((u && (u.getAttribute("w:val") || u.getAttribute("val") || "single") !== "none") ||
+                            (hl && (hl.getAttribute("w:val") || hl.getAttribute("val") || "") !== "none") ||
+                            /^(FF0000|C00000|EE0000|DC2626|EF4444)$/.test(cVal)) {
+                            marked = true;
+                        }
+                    }
+                    let rTxt = "";
+                    for (let i = 0; i < n.childNodes.length; i++) {
+                        const ch = n.childNodes[i];
+                        if (ch.nodeType !== 1) continue;
+                        if (ch.localName === "t") rTxt += ch.textContent || "";
+                        else if (ch.localName === "tab") rTxt += " ";
+                        else if (ch.localName === "br") rTxt += "\n";
+                        else walk(ch);
+                    }
+                    if (rTxt) {
+                        txt += marked ? `[ĐÁP ÁN ĐÁNH DẤU: ${rTxt}]` : rTxt;
+                        html += marked ? `<span style="color:#dc2626;font-weight:800;text-decoration:underline;">${escH(rTxt)}</span>` : escH(rTxt);
+                    }
+                    return;
+                }
+                for (let i = 0; i < n.childNodes.length; i++) walk(n.childNodes[i]);
+            };
+            walk(pNode);
+            return { txt: txt.trim(), html: `<div class="word-p">${html}</div>` };
+        };
+
+        if (body) {
+            for (let i = 0; i < body.childNodes.length; i++) {
+                const ch = body.childNodes[i];
+                if (ch.nodeType !== 1) continue;
+                if (ch.localName === "p") {
+                    const p = readP(ch);
+                    if (p.txt || p.html.includes("<img")) {
+                        if (p.txt) aiTextLines.push(p.txt);
+                        previewBlocks.push(p.html);
+                    }
+                } else if (ch.localName === "tbl") {
+                    const rows = getDirectChildren(ch, "tr");
+                    let tHtml = `<div class="qb-table-scroll"><table class="qb-data-table">`;
+                    const mdRows = [];
+                    rows.forEach((tr, rIdx) => {
+                        tHtml += "<tr>";
+                        const cells = getDirectChildren(tr, "tc").map((tc, cIdx) => {
+                            const val = getDirectChildren(tc, "p").map(p => readP(p).txt).filter(Boolean).join(" ").trim();
+                            const tag = (rIdx === 0 || cIdx === 0) ? "th" : "td";
+                            tHtml += `<${tag}${cIdx === 0 ? ' class="qb-row-label"' : ""}>${escH(val)}</${tag}>`;
+                            return val;
+                        });
+                        tHtml += "</tr>";
+                        mdRows.push("| " + cells.join(" | ") + " |");
+                    });
+                    tHtml += "</table></div>";
+                    aiTextLines.push(mdRows.join("\n"));
+                    previewBlocks.push(tHtml);
+                }
+            }
+        }
+
+        return {
+            fileName: file.name,
+            aiText: aiTextLines.join("\n"),
+            mediaList,
+            mediaMap,
+            wordPreviewHtml: previewBlocks.join("")
+        };
+    }
+
+    // =========================================================================
+    // KẾT NỐI GOOGLE AI STUDIO (GEMINI API): LIST MODELS, TEST KEY, GENERATE
+    // =========================================================================
+    async function fetchModelsFromApiKey(apiKey) {
+        const key = String(apiKey || "").trim();
+        if (!key) throw new Error("Vui lòng nhập Google AI Studio API Key!");
+        const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`;
+        const res = await fetch(url);
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+            throw new Error((data && data.error && data.error.message) || `Lỗi HTTP ${res.status}`);
+        }
+        const rawModels = (data && Array.isArray(data.models)) ? data.models : [];
+        const usable = rawModels
+            .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
+            .map(m => ({
+                id: String(m.name || "").replace(/^models\//, ""),
+                label: `${m.displayName || m.name} (${String(m.name || "").replace(/^models\//, "")})`,
+                inputLimit: m.inputTokenLimit || 0,
+                outputLimit: m.outputTokenLimit || 0
+            }))
+            .filter(m => !/embedding|imagen|veo|tts|audio/i.test(m.id));
+
+        usable.sort((a, b) => {
+            const score = (id) => {
+                if (/flash/i.test(id) && !/lite/i.test(id)) return 100;
+                if (/helium|hydrogen|flash-lite/i.test(id)) return 90;
+                if (/neon|pro/i.test(id)) return 80;
+                return 50;
+            };
+            return score(b.id) - score(a.id);
+        });
+        return usable;
+    }
+
+    async function testApiKey(apiKey, modelId) {
+        const key = String(apiKey || "").trim();
+        const model = String(modelId || getSavedModel()).trim();
+        if (!key) throw new Error("Chưa nhập API Key!");
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+        const res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                contents: [{ role: "user", parts: [{ text: "Trả lời ngắn gọn: OK" }] }],
+                generationConfig: { maxOutputTokens: 16 }
+            })
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+            throw new Error((data && data.error && data.error.message) || `Lỗi HTTP ${res.status}`);
+        }
+        return true;
+    }
+
+    function arrayBufferToBase64(buffer) {
+        const bytes = new Uint8Array(buffer);
+        const chunk = 0x8000;
+        let binary = "";
+        for (let i = 0; i < bytes.length; i += chunk) {
+            binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+        }
+        return btoa(binary);
+    }
+
+    async function uploadFileToGeminiFilesApi(apiKey, file, mimeType) {
+        const startUrl = `https://generativelanguage.googleapis.com/upload/v1beta/files?key=${encodeURIComponent(apiKey)}`;
+        const startRes = await fetch(startUrl, {
+            method: "POST",
+            headers: {
+                "X-Goog-Upload-Protocol": "resumable",
+                "X-Goog-Upload-Command": "start",
+                "X-Goog-Upload-Header-Content-Length": String(file.size),
+                "X-Goog-Upload-Header-Content-Type": mimeType,
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ file: { display_name: file.name } })
+        });
+        if (!startRes.ok) throw new Error(`Không khởi tạo được File API (${startRes.status})`);
+        const uploadUrl = startRes.headers.get("X-Goog-Upload-URL");
+        if (!uploadUrl) throw new Error("Không nhận được uploadUrl từ Gemini File API");
+
+        const upRes = await fetch(uploadUrl, {
+            method: "POST",
+            headers: {
+                "X-Goog-Upload-Offset": "0",
+                "X-Goog-Upload-Command": "upload, finalize"
+            },
+            body: file
+        });
+        const upJson = await upRes.json().catch(() => null);
+        if (!upRes.ok || !upJson || !upJson.file || !upJson.file.uri) {
+            throw new Error((upJson && upJson.error && upJson.error.message) || "Upload File API thất bại");
+        }
+        return upJson.file.uri;
+    }
+
+    function parseAiResponseToExamObject(rawText) {
+        let txt = String(rawText || "").replace(/^\uFEFF/, "").trim();
+        if (!txt) throw new Error("AI trả về nội dung rỗng.");
+
+        const fenceMatch = txt.match(/```(?:json|javascript|js)?\s*([\s\S]*?)```/i);
+        if (fenceMatch) txt = fenceMatch[1].trim();
+
+        let footerComment = "";
+        const cMatch = txt.match(/(\/\*[\s\S]*\*\/)\s*$/);
+        if (cMatch) {
+            footerComment = cMatch[1].trim();
+            txt = txt.slice(0, cMatch.index).trim();
+        }
+
+        const firstBrace = txt.indexOf("{");
+        const lastBrace = txt.lastIndexOf("}");
+        if (firstBrace === -1 || lastBrace <= firstBrace) {
+            throw new Error("Không tìm thấy cấu trúc đối tượng JSON { ... } trong phản hồi của AI.");
+        }
+        let bodyPart = txt.slice(firstBrace, lastBrace + 1);
+
+        let parsed = null;
+        try {
+            parsed = JSON.parse(bodyPart);
+        } catch (e1) {
+            try {
+                // Hỗ trợ định dạng JS có comment // ... giống tong12.14-66cau...js
+                parsed = new Function("return (\n" + bodyPart + "\n);")();
+            } catch (e2) {
+                // Thử sửa dấu phẩy thừa cuối mảng/object
+                const cleaned = bodyPart.replace(/,\s*([}\]])/g, "$1");
+                try {
+                    parsed = JSON.parse(cleaned);
+                } catch (e3) {
+                    throw new Error("AI xuất JSON bị lỗi cú pháp (có thể do đề quá dài bị cắt cụt giữa chừng). Hãy thử chạy theo khoảng trang ngắn hơn hoặc xem log thô.");
+                }
+            }
+        }
+
+        if (!parsed || !Array.isArray(parsed.questions)) {
+            throw new Error("JSON thiếu mảng questions[]!");
+        }
+        if (!parsed.images) parsed.images = {};
+        return { examObj: parsed, footerComment, rawText };
+    }
+
+    async function runGeminiOnExamFiles(params) {
+        const { apiKey, model, promptText, extraNote, inputItems, signal, onLog } = params;
+        const log = typeof onLog === "function" ? onLog : () => {};
+
+        if (!apiKey) throw new Error("Vui lòng nhập Google AI Studio API Key!");
+        if (!inputItems || inputItems.length === 0) throw new Error("Vui lòng chọn ít nhất 1 file đề PDF hoặc Word (.docx)!");
+
+        const parts = [];
+        const fullPrompt = [
+            "=== YÊU CẦU TỪ GIÁO VIÊN ===",
+            String(promptText || "").trim(),
+            extraNote ? `\n=== GHI CHÚ BỔ SUNG CHO ĐỢT ĐỀ NÀY ===\n${extraNote.trim()}` : "",
+            "\n=== QUY CHUẨN JSON HỆ THỐNG ===",
+            SYSTEM_JSON_CONTRACT
+        ].filter(Boolean).join("\n\n");
+
+        parts.push({ text: fullPrompt });
+
+        for (let i = 0; i < inputItems.length; i++) {
+            const item = inputItems[i];
+            if (item.kind === "pdf") {
+                const f = item.file;
+                log(`📎 Đang đóng gói PDF #${i + 1}: ${f.name} (${(f.size / 1024 / 1024).toFixed(2)} MB)...`);
+                parts.push({ text: `\n--- TÀI LIỆU PDF #${i + 1} (Đặt nguồn là No${i + 1}): ${f.name} ---` });
+                if (f.size <= 14 * 1024 * 1024) {
+                    const b64 = arrayBufferToBase64(await f.arrayBuffer());
+                    parts.push({ inline_data: { mime_type: "application/pdf", data: b64 } });
+                } else {
+                    log(`☁️ File PDF lớn >14MB, đang tải lên Gemini File API...`);
+                    const fileUri = await uploadFileToGeminiFilesApi(apiKey, f, "application/pdf");
+                    parts.push({ file_data: { mime_type: "application/pdf", file_uri: fileUri } });
+                }
+            } else if (item.kind === "docx") {
+                const d = item.docxPayload;
+                log(`📘 Đang đóng gói Word #${i + 1}: ${d.fileName} (${d.mediaList.length} ảnh gốc)...`);
+                parts.push({ text: `\n--- TÀI LIỆU WORD #${i + 1} (Đặt nguồn là No${i + 1}): ${d.fileName} ---\n${d.aiText}` });
+                for (let mIdx = 0; mIdx < d.mediaList.length; mIdx++) {
+                    const m = d.mediaList[mIdx];
+                    parts.push({ text: `Hình đính kèm ${m.tag}:` });
+                    parts.push({ inline_data: { mime_type: m.mime, data: m.base64 } });
+                }
+            }
+        }
+
+        log(`🚀 Đang gửi yêu cầu tới Google AI Studio (${model})... Thầy vui lòng đợi AI đọc đề và giải chi tiết...`);
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const res = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal,
+            body: JSON.stringify({
+                contents: [{ role: "user", parts }],
+                generationConfig: {
+                    temperature: 0.15,
+                    maxOutputTokens: 65536
+                }
+            })
+        });
+
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+            const msg = (data && data.error && data.error.message) || `Lỗi Google AI Studio HTTP ${res.status}`;
+            throw new Error(msg);
+        }
+
+        const cand = data && data.candidates && data.candidates[0];
+        const finishReason = cand && cand.finishReason;
+        const outText = cand && cand.content && Array.isArray(cand.content.parts)
+            ? cand.content.parts.map(p => p.text || "").join("\n")
+            : "";
+
+        if (!outText) {
+            throw new Error(`AI không trả về dữ liệu (finishReason: ${finishReason || "unknown"})`);
+        }
+        if (finishReason === "MAX_TOKENS") {
+            log("⚠️ Cảnh báo: AI đạt giới hạn độ dài trả lời (MAX_TOKENS). Nếu bị thiếu câu cuối, thầy chia đề làm 2 đợt ngắn hơn nhé.");
+        }
+
+        log("📦 Đang phân tích & chuẩn hóa JSON từ phản hồi AI...");
+        return parseAiResponseToExamObject(outText);
+    }
+
+    global.GoogleAiStudioEngine = {
+        DEFAULT_MODELS,
+        SYSTEM_JSON_CONTRACT,
+        getSavedApiKey,
+        saveApiKey,
+        getSavedModel,
+        saveModel,
+        getPromptLibrary,
+        savePromptLibrary,
+        getActivePromptId,
+        setActivePromptId,
+        savePromptEntry,
+        deletePromptEntry,
+        extractPromptTextFromDocx,
+        extractDocxExamPayloadForAi,
+        fetchModelsFromApiKey,
+        testApiKey,
+        parseAiResponseToExamObject,
+        runGeminiOnExamFiles
+    };
+})(window);

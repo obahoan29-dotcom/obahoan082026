@@ -1,0 +1,627 @@
+// =============================================================================
+// FILE: bo-loc-va-cat-anh-de-thi.js
+// LÕI HIỂN THỊ FILE GỐC (PDF / WORD) + CẮT ẢNH TỰ ĐỘNG (AutoPdfSmartEngine)
+// + KHOANH TAY / COPY ẢNH WORD / DÁN CTRL+V / XÓA ẢNH
+// + UP CLOUDINARY + GOOGLE DRIVE + XUẤT JSON/.JS + NẠP KHO / LỚP
+// =============================================================================
+
+(function (global) {
+    "use strict";
+
+    const DEFAULT_CLOUDINARY_CLOUD_NAME = (typeof CLOUDINARY_CLOUD_NAME !== "undefined" && CLOUDINARY_CLOUD_NAME) ? CLOUDINARY_CLOUD_NAME : "e8subgsp";
+    const DEFAULT_CLOUDINARY_UPLOAD_PRESET = (typeof CLOUDINARY_UPLOAD_PRESET !== "undefined" && CLOUDINARY_UPLOAD_PRESET) ? CLOUDINARY_UPLOAD_PRESET : "web_thi_toan_cloudinary041226";
+    const CFG_GAS = (typeof GOOGLE_DRIVE_UPLOAD_GAS_URL !== "undefined" && GOOGLE_DRIVE_UPLOAD_GAS_URL) ? GOOGLE_DRIVE_UPLOAD_GAS_URL : "https://script.google.com/macros/s/AKfycbw7FcB-bU6IsHquCwbNeBsJ_ysoPDm-220dnQirzyHYwHwRmHcuxU-5WHogLpExHJMm/exec";
+    const CFG_SUPA_URL = (typeof SUPABASE_URL !== "undefined" && SUPABASE_URL) ? SUPABASE_URL : "https://vvjstcftecorvmepdkbi.supabase.co";
+    const CFG_SUPA_KEY = (typeof SUPABASE_ANON_KEY !== "undefined" && SUPABASE_ANON_KEY) ? SUPABASE_ANON_KEY : "sb_publishable_pLAoa3B4c6Z0N19kbLA9NA_3_npZyaC";
+    const RENDER_SCALE = 2.0;
+
+    function escHtml(s) { return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+    function escAttr(s) { return escHtml(s).replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
+    function escJsArg(s) { return String(s ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'"); }
+
+    function getSupa() {
+        if (typeof getSupabaseClient === "function" && getSupabaseClient()) return getSupabaseClient();
+        return window.supabase.createClient(CFG_SUPA_URL, CFG_SUPA_KEY);
+    }
+
+    function getCloudinaryConfig() {
+        try {
+            const raw = localStorage.getItem("autopdf_custom_cloudinary_cfg");
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && parsed.cloudName && parsed.uploadPreset) {
+                    return { cloudName: String(parsed.cloudName).trim(), uploadPreset: String(parsed.uploadPreset).trim() };
+                }
+            }
+        } catch (e) {}
+        return { cloudName: DEFAULT_CLOUDINARY_CLOUD_NAME, uploadPreset: DEFAULT_CLOUDINARY_UPLOAD_PRESET };
+    }
+
+    function configureCloudinarySettings(onStatus) {
+        const cur = getCloudinaryConfig();
+        const newCloud = prompt("☁️ Nhập Cloud Name Cloudinary (Cancel để giữ nguyên):", cur.cloudName);
+        if (newCloud === null) return;
+        const newPreset = prompt("⚙️ Nhập Upload Preset (chế độ Unsigned):", cur.uploadPreset);
+        if (newPreset === null) return;
+        const cName = newCloud.trim();
+        const uPreset = newPreset.trim();
+        try {
+            if (!cName || !uPreset || (cName === DEFAULT_CLOUDINARY_CLOUD_NAME && uPreset === DEFAULT_CLOUDINARY_UPLOAD_PRESET)) {
+                localStorage.removeItem("autopdf_custom_cloudinary_cfg");
+                if (onStatus) onStatus(`☁️ Đang dùng Cloudinary mặc định: ${DEFAULT_CLOUDINARY_CLOUD_NAME}`);
+            } else {
+                localStorage.setItem("autopdf_custom_cloudinary_cfg", JSON.stringify({ cloudName: cName, uploadPreset: uPreset }));
+                if (onStatus) onStatus(`☁️ Đã lưu cấu hình Cloudinary mới: ${cName} / ${uPreset}`);
+            }
+        } catch (e) {}
+    }
+
+    // =========================================================================
+    // CHUẨN HÓA BẢNG BIỂU ĐẸP (HTML TABLE / MARKDOWN / LATEX TABULAR)
+    // =========================================================================
+    function convertMarkdownTablesToHtml(text) {
+        if (!text || !text.includes("|")) return text;
+        const lines = String(text).split(/\r?\n/);
+        const out = [];
+        let i = 0;
+        const parseRow = (ln) => {
+            let t = ln.trim();
+            if (t.startsWith("|")) t = t.slice(1);
+            if (t.endsWith("|")) t = t.slice(0, -1);
+            return t.split("|").map(c => c.trim());
+        };
+        const isSep = (ln) => {
+            const t = ln.trim();
+            return t.includes("|") && t.includes("-") && /^[\|\s:\-]+$/.test(t) && parseRow(t).every(c => /^:?-{2,}:?$/.test(c) || c === "");
+        };
+        while (i < lines.length) {
+            if (i + 1 < lines.length && lines[i].includes("|") && isSep(lines[i + 1])) {
+                const headers = parseRow(lines[i]);
+                const body = [];
+                let j = i + 2;
+                while (j < lines.length && lines[j].includes("|") && !isSep(lines[j])) { body.push(parseRow(lines[j])); j++; }
+                let html = `<div class="qb-table-scroll"><table class="qb-data-table"><tr>`;
+                headers.forEach((h, cIdx) => { html += `<th${cIdx === 0 ? ' class="qb-row-label"' : ""}>${h}</th>`; });
+                html += `</tr>`;
+                body.forEach(r => {
+                    html += `<tr>`;
+                    for (let cIdx = 0; cIdx < headers.length; cIdx++) {
+                        const v = r[cIdx] !== undefined ? r[cIdx] : "";
+                        html += cIdx === 0 ? `<th class="qb-row-label">${v}</th>` : `<td>${v}</td>`;
+                    }
+                    html += `</tr>`;
+                });
+                html += `</table></div>`;
+                out.push(html);
+                i = j;
+                continue;
+            }
+            out.push(lines[i]);
+            i++;
+        }
+        return out.join("\n");
+    }
+
+    function normalizeExamQuestionTables(q) {
+        if (!q || typeof q !== "object") return false;
+        if (typeof q.question === "string" && q.question.trim()) {
+            const tokens = [];
+            let s = q.question.replace(/<div[^>]*class=["'][^"']*qb-table-scroll[^"']*["'][^>]*>\s*<table[\s\S]*?<\/table>\s*<\/div>|<table[\s\S]*?<\/table>/gi, (m) => {
+                let tbl = m;
+                if (!/qb-data-table/i.test(tbl)) tbl = tbl.replace(/<table\b/i, '<table class="qb-data-table"');
+                if (!/qb-table-scroll/i.test(tbl)) tbl = `<div class="qb-table-scroll">${tbl}</div>`;
+                const tok = `__EX_TBL_${tokens.length}__`;
+                tokens.push(tbl);
+                return tok;
+            });
+            s = convertMarkdownTablesToHtml(s);
+            q.question = s.replace(/__EX_TBL_(\d+)__/g, (_, i) => tokens[Number(i)] || "");
+            const hasTable = /<table\b/i.test(q.question);
+            q._hasAutoTable = hasTable;
+            return hasTable;
+        }
+        return false;
+    }
+
+    // =========================================================================
+    // PHÂN TÍCH ĐỊA CHỈ CÂU HỎI ĐỂ KHỚP CHUẨN VỚI AutoPdfSmartEngine
+    // =========================================================================
+    function stripEditorTags(text) {
+        return String(text || "")
+            .replace(/<[^>]+>/g, " ")
+            .replace(/\[\s*CÂU NÀY[^\]]*\]/gi, " ")
+            .replace(/\[\s*HÌNH[^\]]*\]/gi, " ")
+            .replace(/\*\*([^*]+)\*\*/g, "$1")
+            .replace(/\s+/g, " ")
+            .trim();
+    }
+
+    function parseQuestionAddressInfo(q, imgKey) {
+        const rawQ = String((q && q.question) || "");
+        const lines = rawQ.split(/\r?\n/);
+        const firstLine = lines[0] || "";
+        const hasCommentHeader = /^\s*\/\//.test(firstLine);
+        const commentText = hasCommentHeader ? firstLine.replace(/^\s*\/\/\s*/, "").trim() : "";
+
+        const noM = commentText.match(/\b(No\s*\d+)\b/i) || String(imgKey || "").match(/^no(\d+)_/i);
+        const noLabel = noM ? (noM[1].toLowerCase().startsWith("no") ? noM[1].replace(/\s+/g, "") : `No${noM[1]}`) : "";
+        const deM = commentText.match(/\b(Đề\s*\d+)\b/i);
+        const deLabel = deM ? deM[1].replace(/\s+/g, " ") : "";
+
+        const phanM = commentText.match(/\b(PHẦN\s*[IVX0-9]+)\b/i) || String(imgKey || "").match(/_p(\d+)_/i);
+        let phanLabel = "";
+        if (phanM) {
+            phanLabel = (/^p/i.test(phanM[0]) && !/phần/i.test(phanM[0])) ? `Phần ${phanM[1]}` : phanM[1].replace(/PHẦN/i, "Phần").replace(/\s+/g, " ");
+        } else if (q && q.part) {
+            phanLabel = `Phần ${q.part}`;
+        }
+
+        const trangM = commentText.match(/\bTRANG\s*(\d+)\b/i) || rawQ.match(/\bTrang\s*(\d+)\b/i);
+        const trangNum = trangM ? parseInt(trangM[1], 10) : null;
+        const cauM = commentText.match(/\bCÂU\s*(\d+)\b/i) || String(imgKey || "").match(/_c(\d+)/i) || rawQ.match(/\bCâu\s*(\d+)\b/i);
+        const cauNum = cauM ? parseInt(cauM[1], 10) : null;
+
+        const parts = [];
+        if (noLabel && deLabel) parts.push(`${noLabel} - ${deLabel}`);
+        else if (noLabel) parts.push(noLabel);
+        else if (deLabel) parts.push(deLabel);
+        if (phanLabel) parts.push(phanLabel);
+        if (trangNum !== null) parts.push(`Trang ${trangNum}`);
+        if (cauNum !== null) parts.push(`Câu ${cauNum}`);
+
+        const bodyText = hasCommentHeader ? lines.slice(1).join("\n").trim() : rawQ.trim();
+        return {
+            addressText: parts.join(" • "),
+            trangNum,
+            cauNum,
+            bodyText: bodyText || rawQ.trim(),
+            cleanMatchText: stripEditorTags(bodyText || rawQ),
+            commentText
+        };
+    }
+
+    function getQuestionPartNum(q) {
+        if (!q) return 1;
+        if (q.part === 4 || q.isPart4 === true || q.type === "essay" || q.type === "part4") return 4;
+        if (q.part === 2 || q.type === "true_false" || Array.isArray(q.statements)) return 2;
+        if (q.part === 3 || q.type === "short_answer") return 3;
+        return parseInt(q.part, 10) || 1;
+    }
+
+    // =========================================================================
+    // RENDER & QUẢN LÝ FILE GỐC (PDF / WORD) BÊN CỘT PHẢI
+    // =========================================================================
+    async function renderPdfFilesToViewer(files, state, callbacks) {
+        const { viewerEl, onAttachManualCrop, onStatus } = callbacks;
+        const pdfFiles = Array.from(files || []).filter(f => f && /\.pdf$/i.test(f.name));
+        if (!pdfFiles.length) return;
+
+        for (let fIdx = 0; fIdx < pdfFiles.length; fIdx++) {
+            const file = pdfFiles[fIdx];
+            if (state.pdfDocs.some(d => d.fileName === file.name && d.fileSize === file.size)) continue;
+
+            const pdfId = `pdf_${state.nextPdfUid++}`;
+            const pdfIndex = state.pdfDocs.length;
+            if (onStatus) onStatus(`⏳ Đang nạp PDF #${pdfIndex + 1} (${file.name})...`);
+
+            const buf = await file.arrayBuffer();
+            const pdfDocRef = await pdfjsLib.getDocument({ data: buf }).promise;
+
+            const cardEl = document.createElement("div");
+            cardEl.className = "pdf-doc-card";
+            cardEl.id = `pdf-doc-card-${pdfId}`;
+            cardEl.innerHTML = `
+                <div class="pdf-doc-card-header">
+                    <div class="pdf-doc-card-title">
+                        <span class="pdf-doc-badge">PDF #${pdfIndex + 1}</span>
+                        <span class="pdf-doc-name" title="${escAttr(file.name)}">${escHtml(file.name)}</span>
+                        <span class="pdf-doc-attr-pill">📄 ${pdfDocRef.numPages} trang</span>
+                        <span class="pdf-doc-attr-pill pdf-doc-cuts-pill">✂️ Đã cắt: 0 ảnh</span>
+                    </div>
+                    <div class="pdf-doc-card-actions">
+                        <button type="button" class="pdf-nav-btn btn-pdf-collapse" onclick="togglePdfDocCollapse('${escJsArg(pdfId)}')">🔼 Thu gọn</button>
+                    </div>
+                </div>
+                <div class="pdf-doc-pages-wrap" id="pdf-pages-wrap-${pdfId}"></div>`;
+            viewerEl.appendChild(cardEl);
+
+            const pagesWrap = document.getElementById(`pdf-pages-wrap-${pdfId}`);
+            const pages = [];
+            const docEntry = { pdfId, pdfIndex, fileName: file.name, fileSize: file.size, numPages: pdfDocRef.numPages, collapsed: false, cardEl, pages, anchors: null };
+            state.pdfDocs.push(docEntry);
+            if (!state.currentVisiblePdfId) { state.currentVisiblePdfId = pdfId; state.currentVisiblePdfPage = 1; }
+
+            for (let p = 1; p <= pdfDocRef.numPages; p++) {
+                if (onStatus) onStatus(`⏳ Đang render PDF #${pdfIndex + 1}: Trang ${p}/${pdfDocRef.numPages}...`);
+                const page = await pdfDocRef.getPage(p);
+                const viewport = page.getViewport({ scale: RENDER_SCALE });
+                const wrap = document.createElement("div");
+                wrap.className = "page-wrap";
+                wrap.id = `pdf-page-${pdfId}-${p}`;
+
+                const pTag = document.createElement("div");
+                pTag.className = "page-num-tag";
+                pTag.textContent = `Trang ${p}/${pdfDocRef.numPages} • PDF #${pdfIndex + 1}`;
+
+                const canvas = document.createElement("canvas");
+                canvas.width = viewport.width;
+                canvas.height = viewport.height;
+
+                const box = document.createElement("div");
+                box.className = "crop-box";
+
+                wrap.appendChild(canvas);
+                wrap.appendChild(pTag);
+                wrap.appendChild(box);
+                pagesWrap.appendChild(wrap);
+
+                await page.render({ canvasContext: canvas.getContext("2d", { willReadFrequently: true }), viewport }).promise;
+                const textContent = await page.getTextContent();
+                const opList = await page.getOperatorList();
+                const visualBoxes = (global.AutoPdfSmartEngine && global.AutoPdfSmartEngine.extractVisualBoxesFromPage)
+                    ? global.AutoPdfSmartEngine.extractVisualBoxesFromPage(opList, viewport, canvas.width, canvas.height)
+                    : [];
+
+                pages.push({
+                    pdfId, pdfIndex, pdfName: file.name, pageNum: p,
+                    wrap, canvas, viewport, textItems: textContent.items || [],
+                    visualBoxes, lines: null, segments: null, textRects: null, printedPage: null
+                });
+                if (onAttachManualCrop) onAttachManualCrop(wrap, canvas, box, docEntry, p);
+                await new Promise(r => setTimeout(r, 0));
+            }
+
+            if (global.AutoPdfSmartEngine && global.AutoPdfSmartEngine.analyzePdfDocument) {
+                global.AutoPdfSmartEngine.analyzePdfDocument(docEntry, RENDER_SCALE);
+            }
+        }
+    }
+
+    // =========================================================================
+    // CHẠY CẮT ẢNH TỰ ĐỘNG CHO ĐỀ AI SINH RA (PDF QUA AutoPdfSmartEngine, WORD TỪ word/media/)
+    // =========================================================================
+    function getQuestionSlotKey(q, idx) {
+        if (q && q.imageKey && String(q.imageKey).trim()) return String(q.imageKey).trim();
+        if (q && q._autoSlotKey) return q._autoSlotKey;
+        const k = `slot_q_${idx + 1}_${(q && q.id !== undefined) ? String(q.id).replace(/[^a-zA-Z0-9_]/g, "") : idx + 1}`;
+        if (q) q._autoSlotKey = k;
+        return k;
+    }
+
+    function ensureQuestionRealImageKey(examObj, q, idx, state) {
+        if (q && q.imageKey && String(q.imageKey).trim()) return String(q.imageKey).trim();
+        let candidate = `img_q_auto_${idx + 1}`, n = 1;
+        while (examObj && examObj.images && Object.prototype.hasOwnProperty.call(examObj.images, candidate)) {
+            candidate = `img_q_auto_${idx + 1}_${n++}`;
+        }
+        const oldKey = getQuestionSlotKey(q, idx);
+        if (q) { q.imageKey = candidate; q._wasAutoGeneratedKey = true; }
+        if (oldKey !== candidate && state) {
+            if (state.croppedBase64Map[oldKey]) { state.croppedBase64Map[candidate] = state.croppedBase64Map[oldKey]; delete state.croppedBase64Map[oldKey]; }
+            if (state.matchedPageMap[oldKey]) { state.matchedPageMap[candidate] = state.matchedPageMap[oldKey]; delete state.matchedPageMap[oldKey]; }
+            if (state.autoStatusNoteMap[oldKey]) { state.autoStatusNoteMap[candidate] = state.autoStatusNoteMap[oldKey]; delete state.autoStatusNoteMap[oldKey]; }
+            if (state.dismissedWarnKeys.has(oldKey)) { state.dismissedWarnKeys.delete(oldKey); state.dismissedWarnKeys.add(candidate); }
+            if (state.activeKey === oldKey) state.activeKey = candidate;
+        }
+        return candidate;
+    }
+
+    function cropAndSaveSlot(state, slotKey, sourceCanvas, x, y, w, h, meta = {}, isManual = false) {
+        const cw = Math.max(1, Math.round(w)), ch = Math.max(1, Math.round(h));
+        const c = document.createElement("canvas");
+        c.width = cw; c.height = ch;
+        c.getContext("2d").drawImage(sourceCanvas, x, y, w, h, 0, 0, cw, ch);
+        const dataUrl = c.toDataURL("image/png");
+        state.croppedBase64Map[slotKey] = {
+            base64: dataUrl.split(",")[1], dataUrl,
+            pdfId: meta.pdfId || "", pdfIndex: meta.pdfIndex ?? 0, pdfName: meta.pdfName || "",
+            pageNum: meta.pageNum || 1, anchorPageNum: meta.anchorPageNum || meta.pageNum || 1,
+            isCrossPage: Boolean(meta.isCrossPage), yTop: meta.yTop ?? y,
+            width: cw, height: ch, uploaded: false, errMsg: "", cloudErr: "", isManual
+        };
+        delete state.autoStatusNoteMap[slotKey];
+        state.dismissedWarnKeys.delete(slotKey);
+    }
+
+    function runAutoExtractImagesOnState(state) {
+        const { examObj, pdfDocs, wordPayloads } = state;
+        if (!examObj || !Array.isArray(examObj.questions)) return { matchedCount: 0, warningCount: 0 };
+
+        let matchedCount = 0;
+        let warningCount = 0;
+        state.autoStatusNoteMap = {};
+
+        // 1. Nếu có PDF gốc -> chạy AutoPdfSmartEngine cắt chuẩn như Chức năng 1
+        if (pdfDocs.length > 0 && global.AutoPdfSmartEngine) {
+            document.querySelectorAll('.auto-rect:not([data-manual="1"])').forEach(el => el.remove());
+
+            examObj.questions.forEach((q, idx) => {
+                const k = getQuestionSlotKey(q, idx);
+                const c = state.croppedBase64Map[k];
+                if (c && !c.isManual && !c.uploaded) delete state.croppedBase64Map[k];
+            });
+
+            const res = global.AutoPdfSmartEngine.runSmartMultiPdfAutoExtract({
+                pdfDocs, examObj, parseQuestionAddressInfo, renderScale: RENDER_SCALE
+            });
+
+            examObj.questions.forEach((q, idx) => {
+                const slotKey = getQuestionSlotKey(q, idx);
+                if (state.croppedBase64Map[slotKey] && (state.croppedBase64Map[slotKey].isManual || state.croppedBase64Map[slotKey].uploaded)) return;
+
+                const r = res.resultsByQIdx[idx];
+                const warnMsg = res.warningsByQIdx[idx];
+
+                if (r && r.matched) {
+                    state.matchedPageMap[slotKey] = {
+                        pdfId: r.pdfId, pdfIndex: r.pdfIndex, pdfName: r.pdfName,
+                        pageNum: r.pageNum, yTop: r.anchorYTop || r.yTop || 0, qNum: r.qNum
+                    };
+                }
+                if (r && r.cropped && r.rect && r.rec) {
+                    const realKey = ensureQuestionRealImageKey(examObj, q, idx, state);
+                    cropAndSaveSlot(state, realKey, r.rec.canvas, r.rect.x, r.rect.y, r.rect.w, r.rect.h, {
+                        pdfId: r.pdfId, pdfIndex: r.pdfIndex, pdfName: r.pdfName,
+                        pageNum: r.pageNum, anchorPageNum: r.anchorPageNum, isCrossPage: r.isCrossPage, yTop: r.rect.y
+                    }, false);
+
+                    const rectDiv = document.createElement("div");
+                    rectDiv.className = "auto-rect" + (realKey === state.activeKey ? " is-highlighted" : "");
+                    rectDiv.dataset.key = realKey;
+                    rectDiv.style.left = r.rect.x + "px"; rectDiv.style.top = r.rect.y + "px";
+                    rectDiv.style.width = r.rect.w + "px"; rectDiv.style.height = r.rect.h + "px";
+                    rectDiv.innerHTML = `<span class="auto-rect-lbl">${escHtml(realKey)}${r.isCrossPage ? " (vắt trang)" : ""}</span>`;
+                    r.rec.wrap.appendChild(rectDiv);
+                    matchedCount++;
+                } else if (warnMsg) {
+                    state.autoStatusNoteMap[slotKey] = warnMsg;
+                    if (!state.dismissedWarnKeys.has(slotKey)) warningCount++;
+                }
+            });
+        }
+
+        // 2. Nếu có Word gốc -> tự gán ảnh gốc word/media cho các câu cần ảnh mà chưa có ảnh cắt từ PDF
+        if (wordPayloads && wordPayloads.length > 0) {
+            const allMedia = wordPayloads.flatMap(w => w.mediaList || []);
+            if (allMedia.length > 0) {
+                let mediaCursor = 0;
+                examObj.questions.forEach((q, idx) => {
+                    const slotKey = getQuestionSlotKey(q, idx);
+                    if (state.croppedBase64Map[slotKey]) return;
+                    const addr = parseQuestionAddressInfo(q, slotKey);
+                    const needsImg = (global.AutoPdfSmartEngine && global.AutoPdfSmartEngine.detectQuestionNeedsImage)
+                        ? global.AutoPdfSmartEngine.detectQuestionNeedsImage(q, addr)
+                        : Boolean(q.needsImage || (q.imageKey && !q._wasAutoGeneratedKey));
+                    if (!needsImg) return;
+
+                    // Tìm xem trong thân câu AI có nhắc [ẢNH_k] không, nếu không lấy tuần tự
+                    const mTag = String(q.question || "").match(/\[ẢNH_(\d+)/i);
+                    let pickedMedia = mTag ? allMedia[parseInt(mTag[1], 10) - 1] : null;
+                    if (!pickedMedia && mediaCursor < allMedia.length) {
+                        pickedMedia = allMedia[mediaCursor++];
+                    }
+                    if (pickedMedia) {
+                        const realKey = ensureQuestionRealImageKey(examObj, q, idx, state);
+                        state.croppedBase64Map[realKey] = {
+                            base64: pickedMedia.base64, dataUrl: pickedMedia.dataUrl,
+                            pdfId: "", pdfIndex: 0, pdfName: `Word (${pickedMedia.filename})`,
+                            pageNum: 1, anchorPageNum: 1, width: 480, height: 300,
+                            uploaded: false, errMsg: "", cloudErr: "", isManual: false
+                        };
+                        matchedCount++;
+                    } else {
+                        state.autoStatusNoteMap[slotKey] = "Câu cần ảnh nhưng chưa khớp tự động từ Word — Bấm vào ảnh bên cột phải để lấy hoặc nhấn Ctrl+V.";
+                        warningCount++;
+                    }
+                });
+            }
+        }
+
+        return { matchedCount, warningCount };
+    }
+
+    // =========================================================================
+    // UPLOAD CLOUDINARY + GOOGLE DRIVE (GIỮ NGUYÊN 100% CHUẨN MỤC 1)
+    // =========================================================================
+    function base64ToPngBlob(base64Data) {
+        const bin = atob(base64Data);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        return new Blob([arr], { type: "image/png" });
+    }
+
+    async function uploadToCloudinaryWithRetry(imgKey, base64Data) {
+        const { cloudName, uploadPreset } = getCloudinaryConfig();
+        let lastErr = "";
+        const pngBlob = base64ToPngBlob(base64Data);
+        const fullDataUri = "data:image/png;base64," + base64Data;
+        const endpoint = `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`;
+
+        for (let attempt = 1; attempt <= 2; attempt++) {
+            const controller = new AbortController();
+            const timer = setTimeout(() => { try { controller.abort(); } catch (e) {} }, 20000);
+            try {
+                const fd = new FormData();
+                fd.append("upload_preset", uploadPreset);
+                if (attempt === 1) fd.append("file", pngBlob, `${imgKey}.png`);
+                else fd.append("file", fullDataUri);
+                const res = await fetch(endpoint, { method: "POST", body: fd, signal: controller.signal });
+                clearTimeout(timer);
+                const rawText = await res.text();
+                let json = null;
+                try { json = JSON.parse(rawText); } catch (e) {}
+                if (res.ok && json && (json.secure_url || json.url)) return { url: json.secure_url || json.url, error: "" };
+                lastErr = (json && json.error && json.error.message) ? `HTTP ${res.status}: ${json.error.message}` : `HTTP ${res.status}`;
+            } catch (e) {
+                clearTimeout(timer);
+                lastErr = e && e.name === "AbortError" ? "Quá thời gian kết nối Cloudinary" : (e && e.message) || "Lỗi Cloudinary";
+            }
+            if (attempt < 2) await new Promise(r => setTimeout(r, 600));
+        }
+        return { url: "", error: lastErr || "Cloudinary từ chối" };
+    }
+
+    async function uploadSingleToCloudAndDrive(state, slotKey, base64Data, skipDriveIfExists = false) {
+        const { examObj, backupMeta } = state;
+        let realKey = slotKey;
+        const qIdx = examObj.questions.findIndex((q, i) => getQuestionSlotKey(q, i) === slotKey || q.imageKey === slotKey);
+        if (qIdx !== -1) realKey = ensureQuestionRealImageKey(examObj, examObj.questions[qIdx], qIdx, state);
+
+        const cloudRes = await uploadToCloudinaryWithRetry(realKey, base64Data);
+        let driveRes = null, driveErr = "";
+        const oldBk = backupMeta[realKey];
+
+        if (skipDriveIfExists && oldBk && oldBk.driveDirectUrl) {
+            driveRes = { fileId: oldBk.driveFileId || "", directUrl: oldBk.driveDirectUrl, fileUrl: oldBk.driveFileUrl || "", folderPath: oldBk.drivePath || "", filename: `${realKey}.png` };
+        } else {
+            const folderSlug = (examObj.maDe || examObj.title || "De_Thi").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 60);
+            for (let attempt = 1; attempt <= 3; attempt++) {
+                try {
+                    const res = await fetch(CFG_GAS, {
+                        method: "POST",
+                        headers: { "Content-Type": "text/plain;charset=utf-8" },
+                        body: JSON.stringify({
+                            action: "uploadQuestionImageBackup",
+                            path: `KHO_TAI_LIEU_PDF_WORD_ANH_VIDEO/Kho_anh_de_thi/${folderSlug}`,
+                            filename: `${realKey}.png`,
+                            mimeType: "image/png",
+                            base64: base64Data,
+                            description: `GAIS ${realKey} - ${examObj.title || ""}`
+                        })
+                    });
+                    const json = await res.json();
+                    if (json && json.status === "success") { driveRes = json; break; }
+                    driveErr = (json && json.message) || "GAS busy";
+                } catch (e) { driveErr = e.message; }
+                await new Promise(r => setTimeout(r, 900 * attempt));
+            }
+        }
+
+        const primaryUrl = cloudRes.url || (driveRes && driveRes.directUrl) || "";
+        if (!primaryUrl) {
+            return { ok: false, finalKey: realKey, cloudUrl: "", cloudErr: cloudRes.error, error: `Cloudinary(${cloudRes.error}) | Drive(${driveErr})` };
+        }
+
+        examObj.images[realKey] = primaryUrl;
+        backupMeta[realKey] = {
+            cloudinaryUrl: cloudRes.url, cloudErr: cloudRes.url ? "" : cloudRes.error,
+            driveFileId: driveRes ? driveRes.fileId : "", driveDirectUrl: driveRes ? driveRes.directUrl : "",
+            driveFileUrl: driveRes ? driveRes.fileUrl : "", drivePath: driveRes ? driveRes.folderPath : ""
+        };
+        examObj.imagesBackup = backupMeta;
+
+        examObj.questions.forEach(q => {
+            if (q.imageKey === realKey) {
+                q.imageUrl = primaryUrl;
+                if (cloudRes.url) q.imageCloudinaryUrl = cloudRes.url;
+                else delete q.imageCloudinaryUrl;
+                if (driveRes) {
+                    q.imageBackupUrl = driveRes.directUrl;
+                    q.imageDriveFileId = driveRes.fileId;
+                    q.imageDriveUrl = driveRes.fileUrl;
+                    q.imageDrivePath = driveRes.folderPath;
+                    q.imageDriveFilename = driveRes.filename;
+                }
+            }
+        });
+        return { ok: true, finalKey: realKey, cloudUrl: cloudRes.url, cloudErr: cloudRes.error };
+    }
+
+    function sanitizeExamForOutput(state) {
+        const { examObj } = state;
+        const cleanImages = {};
+        for (const k in (examObj.images || {})) {
+            const u = String(examObj.images[k] || "").trim();
+            if (u && !u.includes("placeholder")) cleanImages[k] = u;
+        }
+        const cleanQuestions = (examObj.questions || []).map(q => {
+            const copy = JSON.parse(JSON.stringify(q));
+            delete copy._hasAutoTable;
+            delete copy._autoSlotKey;
+            delete copy._wasAutoGeneratedKey;
+            normalizeExamQuestionTables(copy);
+            delete copy._hasAutoTable;
+            if (copy.imageUrl && copy.imageUrl.includes("placeholder")) copy.imageUrl = "";
+            if (!copy.imageUrl && copy.imageKey && cleanImages[copy.imageKey]) copy.imageUrl = cleanImages[copy.imageKey];
+            return copy;
+        });
+        return { cleanImages, cleanQuestions };
+    }
+
+    function buildOutputExamObj(state) {
+        const { examObj, backupMeta } = state;
+        const { cleanImages, cleanQuestions } = sanitizeExamForOutput(state);
+        return {
+            ...examObj,
+            maDe: examObj.maDe || examObj.made || "101",
+            title: examObj.title || "ĐỀ THI",
+            password: examObj.password || "",
+            timeLimitMinutes: parseInt(examObj.timeLimitMinutes, 10) || 90,
+            examStartTimeStr: examObj.examStartTimeStr || null,
+            examEndTimeStr: examObj.examEndTimeStr || null,
+            images: cleanImages,
+            imagesBackup: backupMeta,
+            questions: cleanQuestions
+        };
+    }
+
+    async function publishExamToClassSupabase(state, cat) {
+        const { examObj } = state;
+        const { cleanImages, cleanQuestions } = sanitizeExamForOutput(state);
+        const client = getSupa();
+        const quizId = "quiz_" + Date.now();
+        const mins = parseInt(examObj.timeLimitMinutes, 10) || 90;
+
+        const { error: qErr } = await client.from("quizzes").insert([{
+            id: quizId,
+            title: examObj.title,
+            made: examObj.maDe || examObj.made || "101",
+            time_limit_minutes: mins,
+            exam_start_time: examObj.examStartTimeStr || null,
+            exam_end_time: examObj.examEndTimeStr || null,
+            images: cleanImages,
+            questions: cleanQuestions,
+            scoring_config: { mode: "option1" }
+        }]);
+        if (qErr) throw qErr;
+
+        const { error: lErr } = await client.from("custom_links").insert([{
+            id: quizId,
+            category_id: cat,
+            title: examObj.title,
+            date: new Date().toLocaleDateString("vi-VN"),
+            url: `./thi.html?id=${quizId}&cat=${encodeURIComponent(cat)}`,
+            badge_text: "HOT", is_hot: true, is_doc: false,
+            avatar: "https://cdn-icons-png.flaticon.com/512/3771/3771417.png",
+            timestamp: Date.now(),
+            is_shuffled: true, allow_free: true,
+            time_limit_minutes: mins,
+            exam_start_time_str: examObj.examStartTimeStr || null,
+            exam_end_time_str: examObj.examEndTimeStr || null,
+            scoring_config: { mode: "option1" }
+        }]);
+        if (lErr) throw lErr;
+
+        return { quizId, count: cleanQuestions.length, imgCount: Object.keys(cleanImages).length };
+    }
+
+    global.ExamMediaCropModule = {
+        RENDER_SCALE,
+        escHtml,
+        escAttr,
+        escJsArg,
+        getCloudinaryConfig,
+        configureCloudinarySettings,
+        normalizeExamQuestionTables,
+        parseQuestionAddressInfo,
+        getQuestionPartNum,
+        renderPdfFilesToViewer,
+        getQuestionSlotKey,
+        ensureQuestionRealImageKey,
+        cropAndSaveSlot,
+        runAutoExtractImagesOnState,
+        uploadSingleToCloudAndDrive,
+        buildOutputExamObj,
+        publishExamToClassSupabase
+    };
+})(window);

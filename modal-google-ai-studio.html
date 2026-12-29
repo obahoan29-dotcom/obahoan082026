@@ -1,0 +1,1483 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Google AI Studio API -> Sinh JSON &amp; Cắt ảnh tự động</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="app-config.js" onerror="console.log('Dùng cấu hình nhúng sẵn')"></script>
+    <script src="auto-pdf-smart-engine.js"></script>
+    <script src="xu-ly-google-ai-studio.js"></script>
+    <script src="bo-loc-va-cat-anh-de-thi.js"></script>
+    <script>
+        window.MathJax = {
+            tex: {
+                inlineMath: [['$', '$'], ['\\(', '\\)']],
+                displayMath: [['$$', '$$'], ['\\[', '\\]']],
+                processEscapes: true
+            },
+            svg: { fontCache: 'global' },
+            startup: { typeset: false }
+        };
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js" async></script>
+    <style>
+        * { box-sizing: border-box; font-family: 'Segoe UI', Arial, sans-serif; }
+        body { margin: 0; background: #f1f5f9; color: #0f172a; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+        .topbar { background: #0f172a; color: #fff; padding: 8px 12px; display: flex; align-items: center; gap: 6px; border-bottom: 2px solid #10b981; flex-wrap: wrap; }
+        .btn { padding: 7px 11px; border-radius: 8px; border: none; font-weight: 800; font-size: 12px; cursor: pointer; color: #fff; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; transition: 0.15s; }
+        .btn:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-1px); }
+        .btn:active:not(:disabled) { transform: translateY(1px) scale(0.98); }
+        .btn-blue { background: #0284c7; }
+        .btn-sky { background: #0ea5e9; }
+        .btn-purple { background: #7c3aed; }
+        .btn-amber { background: #d97706; }
+        .btn-teal { background: #0d9488; }
+        .btn-green { background: #10b981; }
+        .btn-slate { background: #334155; border: 1px solid #64748b; }
+        .btn-red { background: #dc2626; }
+        .btn-orange { background: linear-gradient(135deg, #f97316, #ea580c); box-shadow: 0 2px 8px rgba(234,88,12,0.35); }
+        .btn-ai-run { background: linear-gradient(135deg, #8b5cf6, #ec4899); box-shadow: 0 2px 10px rgba(139,92,246,0.45); }
+        .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+        .view-switch-pill { display: inline-flex; background: #1e293b; border: 1.5px solid #475569; border-radius: 9px; padding: 2px; gap: 2px; }
+        .view-switch-btn { border: none; background: transparent; color: #cbd5e1; font-size: 11.5px; font-weight: 800; padding: 5px 10px; border-radius: 7px; cursor: pointer; transition: 0.14s; }
+        .view-switch-btn.active { background: #0284c7; color: #ffffff; box-shadow: 0 2px 6px rgba(2,132,199,0.4); }
+
+        .sel-class { padding: 7px 9px; border-radius: 8px; border: 1.5px solid #38bdf8; font-weight: 800; font-size: 12px; background: #1e293b; color: #fff; max-width: 220px; cursor: pointer; outline: none; }
+        .sel-class optgroup { background: #0f172a; color: #94a3b8; font-style: normal; font-weight: 900; }
+        .sel-class option { background: #1e293b; color: #ffffff; font-weight: 700; }
+
+        .status-strip { background: #1e293b; color: #fde047; padding: 5px 14px; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1.5px solid #334155; flex-shrink: 0; flex-wrap: wrap; }
+        .result-banner { display: none; background: #dcfce7; border-bottom: 2px solid #16a34a; color: #14532d; padding: 8px 14px; font-size: 13px; font-weight: 800; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+        .result-banner.is-error { background: #fee2e2; border-bottom-color: #dc2626; color: #991b1b; }
+
+        /* CHẾ ĐỘ 1: BẢNG ĐIỀU KHIỂN GOOGLE AI STUDIO */
+        .ai-studio-workspace { flex: 1; overflow-y: auto; padding: 14px; display: grid; grid-template-columns: 1.15fr 1fr; gap: 14px; align-items: start; }
+        .ai-studio-workspace.hidden { display: none; }
+        .ai-card { background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 12px; padding: 14px; box-shadow: 0 3px 12px rgba(15,23,42,0.06); display: flex; flex-direction: column; gap: 10px; }
+        .ai-card-title { font-size: 13.5px; font-weight: 900; color: #0f172a; border-bottom: 1.5px solid #e2e8f0; padding-bottom: 7px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+        .ai-field-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+        .ai-input, .ai-select { flex: 1; min-width: 180px; padding: 7px 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 12.5px; font-weight: 700; outline: none; background: #f8fafc; color: #0f172a; }
+        .ai-input:focus, .ai-select:focus { border-color: #0284c7; background: #ffffff; }
+        .ai-textarea { width: 100%; min-height: 210px; padding: 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 12.5px; line-height: 1.5; outline: none; resize: vertical; background: #f8fafc; color: #0f172a; font-family: 'Segoe UI', Arial, sans-serif; }
+        .ai-textarea:focus { border-color: #0284c7; background: #ffffff; }
+        .ai-textarea[readonly] { background: #f1f5f9; color: #334155; cursor: default; }
+        .ai-file-list { display: flex; flex-direction: column; gap: 6px; max-height: 210px; overflow-y: auto; }
+        .ai-file-pill { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #f8fafc; border: 1.2px solid #cbd5e1; border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 700; }
+        .ai-log-box { background: #0f172a; color: #a7f3d0; font-family: Consolas, monospace; font-size: 12px; line-height: 1.5; padding: 10px 12px; border-radius: 8px; min-height: 165px; max-height: 260px; overflow-y: auto; white-space: pre-wrap; }
+
+        /* CHẾ ĐỘ 2: SOI JSON, ẢNH & FILE GỐC (2 CỘT) */
+        .main-split { flex: 1; display: none; overflow: hidden; min-height: 0; }
+        .main-split.active { display: flex; }
+        .left-col { width: 50%; min-width: 340px; background: #f1f5f9; display: flex; flex-direction: column; overflow: hidden; min-height: 0; }
+        .split-resizer { width: 6px; background: #94a3b8; cursor: col-resize; flex-shrink: 0; }
+        .split-resizer:hover, .split-resizer.dragging { background: #0284c7; }
+        .right-col { flex: 1; min-width: 320px; display: flex; flex-direction: column; overflow: hidden; background: #334155; min-height: 0; }
+
+        .left-tabs-header { background: #0f172a; padding: 7px 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1.5px solid #334155; flex-shrink: 0; flex-wrap: wrap; }
+        .left-tabs-pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .left-tab-btn { border: 1.5px solid #475569; background: #1e293b; color: #e2e8f0; padding: 6px 11px; border-radius: 8px; font-size: 12px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+        .left-tab-btn.active { background: linear-gradient(135deg, #0284c7, #2563eb); border-color: #38bdf8; color: #ffffff; }
+
+        .left-preview-pane { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-height: 0; }
+        .left-preview-pane.hidden { display: none; }
+        .sidebar-filter-bar { background: #ffffff; border-bottom: 1.5px solid #cbd5e1; padding: 7px 9px; display: flex; flex-direction: column; gap: 5px; flex-shrink: 0; }
+        .sidebar-summary-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; font-weight: 800; color: #334155; flex-wrap: wrap; }
+        .sidebar-filter-pills { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+        .filter-pill-btn { padding: 3px 8px; border-radius: 999px; border: 1.2px solid #cbd5e1; background: #f8fafc; color: #334155; font-size: 11px; font-weight: 800; cursor: pointer; }
+        .filter-pill-btn.active { background: #0284c7; border-color: #0284c7; color: #ffffff; }
+        .filter-pill-btn.is-warn.active { background: #dc2626; border-color: #dc2626; color: #ffffff; }
+        .filter-pill-btn.is-warn:not(.active).has-warn { background: #fef2f2; border-color: #fca5a5; color: #dc2626; }
+        .sidebar-search-inp { flex: 1; min-width: 110px; padding: 3px 8px; border-radius: 999px; border: 1.2px solid #cbd5e1; font-size: 11px; font-weight: 700; outline: none; background: #f8fafc; }
+        .sidebar { flex: 1; padding: 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-anchor: none; }
+
+        .left-json-pane { flex: 1; display: none; flex-direction: column; overflow: hidden; min-height: 0; background: #0f172a; }
+        .left-json-pane.active { display: flex; }
+        .json-editor-toolbar { background: #1e293b; padding: 7px 10px; border-bottom: 1.5px solid #334155; display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+        .json-dirty-badge { font-size: 11px; font-weight: 800; color: #fbbf24; display: none; }
+        .json-dirty-badge.show { display: inline-block; }
+        .json-raw-textarea { flex: 1; width: 100%; border: none; outline: none; resize: none; background: #0b1120; color: #e2e8f0; font-family: Consolas, 'Courier New', monospace; font-size: 12.5px; line-height: 1.5; padding: 12px; }
+
+        /* THẺ CÂU HỎI */
+        .slot-card { border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 9px 10px; cursor: pointer; background: #ffffff; }
+        .slot-card.cropped { border-color: #f59e0b; border-left: 4px solid #f59e0b; background: #fffbeb; }
+        .slot-card.done { border-color: #22c55e; border-left: 4px solid #16a34a; background: #f0fdf4; }
+        .slot-card.warn-drive { border-color: #f59e0b; border-left: 4px solid #d97706; background: #fffbeb; }
+        .slot-card.warn-missing { border-color: #ef4444; border-left: 4px solid #dc2626; background: #fef2f2; }
+        .slot-card.error { border-color: #ef4444; border-left: 4px solid #b91c1c; background: #fef2f2; }
+        .slot-card.active { border-color: #0284c7 !important; background: #f0f9ff; box-shadow: 0 0 0 2.5px rgba(2,132,199,0.28); }
+        .slot-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; border-bottom: 1px dashed #e2e8f0; padding-bottom: 5px; }
+        .slot-badges-left { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+        .slot-q-badge { background: #0f172a; color: #fde047; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 11px; }
+        .slot-part-badge { font-size: 10.5px; font-weight: 800; color: #059669; border: 1px solid #10b981; padding: 1px 6px; border-radius: 5px; background: #ecfdf5; }
+        .slot-key { font-family: monospace; font-weight: 800; color: #0369a1; font-size: 10.5px; background: #e0f2fe; padding: 1px 5px; border-radius: 4px; }
+        .slot-address-badge { display: inline-flex; align-items: center; gap: 4px; margin-top: 5px; padding: 2px 8px; border-radius: 6px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; font-size: 10.5px; font-weight: 800; }
+        .slot-qbody-qbank { font-size: 12.5px; font-weight: 600; color: #1e293b; margin-top: 6px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+        .qbank-options-preview { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: 6px 0 4px 0; }
+        .qbank-opt-item { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 4px 6px; font-size: 11.5px; font-weight: 600; display: flex; align-items: flex-start; gap: 5px; line-height: 1.3; }
+        .qbank-opt-item.is-correct { background: #dcfce7; border-color: #86efac; color: #15803d; font-weight: 800; }
+        .qbank-opt-circle { width: 18px; height: 18px; border-radius: 50%; background: #e2e8f0; color: #334155; font-size: 10px; font-weight: 900; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .qbank-opt-item.is-correct .qbank-opt-circle { background: #16a34a; color: #fff; }
+        .qbank-tf-box { margin: 5px 0; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 5px 7px; display: flex; flex-direction: column; gap: 3px; }
+        .qbank-tf-row { font-size: 11.5px; display: flex; justify-content: space-between; gap: 8px; }
+        .qbank-short-box { margin: 5px 0; font-size: 11.5px; font-weight: 800; color: #0d9488; background: #f0fdfa; padding: 4px 7px; border-radius: 6px; border: 1px solid #99f6e4; }
+        .qbank-explain-box { font-size: 11px; color: #78350f; background: #fffbeb; padding: 4px 7px; border-radius: 6px; border-left: 3px solid #f59e0b; margin-top: 5px; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
+        .slot-missing-alert { margin-top: 6px; padding: 7px 9px; border-radius: 8px; background: #fee2e2; border: 1.5px solid #ef4444; color: #991b1b; font-size: 11.5px; font-weight: 800; display: flex; flex-direction: column; gap: 5px; }
+        .slot-status { font-size: 11px; font-weight: 700; margin-top: 6px; word-break: break-all; line-height: 1.45; }
+        .slot-url-link { color: #0369a1; text-decoration: underline; font-weight: 800; }
+        .slot-url-link.is-cloud { color: #15803d; }
+        .slot-thumb-wrap { margin-top: 6px; text-align: center; }
+        .slot-thumb { max-width: 100%; max-height: 170px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; display: none; margin: 0 auto; cursor: zoom-in; }
+
+        .mini-btn { padding: 3px 7px; font-size: 10.5px; font-weight: 800; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; color: #1e293b; cursor: pointer; }
+        .mini-btn.is-crop { background: #eff6ff; color: #1d4ed8; border-color: #93c5fd; }
+        .mini-btn.is-paste { background: #f0fdf4; color: #15803d; border-color: #86efac; }
+        .mini-btn.is-del { background: #fef2f2; color: #dc2626; border-color: #fca5a5; }
+
+        .qb-table-scroll { width: 100%; overflow-x: auto; margin: 6px 0; text-align: center; white-space: normal; }
+        table.qb-data-table { border-collapse: collapse; margin: 0 auto; background: #ffffff; font-size: 11px; line-height: 1.3; max-width: 100%; white-space: normal; }
+        table.qb-data-table th, table.qb-data-table td { border: 1px solid #64748b; padding: 4px 7px; text-align: center; vertical-align: middle; white-space: nowrap; }
+        table.qb-data-table th { background: #e0f2fe; color: #0f172a; font-weight: 800; }
+        table.qb-data-table th.qb-row-label, table.qb-data-table td.qb-row-label { background: #f1f5f9; color: #0f172a; font-weight: 800; text-align: left; white-space: normal; }
+
+        /* CỘT PHẢI: FILE GỐC PDF / WORD */
+        .viewer-nav-bar { background: #1e293b; color: #f8fafc; padding: 6px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1.5px solid #475569; flex-shrink: 0; flex-wrap: wrap; }
+        .viewer-nav-group { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 800; flex-wrap: wrap; }
+        .pdf-doc-select { padding: 4px 8px; border-radius: 6px; border: 1.5px solid #38bdf8; background: #0f172a; color: #fde047; font-weight: 800; font-size: 12px; max-width: 210px; outline: none; }
+        .pdf-nav-btn { background: #334155; color: #fff; border: 1px solid #64748b; border-radius: 6px; padding: 4px 9px; font-size: 11.5px; font-weight: 800; cursor: pointer; }
+        .pdf-nav-btn.is-active { background: #ef4444; border-color: #fca5a5; }
+        .pdf-nav-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+        .pdf-page-input { width: 52px; padding: 4px 6px; border-radius: 6px; border: 1.5px solid #38bdf8; background: #0f172a; color: #fde047; font-weight: 900; font-size: 12px; text-align: center; }
+        .active-crop-hint { background: rgba(2, 132, 199, 0.28); border: 1px solid #38bdf8; color: #e0f2fe; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; display: none; align-items: center; gap: 6px; }
+        .active-crop-hint.show { display: inline-flex; }
+
+        .viewer { flex: 1; overflow: auto; padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 16px; background: #334155; position: relative; }
+        .pdf-doc-card { width: 100%; display: flex; flex-direction: column; align-items: center; background: rgba(15, 23, 42, 0.42); border: 2px solid #475569; border-radius: 12px; padding: 0 0 14px 0; }
+        .pdf-doc-card.is-active-doc { border-color: #38bdf8; }
+        .pdf-doc-card-header { width: 100%; background: #0f172a; color: #f8fafc; padding: 8px 14px; border-radius: 10px 10px 0 0; border-bottom: 1.5px solid #475569; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; position: sticky; top: -12px; z-index: 10; }
+        .pdf-doc-card-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .pdf-doc-badge { background: linear-gradient(135deg, #0284c7, #2563eb); color: #ffffff; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 900; }
+        .pdf-doc-name { font-size: 13px; font-weight: 900; color: #fde047; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .pdf-doc-attr-pill { background: #1e293b; border: 1px solid #475569; color: #cbd5e1; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; }
+        .pdf-doc-attr-pill.has-cuts { background: rgba(16, 185, 129, 0.2); border-color: #10b981; color: #6ee7b7; }
+        .pdf-doc-pages-wrap { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 12px 10px 0 10px; }
+        .pdf-doc-card.is-collapsed .pdf-doc-pages-wrap { display: none; }
+
+        .page-wrap { position: relative; background: #fff; box-shadow: 0 10px 30px rgba(0,0,0,0.45); cursor: crosshair; }
+        .page-num-tag { position: absolute; top: 8px; right: 8px; background: rgba(15, 23, 42, 0.82); color: #fde047; font-size: 11px; font-weight: 800; padding: 2px 9px; border-radius: 999px; pointer-events: none; z-index: 4; }
+        .crop-box { position: absolute; border: 2.5px dashed #ef4444; background: rgba(239, 68, 68, 0.16); pointer-events: none; display: none; z-index: 12; }
+        .auto-rect { position: absolute; border: 2px solid #10b981; background: rgba(16, 185, 129, 0.12); pointer-events: none; z-index: 3; }
+        .auto-rect.is-highlighted { border-color: #ef4444; background: rgba(239, 68, 68, 0.14); box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.35); z-index: 4; }
+        .auto-rect-lbl { position: absolute; top: -18px; left: 0; background: #10b981; color: #fff; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+        .auto-rect.is-highlighted .auto-rect-lbl { background: #ef4444; }
+
+        .word-paper-wrap { position: relative; width: 100%; max-width: 820px; background: #ffffff; color: #0f172a; border-radius: 8px; padding: 22px 28px; box-shadow: 0 10px 30px rgba(0,0,0,0.45); line-height: 1.55; font-size: 13.5px; }
+        .word-paper-wrap.is-crop-mode { cursor: crosshair; user-select: none; }
+        .word-p { margin: 0 0 7px 0; white-space: pre-wrap; word-break: break-word; }
+        .word-media-figure { display: inline-flex; flex-direction: column; align-items: center; gap: 5px; margin: 8px 6px; padding: 8px; border: 1.5px dashed #94a3b8; border-radius: 8px; background: #f8fafc; max-width: 100%; }
+        .word-media-figure img { max-width: 100%; max-height: 340px; border-radius: 4px; border: 1px solid #cbd5e1; }
+        .word-copy-img-btn { background: linear-gradient(135deg, #0284c7, #2563eb); color: #fff; border: none; border-radius: 6px; padding: 4px 10px; font-size: 11px; font-weight: 800; cursor: pointer; }
+
+        .thumb-lightbox { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.85); display: none; align-items: center; justify-content: center; z-index: 99999; padding: 20px; }
+        .thumb-lightbox.show { display: flex; }
+        .thumb-lightbox-card { background: #fff; border-radius: 12px; padding: 12px 14px; max-width: 92vw; max-height: 92vh; display: flex; flex-direction: column; gap: 8px; }
+        .thumb-lightbox-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 800; font-size: 13px; }
+        .thumb-lightbox-img { max-width: 85vw; max-height: 78vh; object-fit: contain; border: 1.5px solid #cbd5e1; border-radius: 6px; }
+    </style>
+</head>
+<body>
+    <div class="topbar">
+        <div class="view-switch-pill">
+            <button type="button" class="view-switch-btn active" id="btn-view-ai" onclick="switchWorkspaceView('ai')">🤖 Bảng chạy AI</button>
+            <button type="button" class="view-switch-btn" id="btn-view-soi" onclick="switchWorkspaceView('soi')">🔍 Soi JSON, ảnh &amp; file gốc</button>
+        </div>
+
+        <label class="btn btn-blue" title="Chọn 1 hoặc nhiều file đề PDF / Word (.docx)">
+            📄 Chọn file đề (PDF/Word) <input type="file" id="in-exam-files" accept=".pdf,.docx" multiple hidden>
+        </label>
+
+        <button type="button" class="btn btn-ai-run" id="btn-run-ai" onclick="handleRunAiGenerate()" title="Gửi file đề + lệnh Prompt lên Google AI Studio để sinh JSON và tự động cắt ảnh">
+            ⚡ Chạy AI sinh JSON &amp; Cắt ảnh
+        </button>
+        <button type="button" class="btn btn-red" id="btn-stop-ai" onclick="handleStopAiGenerate()" style="display:none;">
+            ⏹️ Dừng AI
+        </button>
+
+        <button type="button" class="btn btn-amber" id="btn-auto-crop" onclick="handleManualReAutoCrop()" disabled title="Tự động cắt lại ảnh từ các đề PDF/Word">
+            ✂️ Cắt ảnh tự động
+        </button>
+
+        <button type="button" class="btn btn-teal" id="btn-upload-all" onclick="handleUploadAllClick()" disabled title="Upload tất cả ảnh lên Cloudinary + Google Drive">
+            ☁️ Up Cloudinary+Drive
+        </button>
+        <button type="button" class="btn btn-slate" onclick="configureCloudinarySettingsUi()" title="Xem / đổi cấu hình Cloudinary">
+            ☁️ Cloudinary
+        </button>
+
+        <select class="sel-class" id="target-class-select" title="Chọn 1 trong 4 Kho chờ xếp hoặc 1 trong 8 Lớp">
+            <optgroup label="📦 Kho chờ xếp (Ngân hàng câu hỏi)">
+                <option value="kho:10">📥 Kho lớp 10 chờ xếp</option>
+                <option value="kho:11">📥 Kho lớp 11 chờ xếp</option>
+                <option value="kho:12">📥 Kho lớp 12 chờ xếp</option>
+                <option value="kho:hsg11">🏆 Kho lớp HSG11 chờ xếp</option>
+            </optgroup>
+            <optgroup label="🏫 Đăng thẳng lên 8 Lớp (Trang chủ)">
+                <option value="them-10">📐 Thêm 10</option>
+                <option value="them-11">✍️ Thêm 11</option>
+                <option value="them-12">🎓 Thêm 12</option>
+                <option value="lop-11a">🏫 Lớp 11A</option>
+                <option value="lop-11c">🏫 Lớp 11C</option>
+                <option value="lop-10p">🏫 Lớp 10P</option>
+                <option value="lop-11e">🏫 Lớp 11E</option>
+                <option value="hsg-toan-11">🏆 HSG Toán 11</option>
+            </optgroup>
+        </select>
+
+        <button type="button" class="btn btn-green" id="btn-download-json" onclick="handleDownloadJson()" disabled title="Tải file .json đã có đủ ảnh Cloudinary + Drive">
+            💾 Tải JSON
+        </button>
+        <button type="button" class="btn btn-orange" id="btn-push-web" onclick="handlePushToWeb()" disabled title="Nạp thẳng vào Kho chờ xếp hoặc 8 Lớp">
+            🚀 Nạp vào Kho-Lớp
+        </button>
+    </div>
+
+    <div class="status-strip">
+        <span id="status-global">⏳ Bước 1: Nhập Google AI Studio API Key ➔ Bước 2: Chọn/Upload Prompt Word ➔ Bước 3: Chọn file đề PDF/Word ➔ Bấm [Chạy AI sinh JSON & Cắt ảnh]</span>
+        <span style="color:#94a3b8; font-size:11px;">Trong chế độ Soi 2 cột: chọn câu trái, kéo khoanh trên phải hoặc <b>Ctrl+V</b> dán ảnh đè!</span>
+    </div>
+
+    <div class="result-banner" id="result-banner"></div>
+
+    <!-- =============================================================== -->
+    <!-- CHẾ ĐỘ 1: BẢNG CẤU HÌNH GOOGLE AI STUDIO API & CHẠY ĐỀ -->
+    <!-- =============================================================== -->
+    <div class="ai-studio-workspace" id="ai-studio-workspace">
+        <!-- CỘT TRÁI: API KEY + QUẢN LÝ PROMPT WORD (LƯU / SỬA) -->
+        <div style="display:flex; flex-direction:column; gap:14px;">
+            <div class="ai-card">
+                <div class="ai-card-title">
+                    <span>🔑 1. Kết nối Google AI Studio API &amp; Model</span>
+                    <button type="button" class="btn btn-sky" style="padding:5px 10px; font-size:11.5px;" onclick="handleFetchModelsAndTestKey()">🔄 Quét Model &amp; Test Key</button>
+                </div>
+                <div class="ai-field-row">
+                    <input type="password" id="inp-api-key" class="ai-input" placeholder="Dán Google AI Studio API Key (AIzaSy...) vào đây..." oninput="onApiKeyInput()">
+                    <button type="button" class="btn btn-slate" style="padding:7px 10px;" onclick="toggleApiKeyVis()" title="Hiện / Ẩn API Key">👁️</button>
+                    <button type="button" class="btn btn-green" style="padding:7px 10px;" onclick="saveApiKeyExplicit()">💾 Lưu Key</button>
+                </div>
+                <div class="ai-field-row">
+                    <select id="sel-ai-model" class="ai-select" onchange="onModelSelectChange(this.value)"></select>
+                    <input type="text" id="inp-custom-model" class="ai-input" style="max-width:210px;" placeholder="Hoặc gõ tên model khác..." onchange="onCustomModelChange(this.value)">
+                </div>
+                <div id="api-key-status" style="font-size:11.5px; font-weight:700; color:#475569;">
+                    💡 Key lưu an toàn trong trình duyệt máy thầy (localStorage). Bấm <b>[🔄 Quét Model &amp; Test Key]</b> để lấy danh sách model mới nhất đang mở trên Key.
+                </div>
+            </div>
+
+            <div class="ai-card">
+                <div class="ai-card-title">
+                    <span>📜 2. Lệnh Prompt (Upload file Word .docx / Lưu / Sửa)</span>
+                    <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                        <label class="btn btn-purple" style="padding:5px 10px; font-size:11.5px;" title="Tải file Word (.docx) chứa lệnh Prompt vào ô bên dưới">
+                            📘 Upload Word Prompt <input type="file" id="in-prompt-docx" accept=".docx" hidden>
+                        </label>
+                        <button type="button" class="btn btn-amber" id="btn-edit-prompt" style="padding:5px 10px; font-size:11.5px;" onclick="togglePromptEditMode()">✏️ Sửa</button>
+                        <button type="button" class="btn btn-green" id="btn-save-prompt" style="padding:5px 10px; font-size:11.5px;" onclick="handleSaveCurrentPrompt(false)">💾 Lưu</button>
+                        <button type="button" class="btn btn-sky" style="padding:5px 10px; font-size:11.5px;" onclick="handleSaveCurrentPrompt(true)" title="Lưu thành một mẫu Prompt mới">➕ Lưu mẫu mới</button>
+                    </div>
+                </div>
+                <div class="ai-field-row">
+                    <select id="sel-prompt-template" class="ai-select" onchange="onPromptTemplateSelected(this.value)"></select>
+                    <input type="text" id="inp-prompt-name" class="ai-input" style="max-width:240px;" placeholder="Tên mẫu Prompt...">
+                    <button type="button" class="btn btn-red" style="padding:6px 10px; font-size:11.5px;" onclick="handleDeletePromptTemplate()" title="Xóa mẫu đang chọn">🗑️</button>
+                </div>
+                <textarea id="ta-prompt-content" class="ai-textarea" readonly placeholder="Nội dung lệnh Prompt sẽ hiển thị ở đây..."></textarea>
+                <div>
+                    <label style="display:block; font-size:11.5px; font-weight:800; color:#334155; margin-bottom:4px;">➕ Ghi chú riêng cho đợt đề này (tùy chọn — không làm thay đổi Prompt gốc):</label>
+                    <input type="text" id="inp-extra-note" class="ai-input" style="width:100%;" placeholder="VD: Lấy đề 1 câu 1-12; đề 2 câu 1-8; chỉ giữ mã đề 101...">
+                </div>
+            </div>
+        </div>
+
+        <!-- CỘT PHẢI: DANH SÁCH FILE ĐỀ ĐẦU VÀO + NHẬT KÝ CHẠY AI -->
+        <div style="display:flex; flex-direction:column; gap:14px;">
+            <div class="ai-card">
+                <div class="ai-card-title">
+                    <span>📂 3. Danh sách file đề đầu vào (PDF hoặc Word .docx)</span>
+                    <div style="display:flex; gap:6px;">
+                        <label class="btn btn-blue" style="padding:5px 10px; font-size:11.5px;">
+                            ➕ Thêm PDF/Word <input type="file" id="in-add-exam-files" accept=".pdf,.docx" multiple hidden>
+                        </label>
+                        <button type="button" class="btn btn-red" style="padding:5px 9px; font-size:11.5px;" onclick="clearAllInputFiles()">🗑️ Xóa hết</button>
+                    </div>
+                </div>
+                <div class="ai-file-list" id="ai-input-file-list">
+                    <div style="color:#64748b; font-size:12px; font-style:italic; padding:8px;">
+                        Chưa chọn file đề nào. Bấm <b>[📄 Chọn file đề (PDF/Word)]</b> hoặc <b>[➕ Thêm PDF/Word]</b> (có thể nạp 1 hoặc nhiều đề cùng lúc).
+                    </div>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
+                    <button type="button" class="btn btn-ai-run" style="flex:1; justify-content:center; padding:10px;" onclick="handleRunAiGenerate()">
+                        ⚡ Chạy AI sinh JSON &amp; Cắt ảnh tự động
+                    </button>
+                    <button type="button" class="btn btn-blue" style="padding:10px 14px;" onclick="switchWorkspaceView('soi')">
+                        🔍 Mở giao diện Soi 2 cột ➔
+                    </button>
+                </div>
+            </div>
+
+            <div class="ai-card">
+                <div class="ai-card-title">
+                    <span>🖥️ 4. Nhật ký xử lý AI &amp; Cắt ảnh</span>
+                    <button type="button" class="btn btn-slate" style="padding:4px 9px; font-size:11px;" onclick="clearAiLog()">Xóa log</button>
+                </div>
+                <div class="ai-log-box" id="ai-log-box">Sẵn sàng. Chọn Key, Prompt và File đề để bắt đầu...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =============================================================== -->
+    <!-- CHẾ ĐỘ 2: SOI JSON, ẢNH ĐÃ CẮT (TRÁI) & FILE GỐC PDF/WORD (PHẢI) -->
+    <!-- =============================================================== -->
+    <div class="main-split" id="main-split">
+        <div class="left-col" id="left-col">
+            <div class="left-tabs-header">
+                <div class="left-tabs-pills">
+                    <button type="button" class="left-tab-btn active" id="tab-btn-preview" onclick="switchLeftTab('preview')">
+                        👁️ Xem trước chuẩn Tiếng Việt &amp; Toán
+                    </button>
+                    <button type="button" class="left-tab-btn" id="tab-btn-json" onclick="switchLeftTab('json')">
+                        🧾 Mã nguồn JSON gốc (Sửa trực tiếp)
+                    </button>
+                </div>
+                <label class="mini-btn is-crop" title="Nạp thêm hoặc thay thế bằng file JSON/JS có sẵn từ máy">
+                    📥 Nạp JSON sẵn <input type="file" id="in-manual-json" accept=".json,.js,.txt" hidden>
+                </label>
+            </div>
+
+            <div class="left-preview-pane" id="left-preview-pane">
+                <div class="sidebar-filter-bar" id="sidebar-filter-bar" style="display:none;">
+                    <div class="sidebar-summary-row">
+                        <span id="sidebar-summary-text">0 câu hỏi</span>
+                        <input type="text" class="sidebar-search-inp" id="sidebar-search-input" placeholder="🔍 Tìm câu / chữ / đáp án..." oninput="onSidebarSearchChange(this.value)">
+                    </div>
+                    <div class="sidebar-filter-pills" id="sidebar-filter-pills"></div>
+                </div>
+                <div class="sidebar" id="slots-container">
+                    <div style="color:#475569; font-size:12.5px; line-height:1.65; background:#fff; padding:12px; border-radius:10px; border:1px solid #cbd5e1;">
+                        Chưa có dữ liệu JSON câu hỏi. Thầy hãy quay lại tab <b>🤖 Bảng chạy AI</b> để chạy AI sinh JSON, hoặc bấm <b>📥 Nạp JSON sẵn</b> ngay trên góc phải thanh này.
+                    </div>
+                </div>
+            </div>
+
+            <div class="left-json-pane" id="left-json-pane">
+                <div class="json-editor-toolbar">
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                        <button type="button" class="btn btn-green" style="padding:5px 10px; font-size:11.5px;" onclick="applyRawJsonEditorChanges()">✅ Áp dụng JSON vừa sửa</button>
+                        <button type="button" class="btn btn-blue" style="padding:5px 10px; font-size:11.5px;" onclick="formatRawJsonEditor()">✨ Định dạng đẹp</button>
+                        <button type="button" class="btn btn-slate" style="padding:5px 10px; font-size:11.5px;" onclick="copyRawJsonEditor()">📋 Copy</button>
+                    </div>
+                    <span class="json-dirty-badge" id="json-dirty-badge">⚠️ Có sửa chưa áp dụng</span>
+                </div>
+                <textarea id="json-raw-editor" class="json-raw-textarea" spellcheck="false" placeholder="Mã nguồn JSON chuẩn sẽ hiển thị tại đây..." oninput="markJsonEditorDirty()"></textarea>
+            </div>
+        </div>
+
+        <div class="split-resizer" id="split-resizer" title="Kéo sang trái/phải để chỉnh độ rộng 2 cột"></div>
+
+        <div class="right-col">
+            <div class="viewer-nav-bar">
+                <div class="viewer-nav-group" id="pdf-nav-controls">
+                    <select class="pdf-doc-select" id="pdf-doc-select" disabled onchange="onPdfDocSelectChange(this.value)">
+                        <option value="">Chưa nạp PDF</option>
+                    </select>
+                    <button type="button" class="pdf-nav-btn" id="btn-pdf-prev" onclick="stepPdfPage(-1)" disabled>◀</button>
+                    <span>Trang:</span>
+                    <input type="number" class="pdf-page-input" id="pdf-page-jump-input" min="1" value="0" disabled onkeydown="if(event.key==='Enter'){ event.preventDefault(); jumpToPdfPageInput(); }" onchange="jumpToPdfPageInput()">
+                    <span style="font-size:12px; font-weight:900;">/ <span id="pdf-total-pages">0</span></span>
+                    <button type="button" class="pdf-nav-btn" id="btn-pdf-go" onclick="jumpToPdfPageInput()" disabled>Đi</button>
+                    <button type="button" class="pdf-nav-btn" id="btn-pdf-next" onclick="stepPdfPage(1)" disabled>▶</button>
+                </div>
+
+                <div class="viewer-nav-group" id="word-nav-controls" style="display:none;">
+                    <button type="button" class="pdf-nav-btn" id="btn-toggle-word-crop" onclick="toggleWordAreaCropMode()" disabled>✂️ Khoanh chụp vùng Word: TẮT</button>
+                </div>
+
+                <div class="active-crop-hint" id="active-crop-hint">
+                    <span id="active-crop-hint-text">🖱️ Đang chọn Câu 1</span>
+                    <button type="button" class="mini-btn" onclick="clearActiveCropKey()" style="padding:1px 6px; font-size:10px;">Bỏ chọn</button>
+                </div>
+            </div>
+
+            <div class="viewer" id="doc-viewer">
+                <div id="doc-empty-placeholder" style="color:#cbd5e1; text-align:center; padding:50px 20px; font-size:13px; line-height:1.6;">
+                    <div style="font-size:40px; margin-bottom:8px;">📑</div>
+                    <b>Cột hiển thị file gốc PDF / Word</b><br>
+                    Nạp file PDF hoặc Word để đối chiếu trực tiếp, khoanh cắt lại ảnh hoặc lấy ảnh gốc Word.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="thumb-lightbox" id="thumb-lightbox" onclick="if(event.target===this) closeSlotLightbox()">
+        <div class="thumb-lightbox-card" onclick="event.stopPropagation()">
+            <div class="thumb-lightbox-head">
+                <span id="thumb-lightbox-title">Xem ảnh</span>
+                <button type="button" class="mini-btn" onclick="closeSlotLightbox()">✕ Đóng</button>
+            </div>
+            <img id="thumb-lightbox-img" class="thumb-lightbox-img" src="" alt="Preview">
+        </div>
+    </div>
+
+    <script>
+        if (typeof pdfjsLib !== "undefined" && pdfjsLib.GlobalWorkerOptions) {
+            pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+        }
+
+        const AI = window.GoogleAiStudioEngine;
+        const MC = window.ExamMediaCropModule;
+
+        const state = {
+            viewMode: "ai", // "ai" | "soi"
+            leftTab: "preview", // "preview" | "json"
+            jsonEditorDirty: false,
+            promptEditUnlocked: false,
+            isBusy: false,
+            abortCtrl: null,
+            inputItems: [], // { id, kind: 'pdf'|'docx', file, docxPayload }
+            pdfDocs: [],
+            nextPdfUid: 1,
+            currentVisiblePdfId: null,
+            currentVisiblePdfPage: 1,
+            wordPayloads: [],
+            wordCropModeEnabled: false,
+            examObj: null,
+            rawFooterComment: "",
+            activeKey: null,
+            croppedBase64Map: {},
+            matchedPageMap: {},
+            autoStatusNoteMap: {},
+            dismissedWarnKeys: new Set(),
+            backupMeta: {},
+            sidebarFilterMode: "all",
+            sidebarSearchQuery: "",
+            _slotsRenderToken: 0
+        };
+
+        let activeCropDrag = null;
+        let wordCropDrag = null;
+        let pendingAckTimer = null;
+
+        function setGlobalStatus(txt) { document.getElementById("status-global").textContent = txt; }
+        function appendAiLog(txt) {
+            const box = document.getElementById("ai-log-box");
+            const time = new Date().toLocaleTimeString("vi-VN");
+            box.textContent += `\n[${time}] ${txt}`;
+            box.scrollTop = box.scrollHeight;
+        }
+        function clearAiLog() { document.getElementById("ai-log-box").textContent = "Sẵn sàng."; }
+        function hideResultBanner() { const b = document.getElementById("result-banner"); b.style.display = "none"; b.className = "result-banner"; b.innerHTML = ""; }
+        function showResultBanner(html, isErr = false) { const b = document.getElementById("result-banner"); b.className = isErr ? "result-banner is-error" : "result-banner"; b.style.display = "flex"; b.innerHTML = html; }
+
+        // =====================================================================
+        // KHỞI TẠO CÀI ĐẶT KEY, MODEL, PROMPT, KHO MẶC ĐỊNH
+        // =====================================================================
+        (function initPage() {
+            const params = new URLSearchParams(window.location.search);
+            const preKho = params.get("kho");
+            const selKho = document.getElementById("target-class-select");
+            if (selKho && preKho && Array.from(selKho.options).some(o => o.value === preKho)) selKho.value = preKho;
+            else if (selKho && params.get("embedded") === "1") selKho.value = "kho:10";
+
+            document.getElementById("inp-api-key").value = AI.getSavedApiKey();
+            renderModelOptions(AI.DEFAULT_MODELS, AI.getSavedModel());
+            refreshPromptDropdown();
+        })();
+
+        // Kéo co giãn 2 cột
+        (function initSplitResizer() {
+            const resizer = document.getElementById("split-resizer");
+            const leftCol = document.getElementById("left-col");
+            const split = document.getElementById("main-split");
+            let dragging = false;
+            resizer.addEventListener("mousedown", (e) => { dragging = true; e.preventDefault(); });
+            window.addEventListener("mousemove", (e) => {
+                if (!dragging) return;
+                const rect = split.getBoundingClientRect();
+                const pct = Math.max(25, Math.min(75, ((e.clientX - rect.left) / rect.width) * 100));
+                leftCol.style.width = pct + "%";
+            });
+            window.addEventListener("mouseup", () => { dragging = false; });
+        })();
+
+        function switchWorkspaceView(view) {
+            state.viewMode = view === "soi" ? "soi" : "ai";
+            document.getElementById("btn-view-ai").classList.toggle("active", state.viewMode === "ai");
+            document.getElementById("btn-view-soi").classList.toggle("active", state.viewMode === "soi");
+            document.getElementById("ai-studio-workspace").classList.toggle("hidden", state.viewMode !== "ai");
+            document.getElementById("main-split").classList.toggle("active", state.viewMode === "soi");
+            if (state.viewMode === "soi") {
+                renderRightViewerControls();
+                renderSlots();
+            }
+        }
+
+        // =====================================================================
+        // QUẢN LÝ API KEY & MODEL
+        // =====================================================================
+        function onApiKeyInput() { AI.saveApiKey(document.getElementById("inp-api-key").value); }
+        function saveApiKeyExplicit() {
+            const k = document.getElementById("inp-api-key").value.trim();
+            AI.saveApiKey(k);
+            document.getElementById("api-key-status").innerHTML = k ? "✅ Đã lưu API Key vào máy thầy!" : "⚠️ Đã xóa API Key.";
+        }
+        function toggleApiKeyVis() {
+            const inp = document.getElementById("inp-api-key");
+            inp.type = inp.type === "password" ? "text" : "password";
+        }
+        function renderModelOptions(list, selectedId) {
+            const sel = document.getElementById("sel-ai-model");
+            sel.innerHTML = list.map(m => `<option value="${MC.escAttr(m.id)}">${MC.escHtml(m.label || m.id)}</option>`).join("");
+            if (selectedId && list.some(m => m.id === selectedId)) sel.value = selectedId;
+            else if (list.length) { sel.value = list[0].id; AI.saveModel(list[0].id); }
+        }
+        function onModelSelectChange(val) {
+            AI.saveModel(val);
+            document.getElementById("inp-custom-model").value = "";
+        }
+        function onCustomModelChange(val) {
+            const v = String(val || "").trim();
+            if (v) AI.saveModel(v);
+        }
+        function getCurrentModelId() {
+            const custom = document.getElementById("inp-custom-model").value.trim();
+            return custom || document.getElementById("sel-ai-model").value || AI.getSavedModel();
+        }
+        async function handleFetchModelsAndTestKey() {
+            const key = document.getElementById("inp-api-key").value.trim();
+            const st = document.getElementById("api-key-status");
+            if (!key) { st.innerHTML = "❌ Vui lòng nhập API Key trước!"; return; }
+            AI.saveApiKey(key);
+            st.innerHTML = "⏳ Đang kết nối Google AI Studio để lấy danh sách Model &amp; kiểm tra Key...";
+            try {
+                const models = await AI.fetchModelsFromApiKey(key);
+                if (models.length) {
+                    const prev = getCurrentModelId();
+                    renderModelOptions(models, models.some(m => m.id === prev) ? prev : models[0].id);
+                }
+                const activeModel = getCurrentModelId();
+                await AI.testApiKey(key, activeModel);
+                st.innerHTML = `✅ <b>Kết nối thành công!</b> Tìm thấy <b>${models.length}</b> model khả dụng (đang chọn: <b>${MC.escHtml(activeModel)}</b>).`;
+                appendAiLog(`✅ Test API Key OK (${models.length} models, đang dùng ${activeModel}).`);
+            } catch (err) {
+                st.innerHTML = `❌ <b>Lỗi Key / Kết nối:</b> ${MC.escHtml(err.message)}`;
+                appendAiLog(`❌ Lỗi Test Key: ${err.message}`);
+            }
+        }
+
+        // =====================================================================
+        // QUẢN LÝ PROMPT WORD (UPLOAD .DOCX / LƯU / SỬA / XÓA)
+        // =====================================================================
+        function refreshPromptDropdown() {
+            const lib = AI.getPromptLibrary();
+            const activeId = AI.getActivePromptId();
+            const sel = document.getElementById("sel-prompt-template");
+            sel.innerHTML = lib.map(p => `<option value="${MC.escAttr(p.id)}">${MC.escHtml(p.name)}</option>`).join("");
+            const picked = lib.find(p => p.id === activeId) || lib[0];
+            if (picked) {
+                sel.value = picked.id;
+                AI.setActivePromptId(picked.id);
+                document.getElementById("inp-prompt-name").value = picked.name;
+                document.getElementById("ta-prompt-content").value = picked.content;
+            }
+        }
+        function onPromptTemplateSelected(id) {
+            AI.setActivePromptId(id);
+            refreshPromptDropdown();
+        }
+        function togglePromptEditMode(forceUnlock = null) {
+            state.promptEditUnlocked = (forceUnlock !== null) ? Boolean(forceUnlock) : !state.promptEditUnlocked;
+            const ta = document.getElementById("ta-prompt-content");
+            const btn = document.getElementById("btn-edit-prompt");
+            ta.readOnly = !state.promptEditUnlocked;
+            btn.textContent = state.promptEditUnlocked ? "🔓 Đang sửa" : "✏️ Sửa";
+            if (state.promptEditUnlocked) ta.focus();
+        }
+        function handleSaveCurrentPrompt(saveAsNew = false) {
+            const id = saveAsNew ? null : document.getElementById("sel-prompt-template").value;
+            let name = document.getElementById("inp-prompt-name").value.trim();
+            if (saveAsNew) {
+                const ask = prompt("📝 Đặt tên cho mẫu Prompt mới:", (name || "Mẫu Prompt") + " (Bản mới)");
+                if (ask === null) return;
+                name = ask.trim() || "Mẫu Prompt mới";
+            }
+            const content = document.getElementById("ta-prompt-content").value;
+            AI.savePromptEntry(id, name, content);
+            togglePromptEditMode(false);
+            refreshPromptDropdown();
+            setGlobalStatus(`💾 Đã lưu mẫu Prompt "${name}" vào bộ nhớ máy!`);
+            appendAiLog(`💾 Đã lưu Prompt: ${name}`);
+        }
+        function handleDeletePromptTemplate() {
+            const id = document.getElementById("sel-prompt-template").value;
+            if (!confirm("🗑️ Xóa mẫu Prompt đang chọn?")) return;
+            AI.deletePromptEntry(id);
+            refreshPromptDropdown();
+        }
+        document.getElementById("in-prompt-docx").addEventListener("change", async (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+            e.target.value = "";
+            try {
+                const text = await AI.extractPromptTextFromDocx(file);
+                if (!text) throw new Error("Không đọc được nội dung chữ trong file Word.");
+                const name = file.name.replace(/\.docx$/i, "");
+                AI.savePromptEntry(null, `📘 ${name}`, text);
+                refreshPromptDropdown();
+                togglePromptEditMode(true);
+                setGlobalStatus(`✅ Đã nạp & lưu Prompt từ file Word "${file.name}" (${text.length} ký tự)!`);
+                appendAiLog(`📘 Đã upload Word Prompt: ${file.name} (${text.length} ký tự)`);
+            } catch (err) {
+                alert("❌ Lỗi đọc file Word Prompt: " + err.message);
+            }
+        });
+
+        // =====================================================================
+        // NẠP FILE ĐỀ PDF / WORD ĐẦU VÀO + HIỂN THỊ CỘT PHẢI
+        // =====================================================================
+        async function addExamInputFiles(fileList) {
+            const files = Array.from(fileList || []).filter(f => f && /\.(pdf|docx)$/i.test(f.name));
+            if (!files.length) return;
+            state.isBusy = true; checkReadyButtons();
+            try {
+                const viewer = document.getElementById("doc-viewer");
+                const ph = document.getElementById("doc-empty-placeholder");
+                if (ph) ph.style.display = "none";
+
+                for (let i = 0; i < files.length; i++) {
+                    const file = files[i];
+                    if (state.inputItems.some(it => it.file.name === file.name && it.file.size === file.size)) continue;
+                    if (/\.pdf$/i.test(file.name)) {
+                        state.inputItems.push({ id: "in_" + Date.now() + "_" + i, kind: "pdf", file });
+                        await MC.renderPdfFilesToViewer([file], state, {
+                            viewerEl: viewer,
+                            onAttachManualCrop: attachManualCropToPdfPage,
+                            onStatus: (s) => { setGlobalStatus(s); }
+                        });
+                    } else {
+                        setGlobalStatus(`⏳ Đang đọc file Word đề (${file.name})...`);
+                        const docxPayload = await AI.extractDocxExamPayloadForAi(file);
+                        state.inputItems.push({ id: "in_" + Date.now() + "_" + i, kind: "docx", file, docxPayload });
+                        state.wordPayloads.push(docxPayload);
+                        renderWordPreviewCard(docxPayload);
+                    }
+                }
+                renderInputFilesList();
+                renderRightViewerControls();
+                setGlobalStatus(`✅ Đã nạp ${state.inputItems.length} file đề đầu vào ➔ Bấm [⚡ Chạy AI sinh JSON & Cắt ảnh]!`);
+            } catch (err) {
+                alert("❌ Lỗi đọc file đề: " + err.message);
+            } finally {
+                state.isBusy = false; checkReadyButtons();
+            }
+        }
+
+        function renderWordPreviewCard(docxPayload) {
+            const viewer = document.getElementById("doc-viewer");
+            const wrap = document.createElement("div");
+            wrap.className = "word-paper-wrap";
+            wrap.innerHTML = `<div style="font-weight:900;color:#0284c7;border-bottom:1.5px solid #cbd5e1;padding-bottom:6px;margin-bottom:10px;">📘 ${MC.escHtml(docxPayload.fileName)}</div>`
+                + docxPayload.wordPreviewHtml + `<div class="crop-box"></div>`;
+            attachWordAreaCropEvents(wrap);
+            viewer.appendChild(wrap);
+            if (window.MathJax && MathJax.typesetPromise) {
+                requestAnimationFrame(() => MathJax.typesetPromise([wrap]).catch(() => {}));
+            }
+        }
+
+        function renderInputFilesList() {
+            const box = document.getElementById("ai-input-file-list");
+            if (!state.inputItems.length) {
+                box.innerHTML = `<div style="color:#64748b;font-size:12px;font-style:italic;padding:8px;">Chưa chọn file đề nào. Bấm <b>[📄 Chọn file đề (PDF/Word)]</b> hoặc <b>[➕ Thêm PDF/Word]</b>.</div>`;
+                return;
+            }
+            box.innerHTML = state.inputItems.map((it, idx) => {
+                const icon = it.kind === "pdf" ? "📕" : "📘";
+                const kb = Math.max(1, Math.round(it.file.size / 1024));
+                return `<div class="ai-file-pill">
+                    <span>${icon} <b>No${idx + 1}:</b> ${MC.escHtml(it.file.name)} <small style="color:#64748b;">(${kb} KB)</small></span>
+                    <button type="button" class="mini-btn is-del" onclick="removeInputFile('${MC.escJsArg(it.id)}')">✕</button>
+                </div>`;
+            }).join("");
+        }
+
+        function removeInputFile(id) {
+            const idx = state.inputItems.findIndex(x => x.id === id);
+            if (idx === -1) return;
+            const item = state.inputItems[idx];
+            state.inputItems.splice(idx, 1);
+            if (item.kind === "pdf") {
+                const d = state.pdfDocs.find(x => x.fileName === item.file.name && x.fileSize === item.file.size);
+                if (d && d.cardEl) d.cardEl.remove();
+                state.pdfDocs = state.pdfDocs.filter(x => x !== d);
+            } else {
+                state.wordPayloads = state.wordPayloads.filter(w => w.fileName !== item.file.name);
+            }
+            if (!state.inputItems.length) clearAllInputFiles();
+            else { renderInputFilesList(); renderRightViewerControls(); checkReadyButtons(); }
+        }
+
+        function clearAllInputFiles() {
+            state.inputItems = [];
+            state.pdfDocs.forEach(d => { if (d.cardEl) d.cardEl.remove(); });
+            state.pdfDocs = [];
+            state.wordPayloads = [];
+            state.currentVisiblePdfId = null;
+            state.currentVisiblePdfPage = 1;
+            const viewer = document.getElementById("doc-viewer");
+            viewer.querySelectorAll(".word-paper-wrap").forEach(el => el.remove());
+            const ph = document.getElementById("doc-empty-placeholder");
+            if (ph) ph.style.display = "block";
+            renderInputFilesList(); renderRightViewerControls(); checkReadyButtons();
+        }
+
+        document.getElementById("in-exam-files").addEventListener("change", async (e) => {
+            if (e.target.files && e.target.files.length) { await addExamInputFiles(e.target.files); e.target.value = ""; }
+        });
+        document.getElementById("in-add-exam-files").addEventListener("change", async (e) => {
+            if (e.target.files && e.target.files.length) { await addExamInputFiles(e.target.files); e.target.value = ""; }
+        });
+
+        // =====================================================================
+        // CHẠY GOOGLE AI STUDIO SINH JSON & CẮT ẢNH TỰ ĐỘNG
+        // =====================================================================
+        async function handleRunAiGenerate() {
+            if (state.isBusy) return;
+            const apiKey = document.getElementById("inp-api-key").value.trim();
+            const model = getCurrentModelId();
+            const promptText = document.getElementById("ta-prompt-content").value;
+            const extraNote = document.getElementById("inp-extra-note").value;
+
+            if (!apiKey) { alert("⚠️ Vui lòng nhập Google AI Studio API Key!"); return; }
+            if (!state.inputItems.length) { alert("⚠️ Vui lòng chọn ít nhất 1 file đề PDF hoặc Word (.docx)!"); return; }
+
+            AI.saveApiKey(apiKey);
+            AI.saveModel(model);
+            hideResultBanner();
+
+            state.isBusy = true;
+            state.abortCtrl = new AbortController();
+            document.getElementById("btn-run-ai").style.display = "none";
+            document.getElementById("btn-stop-ai").style.display = "inline-flex";
+            checkReadyButtons();
+
+            try {
+                appendAiLog(`=== BẮT ĐẦU XỬ LÝ (${state.inputItems.length} file, model ${model}) ===`);
+                const aiRes = await AI.runGeminiOnExamFiles({
+                    apiKey, model, promptText, extraNote,
+                    inputItems: state.inputItems,
+                    signal: state.abortCtrl.signal,
+                    onLog: (m) => { appendAiLog(m); setGlobalStatus(m); }
+                });
+
+                state.examObj = aiRes.examObj;
+                state.rawFooterComment = aiRes.footerComment || "";
+                state.backupMeta = state.examObj.imagesBackup || {};
+                state.croppedBase64Map = {};
+                state.matchedPageMap = {};
+                state.dismissedWarnKeys.clear();
+                state.activeKey = null;
+
+                state.examObj.questions.forEach((q, idx) => {
+                    MC.normalizeExamQuestionTables(q);
+                    MC.getQuestionSlotKey(q, idx);
+                });
+
+                appendAiLog(`✅ AI đã sinh thành công ${state.examObj.questions.length} câu hỏi! Đang chạy cắt/khớp ảnh tự động...`);
+                const cutRes = MC.runAutoExtractImagesOnState(state);
+                appendAiLog(`✂️ Đã cắt/khớp tự động ${cutRes.matchedCount} ảnh (${cutRes.warningCount} câu cần kiểm tra thêm).`);
+
+                syncJsonEditorFromExamObj();
+                renderRightViewerControls();
+                renderSlots();
+                switchWorkspaceView("soi");
+                setGlobalStatus(`🎉 Hoàn tất! AI sinh ${state.examObj.questions.length} câu & tự cắt ${cutRes.matchedCount} ảnh — Hãy Soi lại hoặc bấm [☁️ Up Cloudinary+Drive]!`);
+            } catch (err) {
+                if (err.name === "AbortError") {
+                    appendAiLog("⏹️ Đã dừng tác vụ AI theo yêu cầu.");
+                    setGlobalStatus("⏹️ Đã dừng chạy AI.");
+                } else {
+                    appendAiLog(`❌ LỖI: ${err.message}`);
+                    setGlobalStatus(`❌ Lỗi AI: ${err.message}`);
+                    alert("❌ Lỗi chạy Google AI Studio: " + err.message);
+                }
+            } finally {
+                state.isBusy = false;
+                state.abortCtrl = null;
+                document.getElementById("btn-run-ai").style.display = "inline-flex";
+                document.getElementById("btn-stop-ai").style.display = "none";
+                checkReadyButtons();
+            }
+        }
+
+        function handleStopAiGenerate() {
+            if (state.abortCtrl) state.abortCtrl.abort();
+        }
+
+        function handleManualReAutoCrop() {
+            if (!state.examObj) return;
+            const res = MC.runAutoExtractImagesOnState(state);
+            renderRightViewerControls(); renderSlots(); syncJsonEditorFromExamObj(); checkReadyButtons();
+            setGlobalStatus(`✂️ Đã quét cắt lại: ${res.matchedCount} ảnh (${res.warningCount} cảnh báo).`);
+        }
+
+        // =====================================================================
+        // NẠP JSON SẴN + 2 TAB CỘT TRÁI (XEM TRƯỚC / MÃ NGUỒN JSON)
+        // =====================================================================
+        document.getElementById("in-manual-json").addEventListener("change", async (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (!file) return;
+            e.target.value = "";
+            try {
+                const parsed = AI.parseAiResponseToExamObject(await file.text());
+                state.examObj = parsed.examObj;
+                state.rawFooterComment = parsed.footerComment || "";
+                state.backupMeta = state.examObj.imagesBackup || {};
+                state.examObj.questions.forEach((q, idx) => { MC.normalizeExamQuestionTables(q); MC.getQuestionSlotKey(q, idx); });
+                MC.runAutoExtractImagesOnState(state);
+                syncJsonEditorFromExamObj(); renderRightViewerControls(); renderSlots(); checkReadyButtons();
+                setGlobalStatus(`✅ Đã nạp file JSON (${state.examObj.questions.length} câu)!`);
+            } catch (err) { alert("❌ Lỗi đọc file JSON: " + err.message); }
+        });
+
+        function syncJsonEditorFromExamObj() {
+            const ta = document.getElementById("json-raw-editor");
+            if (!ta) return;
+            ta.value = state.examObj ? JSON.stringify(MC.buildOutputExamObj(state), null, 4) : "";
+            state.jsonEditorDirty = false;
+            document.getElementById("json-dirty-badge").classList.remove("show");
+        }
+        function markJsonEditorDirty() {
+            state.jsonEditorDirty = true;
+            document.getElementById("json-dirty-badge").classList.add("show");
+        }
+        function applyRawJsonEditorChanges(silent = false) {
+            const raw = document.getElementById("json-raw-editor").value.trim();
+            if (!raw) return true;
+            try {
+                const parsed = AI.parseAiResponseToExamObject(raw);
+                state.examObj = parsed.examObj;
+                state.backupMeta = state.examObj.imagesBackup || state.backupMeta || {};
+                state.examObj.questions.forEach((q, idx) => { MC.normalizeExamQuestionTables(q); MC.getQuestionSlotKey(q, idx); });
+                state.jsonEditorDirty = false;
+                document.getElementById("json-dirty-badge").classList.remove("show");
+                renderSlots(); checkReadyButtons();
+                if (!silent) setGlobalStatus(`✅ Đã áp dụng JSON vừa sửa (${state.examObj.questions.length} câu)!`);
+                return true;
+            } catch (err) { alert("❌ Lỗi JSON: " + err.message); return false; }
+        }
+        function formatRawJsonEditor() {
+            try {
+                const p = AI.parseAiResponseToExamObject(document.getElementById("json-raw-editor").value);
+                document.getElementById("json-raw-editor").value = JSON.stringify(p.examObj, null, 4);
+                markJsonEditorDirty();
+            } catch (err) { alert("❌ Lỗi cú pháp: " + err.message); }
+        }
+        async function copyRawJsonEditor() {
+            const ta = document.getElementById("json-raw-editor");
+            try { await navigator.clipboard.writeText(ta.value); } catch (e) { ta.select(); document.execCommand("copy"); }
+            setGlobalStatus("📋 Đã copy JSON gốc!");
+        }
+        function switchLeftTab(tab) {
+            if (tab === "preview" && state.leftTab === "json" && state.jsonEditorDirty) {
+                if (!applyRawJsonEditorChanges(true)) return;
+            }
+            if (tab === "json" && !state.jsonEditorDirty) syncJsonEditorFromExamObj();
+            state.leftTab = tab;
+            document.getElementById("tab-btn-preview").classList.toggle("active", tab === "preview");
+            document.getElementById("tab-btn-json").classList.toggle("active", tab === "json");
+            document.getElementById("left-preview-pane").classList.toggle("hidden", tab !== "preview");
+            document.getElementById("left-json-pane").classList.toggle("active", tab === "json");
+        }
+
+        // =====================================================================
+        // ĐIỀU KHIỂN CỘT PHẢI: PDF NAV + KHOANH CẮT / COPY ẢNH WORD / CTRL+V
+        // =====================================================================
+        function renderRightViewerControls() {
+            const hasPdf = state.pdfDocs.length > 0;
+            const hasWord = state.wordPayloads.length > 0;
+            document.getElementById("pdf-nav-controls").style.display = hasPdf ? "flex" : "none";
+            document.getElementById("word-nav-controls").style.display = hasWord ? "flex" : "none";
+            document.getElementById("btn-toggle-word-crop").disabled = !hasWord;
+
+            const docSel = document.getElementById("pdf-doc-select");
+            const inp = document.getElementById("pdf-page-jump-input");
+            const totalEl = document.getElementById("pdf-total-pages");
+            const btnPrev = document.getElementById("btn-pdf-prev");
+            const btnNext = document.getElementById("btn-pdf-next");
+            const btnGo = document.getElementById("btn-pdf-go");
+
+            if (!hasPdf) { docSel.innerHTML = `<option value="">Chưa nạp PDF</option>`; docSel.disabled = true; return; }
+            docSel.disabled = false;
+            docSel.innerHTML = state.pdfDocs.map((d, i) => `<option value="${MC.escAttr(d.pdfId)}">PDF #${i + 1}: ${MC.escHtml(d.fileName)} (${d.numPages} tr)</option>`).join("");
+            const activeDoc = state.pdfDocs.find(d => d.pdfId === state.currentVisiblePdfId) || state.pdfDocs[0];
+            state.currentVisiblePdfId = activeDoc.pdfId;
+            docSel.value = activeDoc.pdfId;
+            totalEl.textContent = String(activeDoc.numPages);
+            inp.disabled = false; btnGo.disabled = false; inp.max = String(activeDoc.numPages);
+            state.currentVisiblePdfPage = Math.max(1, Math.min(activeDoc.numPages, state.currentVisiblePdfPage || 1));
+            if (document.activeElement !== inp) inp.value = String(state.currentVisiblePdfPage);
+            btnPrev.disabled = state.currentVisiblePdfPage <= 1;
+            btnNext.disabled = state.currentVisiblePdfPage >= activeDoc.numPages;
+
+            const cutByPdf = {};
+            Object.values(state.croppedBase64Map).forEach(c => { if (c && c.pdfId) cutByPdf[c.pdfId] = (cutByPdf[c.pdfId] || 0) + 1; });
+            state.pdfDocs.forEach((d, idx) => {
+                if (!d.cardEl) return;
+                d.cardEl.classList.toggle("is-active-doc", d.pdfId === activeDoc.pdfId);
+                const cutsEl = d.cardEl.querySelector(".pdf-doc-cuts-pill");
+                if (cutsEl) {
+                    const cnt = cutByPdf[d.pdfId] || 0;
+                    cutsEl.textContent = `✂️ Đã cắt: ${cnt} ảnh`;
+                    cutsEl.classList.toggle("has-cuts", cnt > 0);
+                }
+            });
+        }
+
+        function onPdfDocSelectChange(id) { jumpToPdfPage(id, 1, null, true); }
+        function togglePdfDocCollapse(id) {
+            const d = state.pdfDocs.find(x => x.pdfId === id);
+            if (!d || !d.cardEl) return;
+            d.collapsed = !d.collapsed;
+            d.cardEl.classList.toggle("is-collapsed", d.collapsed);
+            const btn = d.cardEl.querySelector(".btn-pdf-collapse");
+            if (btn) btn.textContent = d.collapsed ? "🔽 Mở rộng" : "🔼 Thu gọn";
+        }
+        function jumpToPdfPage(pdfId, pageNum, yOffset = null, smooth = false) {
+            const doc = state.pdfDocs.find(d => d.pdfId === pdfId) || state.pdfDocs[0];
+            if (!doc) return;
+            if (doc.collapsed) togglePdfDocCollapse(doc.pdfId);
+            const p = Math.max(1, Math.min(doc.numPages, parseInt(pageNum, 10) || 1));
+            const viewer = document.getElementById("doc-viewer");
+            const pageEl = document.getElementById(`pdf-page-${doc.pdfId}-${p}`);
+            if (!pageEl) return;
+            state.currentVisiblePdfId = doc.pdfId; state.currentVisiblePdfPage = p;
+            renderRightViewerControls();
+            const vR = viewer.getBoundingClientRect(), pR = pageEl.getBoundingClientRect();
+            const canvas = pageEl.querySelector("canvas");
+            const ratio = (canvas && canvas.height > 0 && pageEl.clientHeight > 0) ? (pageEl.clientHeight / canvas.height) : 1;
+            let topPos = viewer.scrollTop + (pR.top - vR.top) - 56;
+            if (yOffset !== null && isFinite(yOffset)) topPos += Math.max(0, yOffset * ratio - 68);
+            viewer.scrollTo({ top: Math.max(0, topPos), behavior: smooth ? "smooth" : "auto" });
+        }
+        function jumpToPdfPageInput() {
+            const doc = state.pdfDocs.find(d => d.pdfId === state.currentVisiblePdfId) || state.pdfDocs[0];
+            if (doc) jumpToPdfPage(doc.pdfId, parseInt(document.getElementById("pdf-page-jump-input").value, 10) || 1, null, false);
+        }
+        function stepPdfPage(delta) {
+            const doc = state.pdfDocs.find(d => d.pdfId === state.currentVisiblePdfId) || state.pdfDocs[0];
+            if (doc) jumpToPdfPage(doc.pdfId, state.currentVisiblePdfPage + delta, null, false);
+        }
+
+        function attachManualCropToPdfPage(wrap, canvas, box, docEntry, pageNum) {
+            wrap.addEventListener("mousedown", (e) => {
+                if (!state.activeKey) {
+                    setGlobalStatus("⚠️ Hãy bấm chọn 1 câu hỏi ở cột trái trước khi kéo khoanh trên PDF!");
+                    return;
+                }
+                const r = wrap.getBoundingClientRect();
+                const sx = e.clientX - r.left, sy = e.clientY - r.top;
+                activeCropDrag = { wrap, canvas, box, docEntry, pageNum, sx, sy };
+                box.style.display = "block"; box.style.left = sx + "px"; box.style.top = sy + "px";
+                box.style.width = "0px"; box.style.height = "0px";
+            });
+        }
+
+        function toggleWordAreaCropMode() {
+            state.wordCropModeEnabled = !state.wordCropModeEnabled;
+            const btn = document.getElementById("btn-toggle-word-crop");
+            btn.classList.toggle("is-active", state.wordCropModeEnabled);
+            btn.textContent = state.wordCropModeEnabled ? "✂️ Khoanh chụp vùng Word: BẬT" : "✂️ Khoanh chụp vùng Word: TẮT";
+            document.querySelectorAll(".word-paper-wrap").forEach(w => w.classList.toggle("is-crop-mode", state.wordCropModeEnabled));
+        }
+
+        function attachWordAreaCropEvents(wrap) {
+            wrap.addEventListener("mousedown", (e) => {
+                if (!state.wordCropModeEnabled) return;
+                if (!state.activeKey) { setGlobalStatus("⚠️ Hãy chọn 1 câu bên cột trái trước khi khoanh Word!"); return; }
+                const box = wrap.querySelector(".crop-box");
+                const r = wrap.getBoundingClientRect();
+                const sx = e.clientX - r.left, sy = e.clientY - r.top;
+                wordCropDrag = { wrap, box, sx, sy, cx: sx, cy: sy };
+                if (box) { box.style.display = "block"; box.style.left = sx + "px"; box.style.top = sy + "px"; box.style.width = "0px"; box.style.height = "0px"; }
+            });
+        }
+
+        window.copyWordImageToSelectedQuestion = function (mediaId) {
+            let media = null;
+            for (const w of state.wordPayloads) {
+                if (w.mediaMap && w.mediaMap[mediaId]) { media = w.mediaMap[mediaId]; break; }
+            }
+            if (!media || !state.examObj || !state.examObj.questions.length) return;
+            let idx = state.examObj.questions.findIndex((q, i) => MC.getQuestionSlotKey(q, i) === state.activeKey);
+            if (idx === -1) idx = 0;
+            const realKey = MC.ensureQuestionRealImageKey(state.examObj, state.examObj.questions[idx], idx, state);
+            applyDataUrlToQuestion(idx, realKey, media.dataUrl, true, `Word (${media.filename})`);
+        };
+
+        window.addEventListener("mousemove", (e) => {
+            if (activeCropDrag) {
+                const { wrap, box, sx, sy } = activeCropDrag;
+                const r = wrap.getBoundingClientRect();
+                const cx = Math.max(0, Math.min(e.clientX - r.left, r.width)), cy = Math.max(0, Math.min(e.clientY - r.top, r.height));
+                box.style.left = Math.min(sx, cx) + "px"; box.style.top = Math.min(sy, cy) + "px";
+                box.style.width = Math.abs(cx - sx) + "px"; box.style.height = Math.abs(cy - sy) + "px";
+            }
+            if (wordCropDrag) {
+                const { wrap, box, sx, sy } = wordCropDrag;
+                const r = wrap.getBoundingClientRect();
+                const cx = Math.max(0, Math.min(e.clientX - r.left, r.width)), cy = Math.max(0, Math.min(e.clientY - r.top, r.height));
+                wordCropDrag.cx = cx; wordCropDrag.cy = cy;
+                if (box) { box.style.left = Math.min(sx, cx) + "px"; box.style.top = Math.min(sy, cy) + "px"; box.style.width = Math.abs(cx - sx) + "px"; box.style.height = Math.abs(cy - sy) + "px"; }
+            }
+        });
+
+        window.addEventListener("mouseup", async () => {
+            if (activeCropDrag) {
+                const { wrap, canvas, box, docEntry, pageNum } = activeCropDrag;
+                activeCropDrag = null;
+                const w = parseFloat(box.style.width), h = parseFloat(box.style.height);
+                const x = parseFloat(box.style.left), y = parseFloat(box.style.top);
+                box.style.display = "none";
+                if (w < 12 || h < 12 || !state.activeKey || !state.examObj) return;
+
+                const qIdx = state.examObj.questions.findIndex((q, i) => MC.getQuestionSlotKey(q, i) === state.activeKey);
+                const finalKey = (qIdx !== -1) ? MC.ensureQuestionRealImageKey(state.examObj, state.examObj.questions[qIdx], qIdx, state) : state.activeKey;
+
+                MC.cropAndSaveSlot(state, finalKey, canvas, x, y, w, h, {
+                    pdfId: docEntry.pdfId, pdfIndex: docEntry.pdfIndex, pdfName: docEntry.fileName,
+                    pageNum, anchorPageNum: pageNum, isCrossPage: false, yTop: y
+                }, true);
+
+                document.querySelectorAll(`.auto-rect[data-key="${CSS.escape(finalKey)}"]`).forEach(el => el.remove());
+                const rectDiv = document.createElement("div");
+                rectDiv.className = "auto-rect is-highlighted";
+                rectDiv.dataset.key = finalKey; rectDiv.dataset.manual = "1";
+                rectDiv.style.left = x + "px"; rectDiv.style.top = y + "px";
+                rectDiv.style.width = w + "px"; rectDiv.style.height = h + "px";
+                rectDiv.innerHTML = `<span class="auto-rect-lbl">${MC.escHtml(finalKey)} (tay)</span>`;
+                wrap.appendChild(rectDiv);
+
+                renderRightViewerControls(); renderSlots(); syncJsonEditorFromExamObj(); checkReadyButtons();
+                setGlobalStatus(`🟡 Đã khoanh tay ảnh [${finalKey}] — Bấm [Up Cloudinary+Drive] để tải lên!`);
+            }
+
+            if (wordCropDrag) {
+                const { wrap, box, sx, sy, cx, cy } = wordCropDrag;
+                wordCropDrag = null;
+                if (box) box.style.display = "none";
+                const x = Math.min(sx, cx), y = Math.min(sy, cy), w = Math.abs(cx - sx), h = Math.abs(cy - sy);
+                if (w < 15 || h < 15 || !state.activeKey || !state.examObj) return;
+                const qIdx = state.examObj.questions.findIndex((q, i) => MC.getQuestionSlotKey(q, i) === state.activeKey);
+                if (qIdx === -1) return;
+                const finalKey = MC.ensureQuestionRealImageKey(state.examObj, state.examObj.questions[qIdx], qIdx, state);
+                try {
+                    const fullCanvas = await window.html2canvas(wrap, { backgroundColor: "#ffffff", scale: 2, useCORS: true });
+                    const scaleX = fullCanvas.width / wrap.clientWidth, scaleY = fullCanvas.height / wrap.clientHeight;
+                    const c = document.createElement("canvas");
+                    c.width = Math.max(1, Math.round(w * scaleX)); c.height = Math.max(1, Math.round(h * scaleY));
+                    c.getContext("2d").drawImage(fullCanvas, x * scaleX, y * scaleY, w * scaleX, h * scaleY, 0, 0, c.width, c.height);
+                    applyDataUrlToQuestion(qIdx, finalKey, c.toDataURL("image/png"), true, "Khoanh vùng Word");
+                } catch (err) { alert("❌ Lỗi chụp vùng Word: " + err.message); }
+            }
+        });
+
+        function applyDataUrlToQuestion(qIdx, slotKey, dataUrl, isManual = true, sourceLabel = "Ctrl+V") {
+            const img = new Image();
+            img.onload = () => {
+                state.croppedBase64Map[slotKey] = {
+                    base64: dataUrl.includes(",") ? dataUrl.split(",")[1] : dataUrl, dataUrl,
+                    pdfId: "", pdfIndex: 0, pdfName: sourceLabel, pageNum: 1, anchorPageNum: 1,
+                    width: img.width || 400, height: img.height || 300,
+                    uploaded: false, errMsg: "", cloudErr: "", isManual
+                };
+                delete state.autoStatusNoteMap[slotKey];
+                state.dismissedWarnKeys.delete(slotKey);
+                renderSlots(); syncJsonEditorFromExamObj(); checkReadyButtons();
+                setGlobalStatus(`🖼️ Đã gắn ảnh (${sourceLabel}) vào Câu ${qIdx + 1} [${slotKey}]!`);
+            };
+            img.src = dataUrl;
+        }
+
+        window.addEventListener("paste", (e) => {
+            if (!state.examObj || !Array.isArray(state.examObj.questions) || !state.examObj.questions.length) return;
+            const ae = document.activeElement;
+            if (ae && (ae.id === "json-raw-editor" || ae.tagName === "INPUT" || ae.tagName === "TEXTAREA")) return;
+
+            const items = (e.clipboardData || window.clipboardData)?.items || [];
+            for (let i = 0; i < items.length; i++) {
+                if (items[i].type && items[i].type.indexOf("image/") === 0) {
+                    e.preventDefault();
+                    const blob = items[i].getAsFile();
+                    if (!blob) return;
+                    const idx = state.examObj.questions.findIndex((q, j) => MC.getQuestionSlotKey(q, j) === state.activeKey);
+                    if (idx === -1) { alert("⚠️ Hãy bấm chọn 1 câu hỏi ở cột trái trước khi nhấn Ctrl+V dán ảnh!"); return; }
+                    const realKey = MC.ensureQuestionRealImageKey(state.examObj, state.examObj.questions[idx], idx, state);
+                    const reader = new FileReader();
+                    reader.onload = (ev) => applyDataUrlToQuestion(idx, realKey, ev.target.result, true, "Ctrl+V Clipboard");
+                    reader.readAsDataURL(blob);
+                    return;
+                }
+            }
+        });
+
+        async function pasteClipboardToQuestion(idx, ev) {
+            if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+            const q = state.examObj.questions[idx];
+            const realKey = MC.ensureQuestionRealImageKey(state.examObj, q, idx, state);
+            selectSlot(realKey, idx, true);
+            try {
+                if (navigator.clipboard && navigator.clipboard.read) {
+                    const clipItems = await navigator.clipboard.read();
+                    for (const item of clipItems) {
+                        const imgType = item.types.find(t => t.startsWith("image/"));
+                        if (imgType) {
+                            const blob = await item.getType(imgType);
+                            const reader = new FileReader();
+                            reader.onload = (e2) => applyDataUrlToQuestion(idx, realKey, e2.target.result, true, "Dán Clipboard");
+                            reader.readAsDataURL(blob);
+                            return;
+                        }
+                    }
+                }
+            } catch (e) {}
+            setGlobalStatus(`📋 Đã chọn Câu ${idx + 1} — Hãy nhấn phím Ctrl+V ngay để dán ảnh!`);
+        }
+
+        // =====================================================================
+        // RENDER THẺ CÂU HỎI CỘT TRÁI
+        // =====================================================================
+        function checkReadyButtons() {
+            const hasEx = Boolean(state.examObj && Array.isArray(state.examObj.questions));
+            document.getElementById("btn-auto-crop").disabled = state.isBusy || !(hasEx && (state.pdfDocs.length > 0 || state.wordPayloads.length > 0));
+            document.getElementById("btn-upload-all").disabled = state.isBusy || Object.keys(state.croppedBase64Map).length === 0;
+            document.getElementById("btn-download-json").disabled = state.isBusy || !hasEx;
+            document.getElementById("btn-push-web").disabled = state.isBusy || !hasEx;
+            document.getElementById("btn-run-ai").disabled = state.isBusy;
+        }
+
+        function setSidebarFilter(mode) { state.sidebarFilterMode = mode; renderSlots(); }
+        function onSidebarSearchChange(val) { state.sidebarSearchQuery = String(val || "").trim().toLowerCase(); renderSlots(); }
+        function dismissWarningForQuestion(idx, ev) {
+            if (ev) ev.stopPropagation();
+            const k = MC.getQuestionSlotKey(state.examObj.questions[idx], idx);
+            state.dismissedWarnKeys.add(k); delete state.autoStatusNoteMap[k]; renderSlots();
+        }
+        function startManualCropForQuestion(idx, ev) {
+            if (ev) ev.stopPropagation();
+            const realKey = MC.ensureQuestionRealImageKey(state.examObj, state.examObj.questions[idx], idx, state);
+            selectSlot(realKey, idx, false);
+            if (state.wordPayloads.length > 0 && state.pdfDocs.length === 0 && !state.wordCropModeEnabled) toggleWordAreaCropMode();
+            setGlobalStatus(`🖱️ Đang chọn [Câu ${idx + 1}]: Kéo chuột khoanh vùng trên cột phải hoặc bấm Ctrl+V dán ảnh!`);
+        }
+        function clearActiveCropKey() {
+            state.activeKey = null;
+            document.getElementById("active-crop-hint").classList.remove("show");
+            document.querySelectorAll(".slot-card.active").forEach(el => el.classList.remove("active"));
+        }
+        function deleteSlotCropOrUrl(idx, ev) {
+            if (ev) ev.stopPropagation();
+            const q = state.examObj.questions[idx], k = MC.getQuestionSlotKey(q, idx);
+            if (!confirm(`🗑️ Xóa ảnh của Câu ${idx + 1}?`)) return;
+            delete state.croppedBase64Map[k]; delete state.autoStatusNoteMap[k];
+            if (state.examObj.images) delete state.examObj.images[k];
+            if (state.backupMeta) delete state.backupMeta[k];
+            q.imageUrl = "";
+            if (q._wasAutoGeneratedKey || /^img_q_auto_\d+/.test(String(q.imageKey || ""))) { q.imageKey = ""; delete q._wasAutoGeneratedKey; }
+            document.querySelectorAll(`.auto-rect[data-key="${CSS.escape(k)}"]`).forEach(el => el.remove());
+            renderRightViewerControls(); renderSlots(); syncJsonEditorFromExamObj(); checkReadyButtons();
+        }
+        function openSlotLightbox(slotKey) {
+            const crop = state.croppedBase64Map[slotKey];
+            const url = state.examObj && state.examObj.images ? state.examObj.images[slotKey] : "";
+            const src = crop ? crop.dataUrl : url;
+            if (!src) return;
+            document.getElementById("thumb-lightbox-title").textContent = `🖼️ ${slotKey}`;
+            document.getElementById("thumb-lightbox-img").src = src;
+            document.getElementById("thumb-lightbox").classList.add("show");
+        }
+        function closeSlotLightbox() { document.getElementById("thumb-lightbox").classList.remove("show"); }
+
+        function selectSlot(slotKey, qIdx, skipJump = false) {
+            state.activeKey = slotKey;
+            const hint = document.getElementById("active-crop-hint"), txt = document.getElementById("active-crop-hint-text");
+            txt.textContent = `🖱️ Đang chọn Câu ${qIdx + 1} — Kéo khoanh cột phải hoặc Ctrl+V`;
+            hint.classList.add("show");
+
+            document.querySelectorAll(".slot-card.active").forEach(el => el.classList.remove("active"));
+            const card = document.querySelector(`.slot-card[data-q-idx="${qIdx}"]`);
+            if (card) card.classList.add("active");
+
+            document.querySelectorAll(".auto-rect").forEach(el => el.classList.toggle("is-highlighted", el.dataset.key === slotKey));
+            if (!skipJump && state.pdfDocs.length) {
+                const target = state.croppedBase64Map[slotKey] || state.matchedPageMap[slotKey];
+                if (target && target.pdfId && target.pageNum) jumpToPdfPage(target.pdfId, target.pageNum, target.yTop, true);
+            }
+        }
+
+        function formatAnswersSectionHtml(q) {
+            const p = MC.getQuestionPartNum(q), letters = ["A", "B", "C", "D"];
+            if (p === 1 && Array.isArray(q.options) && q.options.length > 0) {
+                let cIdx = -1;
+                if (typeof q.correct === "number") cIdx = q.correct;
+                else if (typeof q.correct === "string") cIdx = letters.indexOf(q.correct.trim().toUpperCase());
+                return `<div class="qbank-options-preview">${q.options.map((opt, oIdx) => {
+                    const isR = oIdx === cIdx;
+                    return `<div class="qbank-opt-item ${isR ? "is-correct" : ""}"><span class="qbank-opt-circle">${letters[oIdx] || (oIdx + 1)}</span><span>${MC.escHtml(String(opt || ""))} ${isR ? "<b>✓</b>" : ""}</span></div>`;
+                }).join("")}</div>`;
+            }
+            if (p === 2 && Array.isArray(q.statements) && q.statements.length > 0) {
+                return `<div class="qbank-tf-box">${q.statements.map((st, sIdx) => {
+                    const idL = st.id || ["a", "b", "c", "d"][sIdx] || String(sIdx + 1);
+                    const isT = st.correct === true || String(st.correct).toLowerCase() === "true";
+                    return `<div class="qbank-tf-row"><span><b>${MC.escHtml(idL)})</b> ${MC.escHtml(st.statement || "")}</span><b style="color:${isT ? "#16a34a" : "#dc2626"}; white-space:nowrap;">${isT ? "🟢 Đúng" : "🔴 Sai"}</b></div>`;
+                }).join("")}</div>`;
+            }
+            const ans = q.correctAnswer ?? q.correct_answer ?? q.correct ?? q.answer;
+            if (ans !== undefined && ans !== null && String(ans).trim() !== "") {
+                return `<div class="qbank-short-box">🎯 Đáp số: <span style="color:#0f172a;">${MC.escHtml(String(ans))}</span></div>`;
+            }
+            return "";
+        }
+
+        function formatSlotBodyHtml(bodyText) {
+            let s = String(bodyText || "");
+            const tokens = [];
+            s = s.replace(/<div[^>]*class=["'][^"']*qb-table-scroll[^"']*["'][^>]*>\s*<table[\s\S]*?<\/table>\s*<\/div>|<table[\s\S]*?<\/table>/gi, (m) => {
+                const tok = `__STBL_${tokens.length}__`; tokens.push(m); return tok;
+            });
+            s = MC.escHtml(s);
+            return s.replace(/__STBL_(\d+)__/g, (_, i) => tokens[Number(i)] || "");
+        }
+
+        function renderSlots() {
+            const box = document.getElementById("slots-container"), filterBar = document.getElementById("sidebar-filter-bar");
+            if (!state.examObj || !Array.isArray(state.examObj.questions)) return;
+            const prevScroll = box.scrollTop;
+            const allQ = state.examObj.questions;
+            let totalCropped = 0, totalUploaded = 0, totalWarnings = 0, totalNeedOrHas = 0;
+
+            const enriched = allQ.map((q, idx) => {
+                const slotKey = MC.getQuestionSlotKey(q, idx);
+                const addr = MC.parseQuestionAddressInfo(q, slotKey);
+                const url = (state.examObj.images && state.examObj.images[slotKey]) || q.imageUrl || "";
+                const isUploadedUrl = Boolean(url && !url.includes("placeholder"));
+                const crop = state.croppedBase64Map[slotKey] || null;
+                const needsImg = (window.AutoPdfSmartEngine && window.AutoPdfSmartEngine.detectQuestionNeedsImage)
+                    ? window.AutoPdfSmartEngine.detectQuestionNeedsImage(q, addr)
+                    : Boolean(q.needsImage);
+                const noteMsg = state.autoStatusNoteMap[slotKey] || "";
+                const hasWarnMsg = Boolean(!crop && !isUploadedUrl && !state.dismissedWarnKeys.has(slotKey) && noteMsg);
+                if (crop) totalCropped++;
+                if (isUploadedUrl && (!crop || crop.uploaded)) totalUploaded++;
+                if (hasWarnMsg) totalWarnings++;
+                if (crop || isUploadedUrl || needsImg || hasWarnMsg) totalNeedOrHas++;
+                return { q, idx, slotKey, addr, url, isUploadedUrl, crop, noteMsg, hasWarnMsg };
+            });
+
+            filterBar.style.display = "flex";
+            document.getElementById("sidebar-summary-text").innerHTML = `📘 <b>${MC.escHtml(state.examObj.title || "Đề thi")}</b> (${allQ.length} câu • ✂️ ${totalCropped} ảnh • ☁️ ${totalUploaded} up${totalWarnings ? ` • <span style="color:#dc2626;">⚠️ ${totalWarnings}</span>` : ""})`;
+            document.getElementById("sidebar-filter-pills").innerHTML = `
+                <button type="button" class="filter-pill-btn ${state.sidebarFilterMode === "all" ? "active" : ""}" onclick="setSidebarFilter('all')">Tất cả (${allQ.length})</button>
+                <button type="button" class="filter-pill-btn ${state.sidebarFilterMode === "need_or_has" ? "active" : ""}" onclick="setSidebarFilter('need_or_has')">🖼️ Cần/Có ảnh (${totalNeedOrHas})</button>
+                <button type="button" class="filter-pill-btn ${state.sidebarFilterMode === "cropped" ? "active" : ""}" onclick="setSidebarFilter('cropped')">✅ Đã có ảnh (${totalCropped})</button>
+                <button type="button" class="filter-pill-btn is-warn ${totalWarnings > 0 ? "has-warn" : ""} ${state.sidebarFilterMode === "warning" ? "active" : ""}" onclick="setSidebarFilter('warning')">⚠️ Cảnh báo (${totalWarnings})</button>`;
+
+            const filtered = enriched.filter(item => {
+                if (state.sidebarFilterMode === "need_or_has" && !(item.crop || item.isUploadedUrl || item.hasWarnMsg)) return false;
+                if (state.sidebarFilterMode === "cropped" && !item.crop) return false;
+                if (state.sidebarFilterMode === "warning" && !item.hasWarnMsg) return false;
+                if (state.sidebarSearchQuery) {
+                    const hay = [`câu ${item.idx + 1}`, item.q.question, item.q.explanation, Array.isArray(item.q.options) ? item.q.options.join(" ") : ""].join(" ").toLowerCase();
+                    if (!hay.includes(state.sidebarSearchQuery)) return false;
+                }
+                return true;
+            });
+
+            box.innerHTML = filtered.map(item => {
+                const { q, idx, slotKey, addr, url, isUploadedUrl, crop, noteMsg, hasWarnMsg } = item;
+                const bk = state.backupMeta[slotKey] || {};
+                const previewSrc = crop ? crop.dataUrl : (isUploadedUrl ? url : "");
+                const partNum = MC.getQuestionPartNum(q);
+                let cls = "";
+                if (crop && crop.errMsg) cls = "error";
+                else if (hasWarnMsg) cls = "warn-missing";
+                else if (isUploadedUrl && (!crop || crop.uploaded)) cls = bk.cloudinaryUrl ? "done" : "warn-drive";
+                else if (crop) cls = "cropped";
+
+                let stHtml = "";
+                if (crop && crop.errMsg) stHtml = `❌ ${MC.escHtml(crop.errMsg)}`;
+                else if (isUploadedUrl && (!crop || crop.uploaded)) {
+                    stHtml = (bk.cloudinaryUrl ? `<div>✅ Cloudinary: <a href="${MC.escAttr(bk.cloudinaryUrl)}" target="_blank" class="slot-url-link is-cloud" onclick="event.stopPropagation()">${MC.escHtml(bk.cloudinaryUrl)}</a></div>` : "")
+                           + (bk.driveDirectUrl ? `<div>☁️ Drive: <a href="${MC.escAttr(bk.driveDirectUrl)}" target="_blank" class="slot-url-link" onclick="event.stopPropagation()">${MC.escHtml(bk.driveDirectUrl)}</a></div>` : "");
+                } else if (crop) {
+                    stHtml = `🟡 Đã có ảnh (${MC.escHtml(crop.pdfName || "Gốc")} • ${crop.width || "?"}×${crop.height || "?"}px) — Bấm [Up Cloudinary+Drive]`;
+                }
+
+                return `
+                    <div class="slot-card ${slotKey === state.activeKey ? "active" : ""} ${cls}" data-slot-key="${MC.escAttr(slotKey)}" data-q-idx="${idx}" onclick="selectSlot('${MC.escJsArg(slotKey)}', ${idx})">
+                        <div class="slot-head">
+                            <div class="slot-badges-left">
+                                <span class="slot-q-badge">Câu ${idx + 1}</span>
+                                <span class="slot-part-badge">Phần ${partNum}</span>
+                                ${q.imageKey ? `<span class="slot-key">🖼️ ${MC.escHtml(q.imageKey)}</span>` : ""}
+                            </div>
+                            <div style="display:flex; gap:4px;">
+                                <button type="button" class="mini-btn is-crop" onclick="startManualCropForQuestion(${idx}, event)">✂️ Khoanh tay</button>
+                                <button type="button" class="mini-btn is-paste" onclick="pasteClipboardToQuestion(${idx}, event)">📋 Dán ảnh</button>
+                                ${(crop || isUploadedUrl) ? `<button type="button" class="mini-btn is-del" onclick="deleteSlotCropOrUrl(${idx}, event)">🗑️</button>` : ""}
+                            </div>
+                        </div>
+                        ${addr.addressText ? `<div class="slot-address-badge">📍 ${MC.escHtml(addr.addressText)}</div>` : ""}
+                        <div class="slot-qbody-qbank">${formatSlotBodyHtml(addr.bodyText)}</div>
+                        ${formatAnswersSectionHtml(q)}
+                        ${q.explanation ? `<div class="qbank-explain-box">💡 <b>Lời giải:</b> ${formatSlotBodyHtml(q.explanation)}</div>` : ""}
+                        ${hasWarnMsg ? `<div class="slot-missing-alert" onclick="event.stopPropagation()"><div>⚠️ ${MC.escHtml(noteMsg)}</div><div style="display:flex;gap:6px;"><button type="button" class="mini-btn is-crop" onclick="startManualCropForQuestion(${idx}, event)">✂️ Cắt tay</button><button type="button" class="mini-btn" onclick="dismissWarningForQuestion(${idx}, event)">✕ Bỏ qua</button></div></div>` : ""}
+                        ${stHtml ? `<div class="slot-status">${stHtml}</div>` : ""}
+                        <div class="slot-thumb-wrap" style="display:${previewSrc ? "block" : "none"};">
+                            <img class="slot-thumb" src="${MC.escAttr(previewSrc)}" style="display:${previewSrc ? "block" : "none"};" onclick="event.stopPropagation(); openSlotLightbox('${MC.escJsArg(slotKey)}')">
+                        </div>
+                    </div>`;
+            }).join("");
+
+            box.scrollTop = prevScroll;
+            const tok = ++state._slotsRenderToken;
+            if (window.MathJax && MathJax.typesetClear) { try { MathJax.typesetClear([box]); } catch (e) {} }
+            if (window.MathJax && MathJax.typesetPromise) {
+                requestAnimationFrame(() => { if (tok === state._slotsRenderToken) MathJax.typesetPromise([box]).catch(() => {}); });
+            }
+        }
+
+        // =====================================================================
+        // UP CLOUDINARY + DRIVE, TẢI JSON & NẠP VÀO KHO-LỚP
+        // =====================================================================
+        function configureCloudinarySettingsUi() {
+            MC.configureCloudinarySettings((msg) => setGlobalStatus(msg));
+        }
+
+        async function handleUploadAllClick() {
+            const allKeys = Object.keys(state.croppedBase64Map);
+            const pending = allKeys.filter(k => !state.croppedBase64Map[k].uploaded);
+            const target = pending.length ? pending : allKeys;
+            if (!target.length) return;
+            await uploadBatchImages(target);
+        }
+
+        async function uploadBatchImages(keys) {
+            state.isBusy = true; checkReadyButtons();
+            let ok = 0, fail = 0;
+            for (let i = 0; i < keys.length; i++) {
+                const k = keys[i], item = state.croppedBase64Map[k];
+                if (!item) continue;
+                setGlobalStatus(`⏳ Đang upload ảnh ${i + 1}/${keys.length}: ${k} (Cloudinary + Drive)...`);
+                const res = await MC.uploadSingleToCloudAndDrive(state, k, item.base64, false);
+                const tItem = state.croppedBase64Map[res.finalKey || k] || item;
+                if (res.ok) { tItem.uploaded = true; tItem.errMsg = ""; ok++; }
+                else { tItem.uploaded = false; tItem.errMsg = res.error; fail++; }
+                renderSlots(); syncJsonEditorFromExamObj();
+            }
+            state.isBusy = false; checkReadyButtons();
+            setGlobalStatus(fail === 0 ? `🎉 Đã upload xong ${ok}/${keys.length} ảnh lên Cloudinary + Drive!` : `⚠️ Thành công ${ok}/${keys.length} (${fail} lỗi).`);
+            return { ok, fail };
+        }
+
+        async function ensureAllReadyBeforeExport() {
+            if (state.leftTab === "json" && state.jsonEditorDirty) {
+                if (!applyRawJsonEditorChanges(true)) return false;
+            }
+            const pending = Object.keys(state.croppedBase64Map).filter(k => !state.croppedBase64Map[k].uploaded);
+            if (pending.length > 0) {
+                const res = await uploadBatchImages(pending);
+                if (res.fail > 0) return confirm(`⚠️ Có ${res.fail} ảnh chưa upload được. Vẫn tiếp tục?`);
+            }
+            return true;
+        }
+
+        async function handleDownloadJson() {
+            if (!(await ensureAllReadyBeforeExport())) return;
+            const outObj = MC.buildOutputExamObj(state);
+            const blob = new Blob([JSON.stringify(outObj, null, 2)], { type: "application/json;charset=utf-8" });
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = `${(outObj.maDe || "de_ai").replace(/[^a-zA-Z0-9_-]/g, "_")}_hoan_chinh.json`;
+            a.click();
+            setGlobalStatus(`💾 Đã tải file JSON hoàn chỉnh (${outObj.questions.length} câu, ${Object.keys(outObj.images).length} ảnh)!`);
+        }
+
+        window.addEventListener("message", (ev) => {
+            const msg = ev && ev.data;
+            if (!msg || typeof msg !== "object") return;
+            if (msg.type === "GAIS_SYNC_KHO" && msg.kho) {
+                const sel = document.getElementById("target-class-select");
+                if (sel && Array.from(sel.options).some(o => o.value === msg.kho)) sel.value = msg.kho;
+            } else if (msg.type === "QBANK_AUTOPDF_IMPORT_ACK") {
+                if (pendingAckTimer) { clearTimeout(pendingAckTimer); pendingAckTimer = null; }
+                state.isBusy = false; checkReadyButtons();
+                if (msg.ok) {
+                    setGlobalStatus("🎉 " + (msg.message || "Đã nạp đề vào Kho thành công!"));
+                    showResultBanner(`<span>🎉 ${MC.escHtml(msg.message || "Đã nạp đề vào Kho thành công!")}</span>`, false);
+                } else {
+                    setGlobalStatus("❌ " + (msg.message || "Chưa nạp được vào Kho"));
+                    showResultBanner(`<span>❌ ${MC.escHtml(msg.message || "Lỗi nạp Kho")}</span><button type="button" class="btn btn-green" onclick="handleDownloadJson()">💾 Tải JSON nạp tay</button>`, true);
+                }
+            }
+        });
+
+        async function handlePushToWeb() {
+            if (!(await ensureAllReadyBeforeExport())) return;
+            hideResultBanner();
+            const sel = document.getElementById("target-class-select");
+            const cat = sel.value;
+            const selectedLabel = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : cat;
+
+            if (cat.startsWith("kho:")) {
+                const outObj = MC.buildOutputExamObj(state);
+                const pureJsonStr = JSON.stringify(outObj, null, 2);
+                const fileName = `${String(outObj.maDe || "de_ai").replace(/[^a-zA-Z0-9_-]/g, "_")}_hoan_chinh.json`;
+                if (window.parent && window.parent !== window) {
+                    state.isBusy = true; checkReadyButtons();
+                    setGlobalStatus(`⏳ Đang nạp đề vào ${selectedLabel}...`);
+                    window.parent.postMessage({ type: "QBANK_AUTOPDF_IMPORT_TO_KHO", khoTarget: cat, khoLabel: selectedLabel, examObj: outObj, fileName, fileContent: pureJsonStr }, "*");
+                    pendingAckTimer = setTimeout(() => {
+                        if (state.isBusy) { state.isBusy = false; checkReadyButtons(); setGlobalStatus("⚠️ Hết thời gian chờ phản hồi từ Kho."); }
+                    }, 5000);
+                } else {
+                    const blob = new Blob([pureJsonStr], { type: "application/json;charset=utf-8" });
+                    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = fileName; a.click();
+                }
+                return;
+            }
+
+            state.isBusy = true; checkReadyButtons();
+            setGlobalStatus(`⏳ Đang đăng đề + ảnh lên [${selectedLabel}]...`);
+            try {
+                const res = await MC.publishExamToClassSupabase(state, cat);
+                const previewHref = `./thi.html?id=${res.quizId}&cat=${encodeURIComponent(cat)}&sbd=Trying&name=Admin&class=42&autostart=1&admin=1`;
+                showResultBanner(`<span>🎉 ĐÃ ĐĂNG ĐỀ "${MC.escHtml(state.examObj.title)}" (${res.count} câu • ${res.imgCount} ảnh) VÀO [${MC.escHtml(selectedLabel)}]!</span><a href="${MC.escAttr(previewHref)}" target="_blank" style="background:#15803d;color:#fff;padding:5px 12px;border-radius:7px;text-decoration:none;">👁️ Xem đề</a>`, false);
+                setGlobalStatus(`🎉 Đã đăng thành công vào ${selectedLabel}!`);
+                if (window.parent && window.parent !== window) {
+                    window.parent.postMessage({ type: "QBANK_AUTOPDF_PUBLISHED_CLASS", category: cat, quizId: res.quizId, title: state.examObj.title }, "*");
+                }
+            } catch (err) {
+                alert("❌ Lỗi đăng lên Supabase: " + err.message);
+                setGlobalStatus("❌ Lỗi đăng Web: " + err.message);
+            } finally {
+                state.isBusy = false; checkReadyButtons();
+            }
+        }
+    </script>
+</body>
+</html>
