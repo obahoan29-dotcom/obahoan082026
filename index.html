@@ -172,6 +172,61 @@
             pointer-events: none;
         }
 
+        /* MENU XÒE 3 TÙY CHỌN CHO NÚT UP FILE ĐỀ CÓ ẢNH */
+        .qbank-upfile-floating-menu {
+            display: none;
+            position: fixed;
+            min-width: 265px;
+            background: #ffffff;
+            border: 1.5px solid #cbd5e1;
+            border-radius: 12px;
+            box-shadow: 0 18px 40px rgba(15, 23, 42, 0.28);
+            padding: 6px;
+            z-index: 9999999;
+        }
+        .qbank-upfile-floating-menu.show {
+            display: block;
+        }
+        .qbank-upfile-menu-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 9px;
+            padding: 8px 10px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background-color 0.14s ease;
+            border: none;
+            background: transparent;
+            width: 100%;
+            text-align: left;
+        }
+        .qbank-upfile-menu-item:hover {
+            background: #f0f9ff;
+        }
+        .qbank-upfile-menu-icon {
+            font-size: 18px;
+            line-height: 1.2;
+            flex-shrink: 0;
+        }
+        .qbank-upfile-menu-text b {
+            display: block;
+            font-size: 12.5px;
+            font-weight: 800;
+            color: #0f172a;
+        }
+        .qbank-upfile-menu-text span {
+            display: block;
+            font-size: 11px;
+            font-weight: 600;
+            color: #64748b;
+            margin-top: 1px;
+        }
+        .qbank-upfile-menu-divider {
+            height: 1px;
+            background: #e2e8f0;
+            margin: 4px 6px;
+        }
+
         @media (max-width: 640px) {
             .btn-upload-json-backup, .btn-auto-collect-drafts {
                 font-size: 11px !important;
@@ -283,7 +338,7 @@
     <script src="qbank-export-bank.js"></script>
     <script src="qbank-preview-pagination.js"></script>
     <script src="qbank-preview-pdf-exporter.js"></script>
-    <!-- CẦU NỐI AUTO PDF MODAL -> KHO CHỜ XẾP -->
+    <!-- CẦU NỐI AUTO PDF & PDF/WORD MODAL -> KHO CHỜ XẾP -->
     <script src="qbank-auto-pdf-bridge.js"></script>
     <!-- MODULE MỚI: SỬA CÂU / TRANG Ở CỘT GIỮA -->
     <script src="qbank-page-edit-tools.js"></script>
@@ -556,7 +611,7 @@
             <div class="link-list" id="daythem-links-container"></div>
         </div>
     </div>
-<!-- CÁC LỚP CHÍNH KHÓA -->
+    <!-- CÁC LỚP CHÍNH KHÓA -->
     <div class="section-header-title blue-title">🔵 Các lớp chính khóa</div>
     <div class="dantri-nav-container">
         <div class="full-width-nav-row" id="chinhkhoa-row1-bar"></div>
@@ -1303,6 +1358,33 @@
         <!-- THÔNG BÁO TOAST NỔI RÕ RÀNG BÊN TRONG MODAL -->
         <div id="qbank-toast" class="qbank-toast" role="status" aria-live="polite"></div>
 
+        <!-- MENU XÒE 3 TÙY CHỌN CHO NÚT "UP FILE ĐỀ CÓ ẢNH" (FLOATING FIXED ĐỂ KHÔNG BỊ CẮT OVERFLOW) -->
+        <div id="qbank-upfile-floating-menu" class="qbank-upfile-floating-menu" onclick="event.stopPropagation()">
+            <button type="button" class="qbank-upfile-menu-item" onclick="closeUpFileHasImageMenu(); openAutoPdfModal(event);">
+                <span class="qbank-upfile-menu-icon">📄</span>
+                <span class="qbank-upfile-menu-text">
+                    <b>1. Upload JSON cắt ảnh</b>
+                    <span>Giữ nguyên bộ Auto PDF + JSON đang dùng</span>
+                </span>
+            </button>
+            <div class="qbank-upfile-menu-divider"></div>
+            <button type="button" class="qbank-upfile-menu-item" onclick="closeUpFileHasImageMenu(); openPdfWordJsonModal('pdf', event);">
+                <span class="qbank-upfile-menu-icon">📕</span>
+                <span class="qbank-upfile-menu-text">
+                    <b>2. Upload file PDF cắt ảnh</b>
+                    <span>Tự chuyển PDF sang JSON + cắt ảnh 2 cột</span>
+                </span>
+            </button>
+            <div class="qbank-upfile-menu-divider"></div>
+            <button type="button" class="qbank-upfile-menu-item" onclick="closeUpFileHasImageMenu(); openPdfWordJsonModal('word', event);">
+                <span class="qbank-upfile-menu-icon">📘</span>
+                <span class="qbank-upfile-menu-text">
+                    <b>3. Upload file Word copy ảnh</b>
+                    <span>Đọc .docx (MathType/Equation) + copy ảnh gốc</span>
+                </span>
+            </button>
+        </div>
+
         <!-- BẢNG NỔI CHỌN CÂY THƯ MỤC NGÂN HÀNG ĐỀ ĐỂ XUẤT FILE (PDF / WORD) -->
         <div id="qbank-export-popover" class="qbank-export-popover" onclick="handleQbankExportPopoverInnerClick(event)">
             <div class="qbank-export-pop-header">
@@ -1408,16 +1490,16 @@
                 </div>
 
                 <div class="qbank-stats-bar" id="qbank-stats-bar">
-                    <!-- HÀNG 1: CÁC NÚT CHỨC NĂNG (GIỮ NGUYÊN 100% + NÚT ẨN HÀNG) -->
+                    <!-- HÀNG 1: CÁC NÚT CHỨC NĂNG (GIỮ NGUYÊN 100% + NÚT XÒE 3 TÙY CHỌN) -->
                     <div class="qbank-tools-row" id="qbank-row-tools">
                         <!-- NÚT MŨI TÊN LÙI (UNDO) Ở CỘT GIỮA TRÊN, BÊN TRÁI -->
                         <button type="button" class="btn-qbank btn-qbank-undo" id="btn-qbank-undo" onclick="undoQbankAction()" disabled title="Lùi lại thao tác vừa làm khi kéo nhầm (Phím tắt: Ctrl + Z)">
                             <span>↩️</span> <span>Lùi</span>
                         </button>
 
-                        <!-- NÚT MỞ MODAL AUTO PDF NGAY BÊN TRÁI NÚT UPLOAD FILE JSON ĐỀ -->
-                        <button type="button" class="btn-qbank btn-qbank-auto-pdf" id="btn-qbank-open-auto-pdf" onclick="openAutoPdfModal(event)" title="Mở công cụ Auto PDF: tự cắt ảnh từ PDF, up ImgBB + Drive và nạp thẳng vào Kho chờ xếp hoặc 8 Lớp">
-                            🖼️ Up file đề có ảnh
+                        <!-- NÚT XÒE 3 TÙY CHỌN: 1. JSON CẮT ẢNH | 2. PDF CẮT ẢNH | 3. WORD COPY ẢNH -->
+                        <button type="button" class="btn-qbank btn-qbank-auto-pdf" id="btn-qbank-open-auto-pdf" onclick="toggleUpFileHasImageMenu(event)" title="Chọn 1 trong 3 công cụ nạp đề có ảnh: JSON cắt ảnh, PDF cắt ảnh hoặc Word copy ảnh">
+                            🖼️ Up file đề có ảnh ▾
                         </button>
 
                         <button type="button" class="btn-qbank btn-qbank-primary" onclick="triggerQbankUpload()">📥 Upload file JSON đề</button>
@@ -1612,7 +1694,7 @@
 </div>
 
 <!-- ============================================== -->
-<!-- 12. MODAL AUTO PDF (NHÚNG auto-pdf-img-uploader.html) -->
+<!-- 12. MODAL AUTO PDF (CHỨC NĂNG 1: NHÚNG auto-pdf-img-uploader.html) -->
 <!-- ============================================== -->
 <div class="qbank-modal-overlay autopdf-modal-overlay" id="modal-auto-pdf-uploader" onclick="if(event.target===this) closeAutoPdfModal();">
     <div class="qbank-modal-container autopdf-modal-container" onclick="event.stopPropagation()">
@@ -1627,6 +1709,25 @@
             </div>
         </div>
         <iframe id="auto-pdf-iframe" class="autopdf-iframe" title="Công cụ Auto PDF Upload Ảnh"></iframe>
+    </div>
+</div>
+
+<!-- ============================================== -->
+<!-- 13. MODAL UPLOAD PDF CẮT ẢNH & WORD COPY ẢNH (CHỨC NĂNG 2 & 3 - LAZY LOAD) -->
+<!-- ============================================== -->
+<div class="qbank-modal-overlay autopdf-modal-overlay" id="modal-pdf-word-json-uploader" onclick="if(event.target===this) closePdfWordJsonModal();">
+    <div class="qbank-modal-container autopdf-modal-container" onclick="event.stopPropagation()">
+        <div class="qbank-header">
+            <div style="font-size:14px; font-weight:900; display:flex; align-items:center; gap:8px; min-width:0;">
+                <span style="font-size:19px;" id="pdfword-modal-icon">📕</span>
+                <span id="pdfword-modal-title">CHUYỂN ĐỔI PDF / WORD SANG JSON &amp; CẮT / COPY ẢNH VÀO KHO - LỚP</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+                <button type="button" class="btn-qbank" style="background:#1e293b; border:1px solid #475569; padding:4px 10px; font-size:11.5px;" onclick="reloadPdfWordJsonIframe()" title="Làm mới công cụ chuyển đổi PDF/Word">🔄 Làm mới</button>
+                <button type="button" onclick="closePdfWordJsonModal()" style="background:none; border:none; color:#fff; font-size:21px; font-weight:900; cursor:pointer; padding:0 6px;">✕</button>
+            </div>
+        </div>
+        <iframe id="pdf-word-json-iframe" class="autopdf-iframe" title="Công cụ Chuyển đổi PDF & Word sang JSON"></iframe>
     </div>
 </div>
 
