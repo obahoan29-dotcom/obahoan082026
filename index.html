@@ -172,11 +172,11 @@
             pointer-events: none;
         }
 
-        /* MENU XÒE 3 TÙY CHỌN CHO NÚT UP FILE ĐỀ CÓ ẢNH */
+        /* MENU XÒE 2 TÙY CHỌN CHO NÚT UP FILE ĐỀ CÓ ẢNH */
         .qbank-upfile-floating-menu {
             display: none;
             position: fixed;
-            min-width: 265px;
+            min-width: 280px;
             background: #ffffff;
             border: 1.5px solid #cbd5e1;
             border-radius: 12px;
@@ -191,7 +191,7 @@
             display: flex;
             align-items: flex-start;
             gap: 9px;
-            padding: 8px 10px;
+            padding: 9px 10px;
             border-radius: 8px;
             cursor: pointer;
             transition: background-color 0.14s ease;
@@ -204,7 +204,7 @@
             background: #f0f9ff;
         }
         .qbank-upfile-menu-icon {
-            font-size: 18px;
+            font-size: 19px;
             line-height: 1.2;
             flex-shrink: 0;
         }
@@ -219,7 +219,7 @@
             font-size: 11px;
             font-weight: 600;
             color: #64748b;
-            margin-top: 1px;
+            margin-top: 2px;
         }
         .qbank-upfile-menu-divider {
             height: 1px;
@@ -338,7 +338,7 @@
     <script src="qbank-export-bank.js"></script>
     <script src="qbank-preview-pagination.js"></script>
     <script src="qbank-preview-pdf-exporter.js"></script>
-    <!-- CẦU NỐI AUTO PDF & PDF/WORD MODAL -> KHO CHỜ XẾP -->
+    <!-- CẦU NỐI AUTO PDF & GOOGLE AI STUDIO API -> KHO CHỜ XẾP -->
     <script src="qbank-auto-pdf-bridge.js"></script>
     <!-- MODULE MỚI: SỬA CÂU / TRANG Ở CỘT GIỮA -->
     <script src="qbank-page-edit-tools.js"></script>
@@ -1088,7 +1088,6 @@
             </div>
         </div>
 
-        <!-- Giữ stub ẩn để bảo toàn tương thích 100% với student-exam-flow.js -->
         <div class="student-type-tabs" style="display:none !important;" aria-hidden="true">
             <button type="button" class="st-tab-btn active" id="tab-st-class" onclick="switchStudentLoginMode('class')">🏫 Học sinh theo lớp</button>
             <button type="button" class="st-tab-btn" id="tab-st-free" onclick="switchStudentLoginMode('free')">🎯 Thí sinh tự do</button>
@@ -1358,7 +1357,7 @@
         <!-- THÔNG BÁO TOAST NỔI RÕ RÀNG BÊN TRONG MODAL -->
         <div id="qbank-toast" class="qbank-toast" role="status" aria-live="polite"></div>
 
-        <!-- MENU XÒE 3 TÙY CHỌN CHO NÚT "UP FILE ĐỀ CÓ ẢNH" (FLOATING FIXED ĐỂ KHÔNG BỊ CẮT OVERFLOW) -->
+        <!-- MENU XÒE 2 TÙY CHỌN TẠI NÚT "UP FILE ĐỀ CÓ ẢNH" -->
         <div id="qbank-upfile-floating-menu" class="qbank-upfile-floating-menu" onclick="event.stopPropagation()">
             <button type="button" class="qbank-upfile-menu-item" onclick="closeUpFileHasImageMenu(); openAutoPdfModal(event);">
                 <span class="qbank-upfile-menu-icon">📄</span>
@@ -1368,19 +1367,11 @@
                 </span>
             </button>
             <div class="qbank-upfile-menu-divider"></div>
-            <button type="button" class="qbank-upfile-menu-item" onclick="closeUpFileHasImageMenu(); openPdfWordJsonModal('pdf', event);">
-                <span class="qbank-upfile-menu-icon">📕</span>
+            <button type="button" class="qbank-upfile-menu-item" onclick="closeUpFileHasImageMenu(); openGoogleAiStudioModal(event);">
+                <span class="qbank-upfile-menu-icon">🤖</span>
                 <span class="qbank-upfile-menu-text">
-                    <b>2. Upload file PDF cắt ảnh</b>
-                    <span>Tự chuyển PDF sang JSON + cắt ảnh 2 cột</span>
-                </span>
-            </button>
-            <div class="qbank-upfile-menu-divider"></div>
-            <button type="button" class="qbank-upfile-menu-item" onclick="closeUpFileHasImageMenu(); openPdfWordJsonModal('word', event);">
-                <span class="qbank-upfile-menu-icon">📘</span>
-                <span class="qbank-upfile-menu-text">
-                    <b>3. Upload file Word copy ảnh</b>
-                    <span>Đọc .docx (MathType/Equation) + copy ảnh gốc</span>
+                    <b>2. Google AI Studio API</b>
+                    <span>AI đọc PDF/Word sinh JSON chuẩn + Cắt ảnh + Nạp Kho</span>
                 </span>
             </button>
         </div>
@@ -1411,9 +1402,7 @@
                 <input type="text" id="qbank-export-title-input" placeholder="Tự động theo thư mục đã chọn..." oninput="onQbankExportTitleManualInput()">
             </div>
 
-            <div class="qbank-export-tree-list" id="qbank-export-tree-list">
-                <!-- JS Render Export Tree -->
-            </div>
+            <div class="qbank-export-tree-list" id="qbank-export-tree-list"></div>
 
             <div class="qbank-export-footer" id="qbank-export-footer">
                 <div class="qbank-export-summary" id="qbank-export-summary">
@@ -1424,13 +1413,11 @@
                     👆 Tích chọn thư mục để hiện nút Xuất
                 </div>
 
-                <!-- NÚT TÙY CHỌN XUẤT: CHỈ XUẤT HIỆN KHI NGƯỜI DÙNG ĐÃ TÍCH CHỌN TÙY Ý -->
                 <div class="qbank-export-action-wrapper" id="qbank-export-action-wrapper" style="display:none;">
                     <button type="button" class="btn-qbank btn-qbank-export-options" id="btn-qbank-export-options" onclick="toggleQbankExportFormatMenu(event)">
                         <span>📥</span> <span id="btn-qbank-export-options-text">Tùy chọn xuất</span> <span>▾</span>
                     </button>
 
-                    <!-- MENU XÒE RA 2 TÙY CHỌN: 1. XUẤT PDF, 2. XUẤT WORD -->
                     <div class="qbank-export-format-menu" id="qbank-export-format-menu" onclick="event.stopPropagation()">
                         <div class="qbank-export-format-item" onclick="executeQbankExport('pdf', event)">
                             <span class="fmt-icon">📄</span>
@@ -1453,7 +1440,6 @@
         </div>
 
         <div class="qbank-body-3cols" id="qbank-body-3cols">
-            <!-- CỘT 1: CÂY THƯ MỤC (CO GIÃN ĐƯỢC ĐỘ RỘNG) -->
             <div class="qbank-col-left" id="qbank-col-left">
                 <div class="qbank-storage-toggle">
                     <b style="font-size:11.5px; color:#1e293b;">Nơi Lưu trữ dữ liệu:</b>
@@ -1470,17 +1456,12 @@
                         💾 Tải Backup
                     </button>
                 </div>
-                <div class="qbank-tree-container" id="qbank-tree-root">
-                    <!-- JS Render Tree -->
-                </div>
+                <div class="qbank-tree-container" id="qbank-tree-root"></div>
             </div>
 
-            <!-- THANH KÉO CO GIÃN CỘT 1 <-> CỘT 2 -->
             <div class="qbank-col-resizer" id="qbank-resizer-left" title="Giữ chuột và kéo sang trái/phải để co giãn cột 1 (Nhấp đúp để đặt lại mặc định)"></div>
 
-            <!-- CỘT 2: QUESTIONS & MA TRẬN -->
             <div class="qbank-col-mid" id="qbank-col-mid">
-                <!-- THANH KHÔI PHỤC SIÊU MẢNH (CHỈ HIỆN KHI ĐANG ẨN HÀNG NÚT CHỨC NĂNG) -->
                 <div class="qbank-mid-restore-bar" id="qbank-mid-restore-bar" style="display:none;">
                     <span id="qbank-mid-restore-info" style="font-size:10.5px; font-weight:800; color:#0369a1;">👁️ Đang ẩn bớt hàng ở cột giữa</span>
                     <div style="display:flex; align-items:center; gap:5px; margin-left:auto;">
@@ -1490,36 +1471,30 @@
                 </div>
 
                 <div class="qbank-stats-bar" id="qbank-stats-bar">
-                    <!-- HÀNG 1: CÁC NÚT CHỨC NĂNG (GIỮ NGUYÊN 100% + NÚT XÒE 3 TÙY CHỌN) -->
                     <div class="qbank-tools-row" id="qbank-row-tools">
-                        <!-- NÚT MŨI TÊN LÙI (UNDO) Ở CỘT GIỮA TRÊN, BÊN TRÁI -->
                         <button type="button" class="btn-qbank btn-qbank-undo" id="btn-qbank-undo" onclick="undoQbankAction()" disabled title="Lùi lại thao tác vừa làm khi kéo nhầm (Phím tắt: Ctrl + Z)">
                             <span>↩️</span> <span>Lùi</span>
                         </button>
 
-                        <!-- NÚT XÒE 3 TÙY CHỌN: 1. JSON CẮT ẢNH | 2. PDF CẮT ẢNH | 3. WORD COPY ẢNH -->
-                        <button type="button" class="btn-qbank btn-qbank-auto-pdf" id="btn-qbank-open-auto-pdf" onclick="toggleUpFileHasImageMenu(event)" title="Chọn 1 trong 3 công cụ nạp đề có ảnh: JSON cắt ảnh, PDF cắt ảnh hoặc Word copy ảnh">
+                        <!-- NÚT XÒE 2 TÙY CHỌN: 1. UPLOAD JSON CẮT ẢNH | 2. GOOGLE AI STUDIO API -->
+                        <button type="button" class="btn-qbank btn-qbank-auto-pdf" id="btn-qbank-open-auto-pdf" onclick="toggleUpFileHasImageMenu(event)" title="Chọn: 1. Upload JSON cắt ảnh hoặc 2. Google AI Studio API">
                             🖼️ Up file đề có ảnh ▾
                         </button>
 
                         <button type="button" class="btn-qbank btn-qbank-primary" onclick="triggerQbankUpload()">📥 Upload file JSON đề</button>
                         
-                        <!-- NÚT LƯU TỰ ĐỘNG NGẦM TẤT CẢ ẢNH NGÂN HÀNG LÊN GOOGLE DRIVE QUA GAS -->
                         <button type="button" class="btn-qbank btn-qbank-autosave-drive" id="btn-qbank-auto-save-drive" onclick="runAutoBackupAllQbankImagesToDrive(event)" title="Lưu tự động ngầm tất cả các ảnh hiện có trong Ngân hàng đề lên Google Drive 5TB qua GAS">
                             <span>☁️</span> <span id="btn-qbank-autosave-drive-text">Lưu tự động</span>
                         </button>
                         
-                        <!-- NÚT LƯU DỮ LIỆU CÓ PHẢN HỒI RÕ RÀNG -->
                         <button type="button" class="btn-qbank btn-qbank-success" id="btn-qbank-save-draft" onclick="manualSaveQbankDraftState(event)" title="Lưu toàn bộ câu hỏi, cây thư mục và ảnh đang biên soạn vào bộ nhớ máy">
                             💾 Lưu dữ liệu
                         </button>
                         
-                        <!-- NÚT CHẾ ĐỘ XẾP CÂU: ĐƯA CÂU ĐÃ ĐÁNH SỐ ID LÊN TRÊN CÙNG, CÂU CHƯA XẾP Ở DƯỚI -->
                         <button type="button" class="btn-qbank btn-toggle-assigned is-active" id="btn-toggle-assigned" onclick="toggleQbankAssignMode()" title="Chế độ Xếp câu: Câu đã kéo thả & đánh số ID nằm phía trên cùng, câu chưa kéo thả giữ nguyên thứ tự nằm phía dưới">
                             <span>📦</span> <b>Xếp câu (Trên cùng)</b>
                         </button>
 
-                        <!-- NÚT TÙY CHỌN ẨN CÂU ĐÃ XẾP -->
                         <button type="button" class="btn-qbank btn-toggle-hide-assigned" id="btn-qbank-hide-assigned" onclick="toggleHideAssignedQuestions()" title="Bấm để tạm ẩn hoặc hiện lại các câu đã xếp vào thư mục">
                             <span>🙈</span> <b>Ẩn đã xếp</b>
                         </button>
@@ -1528,28 +1503,23 @@
                             <span>🔄</span> <b>Hiện tất cả</b>
                         </button>
 
-                        <!-- NÚT XÓA NHIỀU CÂU ĐÃ TÍCH CHỌN -->
                         <button type="button" class="btn-qbank btn-qbank-delete-multi" id="btn-qbank-delete-selected" onclick="deleteSelectedQbankQuestions()" title="Tích chọn (☑️) một hoặc nhiều câu hỏi bên dưới rồi bấm nút này để xóa hàng loạt">
                             <span>🗑️</span> <span>Xóa nhiều câu</span>
                         </button>
 
-                        <!-- NÚT XUẤT FILE THEO CÂY THƯ MỤC NGÂN HÀNG ĐỀ (PDF / WORD) -->
                         <button type="button" class="btn-qbank btn-qbank-export-file" id="btn-qbank-export-file" onclick="toggleQbankExportPopover(event)" title="Mở cây thư mục ngân hàng đề để chọn và xuất ra file PDF hoặc Word">
                             <span>📤</span> <span>Xuất file</span>
                         </button>
 
-                        <!-- NÚT SỬA CÂU / TRANG CHIA ĐÔI CỘT GIỮA (CHỈ SỬA ĐÚNG TRANG ĐANG HIỂN THỊ) -->
                         <button type="button" class="btn-qbank btn-qbank-edit-mid" id="btn-qbank-edit-page" onclick="toggleQbankPageEditMode(event)" title="Mở chế độ Sửa đề chia đôi chỉ cho đúng trang đang hiển thị (35 hoặc 50 câu, tránh mở tất cả gây chậm giật)">
                             <span>✏️</span> <span id="btn-qbank-edit-page-text">Sửa trang</span>
                         </button>
 
-                        <!-- NÚT ẨN / HIỆN CÁC HÀNG Ở CỘT GIỮA -->
                         <button type="button" class="btn-qbank btn-qbank-mid-vis" id="btn-qbank-mid-vis-toggle" onclick="toggleQbankMidRowsVisMenu(event)" title="Chọn ẩn hoặc hiện từng hàng thanh công cụ ở cột giữa để tiết kiệm không gian xem câu hỏi">
                             <span>👁️</span> <span id="btn-qbank-mid-vis-text">Ẩn hàng</span>
                         </button>
                     </div>
 
-                    <!-- HÀNG 2: ĐƯỜNG DẪN ĐẦY ĐỦ + TÌM CÂU / ID + CHỜ XẾP / NGÂN HÀNG + ĐANG XEM X CÂU + HIỆN TẤT CẢ NGÂN HÀNG -->
                     <div class="qbank-mid-exam-bar" id="qbank-mid-exam-bar">
                         <div class="qbank-mid-path-wrap" id="qbank-mid-path-wrap">
                             <span id="qbank-mid-path-icon">🔍</span>
@@ -1572,22 +1542,16 @@
                         </div>
                     </div>
 
-                    <!-- HÀNG 3 (DÒNG CUỐI CÙNG): THANH THỐNG KÊ MA TRẬN PHẦN 1..4 -->
                     <div class="qbank-matrix-stats" id="qbank-matrix-bar">
                         <span style="color:#64748b; font-style:italic;">Upload file JSON để xem ma trận thống kê 4 mức độ</span>
                     </div>
                 </div>
 
-                <!-- DANH SÁCH CÂU HỎI TỰ ĐỘNG XẾP ĐÃ ĐÁNH ID LÊN TRÊN & CHƯA XẾP Ở DƯỚI -->
-                <div class="qbank-questions-list" id="qbank-questions-list">
-                    <!-- JS Render Question Cards -->
-                </div>
+                <div class="qbank-questions-list" id="qbank-questions-list"></div>
             </div>
 
-            <!-- THANH KÉO CO GIÃN CỘT 2 <-> CỘT 3 -->
             <div class="qbank-col-resizer" id="qbank-resizer-right" title="Giữ chuột và kéo sang trái/phải để co giãn cột 3 (Nhấp đúp để đặt lại mặc định)"></div>
 
-            <!-- CỘT 3: EXAM BUILDER (CO GIÃN ĐƯỢC ĐỘ RỘNG) -->
             <div class="qbank-col-right" id="qbank-col-right">
                 <h3 style="color:#0f172a; font-size:14px; font-weight:900; margin-bottom:12px; border-bottom:2px solid #e2e8f0; padding-bottom:8px;">🛠️ TRÍCH XUẤT TỪ NGÂN HÀNG</h3>
                 
@@ -1643,9 +1607,7 @@
             </select>
         </div>
 
-        <div class="saved-exams-list" id="qbank-saved-list">
-            <!-- JS Render Saved Exams from Supabase -->
-        </div>
+        <div class="saved-exams-list" id="qbank-saved-list"></div>
     </div>
 </div>
 
@@ -1694,7 +1656,7 @@
 </div>
 
 <!-- ============================================== -->
-<!-- 12. MODAL AUTO PDF (CHỨC NĂNG 1: NHÚNG auto-pdf-img-uploader.html) -->
+<!-- 12. MODAL 1: AUTO PDF (NHÚNG auto-pdf-img-uploader.html - GIỮ NGUYÊN 100%) -->
 <!-- ============================================== -->
 <div class="qbank-modal-overlay autopdf-modal-overlay" id="modal-auto-pdf-uploader" onclick="if(event.target===this) closeAutoPdfModal();">
     <div class="qbank-modal-container autopdf-modal-container" onclick="event.stopPropagation()">
@@ -1713,21 +1675,21 @@
 </div>
 
 <!-- ============================================== -->
-<!-- 13. MODAL UPLOAD PDF CẮT ẢNH & WORD COPY ẢNH (CHỨC NĂNG 2 & 3 - LAZY LOAD) -->
+<!-- 13. MODAL 2: GOOGLE AI STUDIO API (LAZY LOAD - CHỈ NẠP KHI BẤM) -->
 <!-- ============================================== -->
-<div class="qbank-modal-overlay autopdf-modal-overlay" id="modal-pdf-word-json-uploader" onclick="if(event.target===this) closePdfWordJsonModal();">
+<div class="qbank-modal-overlay autopdf-modal-overlay" id="modal-google-ai-studio-uploader" onclick="if(event.target===this) closeGoogleAiStudioModal();">
     <div class="qbank-modal-container autopdf-modal-container" onclick="event.stopPropagation()">
         <div class="qbank-header">
             <div style="font-size:14px; font-weight:900; display:flex; align-items:center; gap:8px; min-width:0;">
-                <span style="font-size:19px;" id="pdfword-modal-icon">📕</span>
-                <span id="pdfword-modal-title">CHUYỂN ĐỔI PDF / WORD SANG JSON &amp; CẮT / COPY ẢNH VÀO KHO - LỚP</span>
+                <span style="font-size:19px;">🤖</span>
+                <span>GOOGLE AI STUDIO API ➔ TỰ GIẢI &amp; SINH JSON + CẮT ẢNH + NẠP KHO - LỚP</span>
             </div>
             <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
-                <button type="button" class="btn-qbank" style="background:#1e293b; border:1px solid #475569; padding:4px 10px; font-size:11.5px;" onclick="reloadPdfWordJsonIframe()" title="Làm mới công cụ chuyển đổi PDF/Word">🔄 Làm mới</button>
-                <button type="button" onclick="closePdfWordJsonModal()" style="background:none; border:none; color:#fff; font-size:21px; font-weight:900; cursor:pointer; padding:0 6px;">✕</button>
+                <button type="button" class="btn-qbank" style="background:#1e293b; border:1px solid #475569; padding:4px 10px; font-size:11.5px;" onclick="reloadGoogleAiStudioIframe()" title="Làm mới công cụ Google AI Studio">🔄 Làm mới</button>
+                <button type="button" onclick="closeGoogleAiStudioModal()" style="background:none; border:none; color:#fff; font-size:21px; font-weight:900; cursor:pointer; padding:0 6px;">✕</button>
             </div>
         </div>
-        <iframe id="pdf-word-json-iframe" class="autopdf-iframe" title="Công cụ Chuyển đổi PDF & Word sang JSON"></iframe>
+        <iframe id="google-ai-studio-iframe" class="autopdf-iframe" title="Công cụ Google AI Studio API"></iframe>
     </div>
 </div>
 
