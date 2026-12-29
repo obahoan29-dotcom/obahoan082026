@@ -1,7 +1,7 @@
 // =============================================================================
 // FILE: qbank-auto-pdf-bridge.js
-// CẦU NỐI GIỮA MODAL HỆ THỐNG BIÊN SOẠN & AUTO PDF UPLOADER
-// HỖ TRỢ ĐỦ: NẠP TRỰC TIẾP QUA importFilesIntoPendingKho + DỰ PHÒNG MENU/DROPZONE
+// CẦU NỐI GIỮA MODAL HỆ THỐNG BIÊN SOẠN & AUTO PDF / PDF-WORD-JSON UPLOADER
+// HỖ TRỢ ĐỦ: NẠP TRỰC TIẾP QUA importFilesIntoPendingKho + MENU 3 TÙY CHỌN
 // =============================================================================
 
 (function () {
@@ -36,8 +36,57 @@
         return "pending_10";
     }
 
+    // =========================================================================
+    // MENU XÒE 3 TÙY CHỌN TẠI NÚT "🖼️ Up file đề có ảnh ▾"
+    // =========================================================================
+    window.closeUpFileHasImageMenu = function () {
+        const menu = document.getElementById("qbank-upfile-floating-menu");
+        if (menu) menu.classList.remove("show");
+    };
+
+    window.toggleUpFileHasImageMenu = function (e) {
+        if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+        const menu = document.getElementById("qbank-upfile-floating-menu");
+        const btn = document.getElementById("btn-qbank-open-auto-pdf");
+        if (!menu || !btn) {
+            if (typeof window.openAutoPdfModal === "function") window.openAutoPdfModal(e);
+            return;
+        }
+        const willShow = !menu.classList.contains("show");
+        if (!willShow) {
+            menu.classList.remove("show");
+            return;
+        }
+        const rect = btn.getBoundingClientRect();
+        const menuW = 275;
+        let left = rect.left;
+        if (left + menuW > window.innerWidth - 10) {
+            left = Math.max(10, window.innerWidth - menuW - 10);
+        }
+        let top = rect.bottom + 6;
+        if (top + 185 > window.innerHeight - 10) {
+            top = Math.max(10, rect.top - 185);
+        }
+        menu.style.left = left + "px";
+        menu.style.top = top + "px";
+        menu.classList.add("show");
+    };
+
+    document.addEventListener("click", (ev) => {
+        const menu = document.getElementById("qbank-upfile-floating-menu");
+        if (!menu || !menu.classList.contains("show")) return;
+        const btn = document.getElementById("btn-qbank-open-auto-pdf");
+        if (btn && (btn === ev.target || btn.contains(ev.target))) return;
+        if (menu.contains(ev.target)) return;
+        menu.classList.remove("show");
+    });
+
+    // =========================================================================
+    // CHỨC NĂNG 1: AUTO PDF + JSON CẮT ẢNH (GIỮ NGUYÊN 100%)
+    // =========================================================================
     window.openAutoPdfModal = function (e) {
         if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+        window.closeUpFileHasImageMenu();
         const modal = document.getElementById("modal-auto-pdf-uploader");
         const iframe = document.getElementById("auto-pdf-iframe");
         if (!modal || !iframe) return;
@@ -63,6 +112,74 @@
         iframe.dataset.loaded = "1";
     };
 
+    // =========================================================================
+    // CHỨC NĂNG 2 & 3: MODAL UPLOAD PDF CẮT ẢNH & WORD COPY ẢNH (LAZY LOAD)
+    // =========================================================================
+    let currentPdfWordMode = "pdf";
+
+    function updatePdfWordHeaderByMode(mode) {
+        const iconEl = document.getElementById("pdfword-modal-icon");
+        const titleEl = document.getElementById("pdfword-modal-title");
+        if (mode === "word") {
+            if (iconEl) iconEl.textContent = "📘";
+            if (titleEl) titleEl.textContent = "2/3. UPLOAD FILE WORD (.DOCX) ➔ CHUYỂN JSON & COPY ẢNH GỐC";
+        } else {
+            if (iconEl) iconEl.textContent = "📕";
+            if (titleEl) titleEl.textContent = "2/3. UPLOAD FILE PDF ➔ CHUYỂN JSON & CẮT ẢNH TỰ ĐỘNG";
+        }
+    }
+
+    window.openPdfWordJsonModal = function (mode, e) {
+        if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+        window.closeUpFileHasImageMenu();
+
+        const normalizedMode = (mode === "word") ? "word" : "pdf";
+        currentPdfWordMode = normalizedMode;
+        updatePdfWordHeaderByMode(normalizedMode);
+
+        const modal = document.getElementById("modal-pdf-word-json-uploader");
+        const iframe = document.getElementById("pdf-word-json-iframe");
+        if (!modal || !iframe) return;
+
+        const targetKho = detectActiveQbankKhoTarget();
+        if (!iframe.dataset.loaded) {
+            iframe.src = `./modal-upload-pdf-word-json.html?embedded=1&mode=${encodeURIComponent(normalizedMode)}&kho=${encodeURIComponent(targetKho)}`;
+            iframe.dataset.loaded = "1";
+            iframe.dataset.mode = normalizedMode;
+        } else if (iframe.dataset.mode !== normalizedMode) {
+            iframe.dataset.mode = normalizedMode;
+            try {
+                if (iframe.contentWindow) {
+                    iframe.contentWindow.postMessage({
+                        type: "PDFWORD_SET_MODE",
+                        mode: normalizedMode,
+                        kho: targetKho
+                    }, "*");
+                }
+            } catch (err) {
+                iframe.src = `./modal-upload-pdf-word-json.html?embedded=1&mode=${encodeURIComponent(normalizedMode)}&kho=${encodeURIComponent(targetKho)}&t=${Date.now()}`;
+            }
+        }
+        modal.style.display = "flex";
+    };
+
+    window.closePdfWordJsonModal = function () {
+        const modal = document.getElementById("modal-pdf-word-json-uploader");
+        if (modal) modal.style.display = "none";
+    };
+
+    window.reloadPdfWordJsonIframe = function () {
+        const iframe = document.getElementById("pdf-word-json-iframe");
+        if (!iframe) return;
+        const targetKho = detectActiveQbankKhoTarget();
+        iframe.src = `./modal-upload-pdf-word-json.html?embedded=1&mode=${encodeURIComponent(currentPdfWordMode)}&kho=${encodeURIComponent(targetKho)}&t=${Date.now()}`;
+        iframe.dataset.loaded = "1";
+        iframe.dataset.mode = currentPdfWordMode;
+    };
+
+    // =========================================================================
+    // CẦU NỐI NẠP FILE VÀO KHO CHỜ XẾP & CẬP NHẬT TRANG CHỦ
+    // =========================================================================
     function normalizeText(str) {
         return String(str || "")
             .toLowerCase()
@@ -282,7 +399,10 @@
             }
 
             if (res.ok) {
-                setTimeout(() => window.closeAutoPdfModal(), 500);
+                setTimeout(() => {
+                    window.closeAutoPdfModal();
+                    window.closePdfWordJsonModal();
+                }, 500);
                 if (typeof window.showQbankToast === "function") {
                     window.showQbankToast(`🎉 Đã nạp đề có ảnh & bảng đẹp vào ${label}!`, "success");
                 }
@@ -294,14 +414,24 @@
             if (typeof window.showQbankToast === "function") {
                 window.showQbankToast(`🚀 Đã đăng đề "${msg.title || ""}" lên lớp [${msg.category}]!`, "success");
             }
+        } else if (msg.type === "PDFWORD_MODE_CHANGED") {
+            currentPdfWordMode = msg.mode === "word" ? "word" : "pdf";
+            const iframe = document.getElementById("pdf-word-json-iframe");
+            if (iframe) iframe.dataset.mode = currentPdfWordMode;
+            updatePdfWordHeaderByMode(currentPdfWordMode);
         }
     });
 
     window.addEventListener("keydown", (e) => {
         if (e.key === "Escape") {
-            const modal = document.getElementById("modal-auto-pdf-uploader");
-            if (modal && modal.style.display === "flex") {
+            window.closeUpFileHasImageMenu();
+            const modal1 = document.getElementById("modal-auto-pdf-uploader");
+            if (modal1 && modal1.style.display === "flex") {
                 window.closeAutoPdfModal();
+            }
+            const modal2 = document.getElementById("modal-pdf-word-json-uploader");
+            if (modal2 && modal2.style.display === "flex") {
+                window.closePdfWordJsonModal();
             }
         }
     });
@@ -318,7 +448,7 @@
                         if (data && data.savedAt && (Date.now() - data.savedAt < 15 * 60 * 1000)) {
                             localStorage.removeItem("pending_autopdf_qbank_import");
                             setTimeout(async () => {
-                                if (confirm(`📦 Phát hiện đề vừa xử lý ảnh từ Auto PDF:\n"${data.fileName}"\n\nThầy có muốn nạp thẳng vào [${data.khoLabel || data.khoTarget}] ngay không?`)) {
+                                if (confirm(`📦 Phát hiện đề vừa xử lý ảnh:\n"${data.fileName}"\n\nThầy có muốn nạp thẳng vào [${data.khoLabel || data.khoTarget}] ngay không?`)) {
                                     await dispatchFileIntoQbankKho(data.khoTarget, data.fileName, data.fileContent);
                                 }
                             }, 350);
