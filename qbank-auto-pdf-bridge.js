@@ -1,7 +1,8 @@
 // =============================================================================
 // FILE: qbank-auto-pdf-bridge.js
-// CẦU NỐI GIỮA MODAL HỆ THỐNG BIÊN SOẠN & AUTO PDF / PDF-WORD-JSON UPLOADER
-// HỖ TRỢ ĐỦ: NẠP TRỰC TIẾP QUA importFilesIntoPendingKho + MENU 3 TÙY CHỌN
+// CẦU NỐI GIỮA MODAL HỆ THỐNG BIÊN SOẠN & 2 CÔNG CỤ:
+//   1. Upload JSON cắt ảnh (auto-pdf-img-uploader.html)
+//   2. Google AI Studio API (modal-google-ai-studio.html)
 // =============================================================================
 
 (function () {
@@ -37,7 +38,7 @@
     }
 
     // =========================================================================
-    // MENU XÒE 3 TÙY CHỌN TẠI NÚT "🖼️ Up file đề có ảnh ▾"
+    // MENU XÒE 2 TÙY CHỌN TẠI NÚT "🖼️ Up file đề có ảnh ▾"
     // =========================================================================
     window.closeUpFileHasImageMenu = function () {
         const menu = document.getElementById("qbank-upfile-floating-menu");
@@ -58,14 +59,14 @@
             return;
         }
         const rect = btn.getBoundingClientRect();
-        const menuW = 275;
+        const menuW = 290;
         let left = rect.left;
         if (left + menuW > window.innerWidth - 10) {
             left = Math.max(10, window.innerWidth - menuW - 10);
         }
         let top = rect.bottom + 6;
-        if (top + 185 > window.innerHeight - 10) {
-            top = Math.max(10, rect.top - 185);
+        if (top + 145 > window.innerHeight - 10) {
+            top = Math.max(10, rect.top - 145);
         }
         menu.style.left = left + "px";
         menu.style.top = top + "px";
@@ -82,7 +83,7 @@
     });
 
     // =========================================================================
-    // CHỨC NĂNG 1: AUTO PDF + JSON CẮT ẢNH (GIỮ NGUYÊN 100%)
+    // 1. MODAL CŨ: UPLOAD JSON CẮT ẢNH (GIỮ NGUYÊN 100%)
     // =========================================================================
     window.openAutoPdfModal = function (e) {
         if (e && typeof e.stopPropagation === "function") e.stopPropagation();
@@ -113,68 +114,40 @@
     };
 
     // =========================================================================
-    // CHỨC NĂNG 2 & 3: MODAL UPLOAD PDF CẮT ẢNH & WORD COPY ẢNH (LAZY LOAD)
+    // 2. MODAL MỚI: GOOGLE AI STUDIO API (LAZY LOAD - KHÔNG LÀM CHẬM WEB)
     // =========================================================================
-    let currentPdfWordMode = "pdf";
-
-    function updatePdfWordHeaderByMode(mode) {
-        const iconEl = document.getElementById("pdfword-modal-icon");
-        const titleEl = document.getElementById("pdfword-modal-title");
-        if (mode === "word") {
-            if (iconEl) iconEl.textContent = "📘";
-            if (titleEl) titleEl.textContent = "2/3. UPLOAD FILE WORD (.DOCX) ➔ CHUYỂN JSON & COPY ẢNH GỐC";
-        } else {
-            if (iconEl) iconEl.textContent = "📕";
-            if (titleEl) titleEl.textContent = "2/3. UPLOAD FILE PDF ➔ CHUYỂN JSON & CẮT ẢNH TỰ ĐỘNG";
-        }
-    }
-
-    window.openPdfWordJsonModal = function (mode, e) {
+    window.openGoogleAiStudioModal = function (e) {
         if (e && typeof e.stopPropagation === "function") e.stopPropagation();
         window.closeUpFileHasImageMenu();
-
-        const normalizedMode = (mode === "word") ? "word" : "pdf";
-        currentPdfWordMode = normalizedMode;
-        updatePdfWordHeaderByMode(normalizedMode);
-
-        const modal = document.getElementById("modal-pdf-word-json-uploader");
-        const iframe = document.getElementById("pdf-word-json-iframe");
+        const modal = document.getElementById("modal-google-ai-studio-uploader");
+        const iframe = document.getElementById("google-ai-studio-iframe");
         if (!modal || !iframe) return;
 
         const targetKho = detectActiveQbankKhoTarget();
         if (!iframe.dataset.loaded) {
-            iframe.src = `./modal-upload-pdf-word-json.html?embedded=1&mode=${encodeURIComponent(normalizedMode)}&kho=${encodeURIComponent(targetKho)}`;
+            iframe.src = `./modal-google-ai-studio.html?embedded=1&kho=${encodeURIComponent(targetKho)}`;
             iframe.dataset.loaded = "1";
-            iframe.dataset.mode = normalizedMode;
-        } else if (iframe.dataset.mode !== normalizedMode) {
-            iframe.dataset.mode = normalizedMode;
+        } else {
             try {
                 if (iframe.contentWindow) {
-                    iframe.contentWindow.postMessage({
-                        type: "PDFWORD_SET_MODE",
-                        mode: normalizedMode,
-                        kho: targetKho
-                    }, "*");
+                    iframe.contentWindow.postMessage({ type: "GAIS_SYNC_KHO", kho: targetKho }, "*");
                 }
-            } catch (err) {
-                iframe.src = `./modal-upload-pdf-word-json.html?embedded=1&mode=${encodeURIComponent(normalizedMode)}&kho=${encodeURIComponent(targetKho)}&t=${Date.now()}`;
-            }
+            } catch (err) {}
         }
         modal.style.display = "flex";
     };
 
-    window.closePdfWordJsonModal = function () {
-        const modal = document.getElementById("modal-pdf-word-json-uploader");
+    window.closeGoogleAiStudioModal = function () {
+        const modal = document.getElementById("modal-google-ai-studio-uploader");
         if (modal) modal.style.display = "none";
     };
 
-    window.reloadPdfWordJsonIframe = function () {
-        const iframe = document.getElementById("pdf-word-json-iframe");
+    window.reloadGoogleAiStudioIframe = function () {
+        const iframe = document.getElementById("google-ai-studio-iframe");
         if (!iframe) return;
         const targetKho = detectActiveQbankKhoTarget();
-        iframe.src = `./modal-upload-pdf-word-json.html?embedded=1&mode=${encodeURIComponent(currentPdfWordMode)}&kho=${encodeURIComponent(targetKho)}&t=${Date.now()}`;
+        iframe.src = `./modal-google-ai-studio.html?embedded=1&kho=${encodeURIComponent(targetKho)}&t=${Date.now()}`;
         iframe.dataset.loaded = "1";
-        iframe.dataset.mode = currentPdfWordMode;
     };
 
     // =========================================================================
@@ -244,7 +217,6 @@
     async function dispatchFileIntoQbankKho(khoTarget, fileName, fileContent) {
         const file = new File([fileContent], fileName || "de_co_anh.json", { type: "application/json" });
 
-        // Ưu tiên nạp trực tiếp qua API chuẩn của qbank-tree-questions.js (nhanh, chuẩn xác, không phụ thuộc UI click)
         if (typeof window.importFilesIntoPendingKho === "function") {
             try {
                 const khoId = mapKhoTargetToKhoId(khoTarget);
@@ -394,14 +366,14 @@
                     ok: res.ok,
                     message: res.ok
                         ? `Đã nạp đề có ảnh thật & bảng đẹp vào ${label} thành công!`
-                        : `Chưa nạp được tự động vào ${label} (${res.diag}). Hãy bấm [Tải .js (có link ảnh)] để nạp thủ công.`
+                        : `Chưa nạp được tự động vào ${label} (${res.diag}). Hãy bấm [Tải JSON/.js] để nạp thủ công.`
                 }, "*");
             }
 
             if (res.ok) {
                 setTimeout(() => {
                     window.closeAutoPdfModal();
-                    window.closePdfWordJsonModal();
+                    window.closeGoogleAiStudioModal();
                 }, 500);
                 if (typeof window.showQbankToast === "function") {
                     window.showQbankToast(`🎉 Đã nạp đề có ảnh & bảng đẹp vào ${label}!`, "success");
@@ -414,11 +386,6 @@
             if (typeof window.showQbankToast === "function") {
                 window.showQbankToast(`🚀 Đã đăng đề "${msg.title || ""}" lên lớp [${msg.category}]!`, "success");
             }
-        } else if (msg.type === "PDFWORD_MODE_CHANGED") {
-            currentPdfWordMode = msg.mode === "word" ? "word" : "pdf";
-            const iframe = document.getElementById("pdf-word-json-iframe");
-            if (iframe) iframe.dataset.mode = currentPdfWordMode;
-            updatePdfWordHeaderByMode(currentPdfWordMode);
         }
     });
 
@@ -429,9 +396,9 @@
             if (modal1 && modal1.style.display === "flex") {
                 window.closeAutoPdfModal();
             }
-            const modal2 = document.getElementById("modal-pdf-word-json-uploader");
+            const modal2 = document.getElementById("modal-google-ai-studio-uploader");
             if (modal2 && modal2.style.display === "flex") {
-                window.closePdfWordJsonModal();
+                window.closeGoogleAiStudioModal();
             }
         }
     });
