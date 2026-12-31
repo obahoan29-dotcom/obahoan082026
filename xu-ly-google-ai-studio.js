@@ -1,6 +1,6 @@
 // =============================================================================
 // FILE: xu-ly-google-ai-studio.js
-// LÕI KẾT NỐI GOOGLE AI STUDIO (GEMINI API) + THINKING LEVEL + HEADER x-goog-api-key
+// LÕI KẾT NỐI GOOGLE AI STUDIO (GEMINI API - SSE STREAMING) + THINKING LEVEL
 // + QUẢN LÝ PROMPT WORD (.DOCX) + ĐỌC ĐỀ PDF/WORD + PARSE & CỨU JSON CẮT CỤT
 // =============================================================================
 
@@ -579,8 +579,11 @@
         return /(high demand|spikes in demand|overloaded|temporarily unavailable|try again later|rate limit|resource_exhausted|resource exhausted|quota|too many requests|http 429|http 503|http 500|http 502|http 504|failed to fetch|networkerror|timeout)/i.test(msg);
     }
 
+    // =========================================================================
+    // GỌI GEMINI BẰNG STREAMING SSE (?alt=sse) GIỐNG HỆT Ô CHAT AI STUDIO
+    // =========================================================================
     async function callGeminiGenerateContent(params) {
-        const { apiKey, model, thinkingLevel, parts, maxOutputTokens = 65536, signal } = params;
+        const { apiKey, model, thinkingLevel, parts, maxOutputTokens = 65536, signal, onStreamChunk } = params;
         const cleanKey = String(apiKey || "").trim();
         const cleanModel = String(model || getSavedModel()).trim().replace(/^models\//, "");
         if (!cleanKey) throw new Error("Vui lòng nhập Google AI Studio API Key!");
@@ -596,33 +599,144 @@
             };
         }
 
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent`;
-        const res = await fetch(endpoint, {
+        const payloadBody = JSON.stringify({
+            contents: [{ role: "user", parts }],
+            generationConfig
+        });
+
+        const streamEndpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:streamGenerateContent?alt=sse`;
+        const res = await fetch(streamEndpoint, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
                 "x-goog-api-key": cleanKey
             },
             signal,
-            body: JSON.stringify({
-                contents: [{ role: "user", parts }],
-                generationConfig
-            })
+            body: payloadBody
         });
 
-        const data = await res.json().catch(() => null);
         if (!res.ok) {
+            const errTxt = await res.text().catch(() => "");
+            let data = null;
+            try { data = JSON.parse(errTxt); } catch (e) {}
             const msg = (data && data.error && data.error.message) || `Lỗi Google AI Studio HTTP ${res.status}`;
             const err = new Error(msg);
             err.httpStatus = res.status;
             throw err;
         }
 
-        const cand = data && data.candidates && data.candidates[0];
-        const finishReason = (cand && cand.finishReason) || "";
-        const outText = cand && cand.content && Array.isArray(cand.content.parts)
-            ? cand.content.parts.filter(p => !p.thought).map(p => p.text || "").join("\n")
-            : "";
+        // Fallback nếu trình duyệt/proxy không trả ReadableStream
+        if (!res.body || typeof res.body.getReader !== "function") {
+            const fallbackUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent`;
+            const fbRes = await fetch(fallbackUrl, {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "x-goog-api-key": cleanKey },
+                signal,
+                body: payloadBody
+            });
+            const fbData = await fbRes.json().catch(() => null);
+            if (!fbRes.ok) {
+                const err = new Error((fbData && fbData.error && fbData.error.message) || `Lỗi HTTP ${fbRes.status}`);
+                err.httpStatus = fbRes.status;
+                throw err;
+            }
+            const fbCand = fbData && fbData.candidates && fbData.candidates[0];
+            const fbFinish = (fbCand && fbCand.finishReason) || "";
+            const fbOut = fbCand && fbCand.content && Array.isArray(fbCand.content.parts)
+                ? fbCand.content.parts.filter(p => !p.thought).map(p => p.text || "").join("\n")
+                : "";
+            if (!fbOut) throw new Error(`AI không trả về dữ liệu (finishReason: ${fbFinish || "unknown"})`);
+            return { outText: fbOut, finishReason: fbFinish, rawResponse: fbData, model: cleanModel, thinkingLevel: resolvedThinkingLevel };
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder("utf-8");
+        let sseBuffer = "";
+        let outText = "";
+        let thoughtChars = 0;
+        let finishReason = "";
+        let lastChunkData = null;
+        let lastEmitAt = 0;
+
+        const emitProgress = (force = false) => {
+            if (typeof onStreamChunk !== "function") return;
+            const now = Date.now();
+            if (!force && now - lastEmitAt < 650) return;
+            lastEmitAt = now;
+            const estQ = outText ? Math.max(0, outText.split('"question":').length - 1) : 0;
+            onStreamChunk({
+                outTextLength: outText.length,
+                thoughtLength: thoughtChars,
+                estQuestions: estQ,
+                phase: outText.length > 0 ? "writing" : "thinking"
+            });
+        };
+
+        const processSseLine = (rawLine) => {
+            const line = rawLine.trim();
+            if (!line || !line.startsWith("data:")) return;
+            const jsonStr = line.slice(5).trim();
+            if (!jsonStr || jsonStr === "[DONE]") return;
+
+            let chunk = null;
+            try { chunk = JSON.parse(jsonStr); } catch (e) { return; }
+            if (!chunk) return;
+            lastChunkData = chunk;
+
+            if (chunk.error && chunk.error.message) {
+                const err = new Error(chunk.error.message);
+                err.httpStatus = chunk.error.code || 503;
+                throw err;
+            }
+
+            const cand = chunk.candidates && chunk.candidates[0];
+            if (!cand) return;
+            if (cand.finishReason) finishReason = cand.finishReason;
+
+            const cParts = cand.content && Array.isArray(cand.content.parts) ? cand.content.parts : [];
+            for (let i = 0; i < cParts.length; i++) {
+                const p = cParts[i];
+                if (!p || !p.text) continue;
+                if (p.thought === true) thoughtChars += p.text.length;
+                else outText += p.text;
+            }
+            emitProgress(false);
+        };
+
+        try {
+            while (true) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                sseBuffer += decoder.decode(value, { stream: true });
+                const lines = sseBuffer.split(/\r?\n/);
+                sseBuffer = lines.pop() || "";
+                for (let i = 0; i < lines.length; i++) {
+                    processSseLine(lines[i]);
+                }
+            }
+            sseBuffer += decoder.decode();
+            if (sseBuffer.trim()) {
+                sseBuffer.split(/\r?\n/).forEach(processSseLine);
+            }
+            emitProgress(true);
+        } catch (streamErr) {
+            if (streamErr && streamErr.name === "AbortError") throw streamErr;
+            // Nếu stream bị ngắt sau khi đã nhận được ít nhất 1 câu hoàn chỉnh -> cứu dữ liệu thay vì mất trắng
+            if (outText && outText.includes('"questions"')) {
+                const salvaged = parseAiResponseWithSalvage(outText, "MAX_TOKENS");
+                if (salvaged && salvaged.examObj && salvaged.examObj.questions.length > 0) {
+                    return {
+                        outText,
+                        finishReason: "MAX_TOKENS",
+                        rawResponse: lastChunkData,
+                        model: cleanModel,
+                        thinkingLevel: resolvedThinkingLevel,
+                        streamInterrupted: true
+                    };
+                }
+            }
+            throw streamErr;
+        }
 
         if (!outText) {
             const err = new Error(`AI không trả về dữ liệu văn bản (finishReason: ${finishReason || "unknown"})`);
@@ -630,7 +744,7 @@
             throw err;
         }
 
-        return { outText, finishReason, rawResponse: data, model: cleanModel, thinkingLevel: resolvedThinkingLevel };
+        return { outText, finishReason, rawResponse: lastChunkData, model: cleanModel, thinkingLevel: resolvedThinkingLevel };
     }
 
     function unwrapFenceAndFooter(rawText) {
@@ -840,7 +954,7 @@
         }
 
         const resolvedThinkingLevel = normalizeThinkingLevelForModel(cleanModel, thinkingLevel);
-        log(`🚀 Đang gọi ${cleanModel} (Thinking level: ${resolvedThinkingLevel || "Mặc định"}) qua header x-goog-api-key...`);
+        log(`🚀 Đang gọi ${cleanModel} (Streaming SSE • Thinking: ${resolvedThinkingLevel || "Mặc định"})...`);
 
         const genRes = await callGeminiGenerateContent({
             apiKey: cleanKey,
