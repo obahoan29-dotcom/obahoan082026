@@ -3,17 +3,23 @@
 <head>
     <meta charset="UTF-8">
     <title>Google AI Studio API -> Sinh JSON &amp; Cắt ảnh tự động</title>
+    <script>
+        window.__GAIS_LOAD_ERRORS = [];
+        function __onGaisScriptErr(name) {
+            window.__GAIS_LOAD_ERRORS.push(name);
+        }
+    </script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js" onerror="__onGaisScriptErr('pdf-lib (CDN)')"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="app-config.js" onerror="console.log('Dùng cấu hình nhúng sẵn')"></script>
-    <script src="auto-pdf-smart-engine.js"></script>
-    <script src="xu-ly-google-ai-studio.js"></script>
-    <script src="bo-loc-va-cat-anh-de-thi.js"></script>
-    <script src="chay-ai-chia-lo-va-tiep-tuc.js"></script>
+    <script src="auto-pdf-smart-engine.js?v=20261231_2" onerror="__onGaisScriptErr('auto-pdf-smart-engine.js')"></script>
+    <script src="xu-ly-google-ai-studio.js?v=20261231_2" onerror="__onGaisScriptErr('xu-ly-google-ai-studio.js')"></script>
+    <script src="bo-loc-va-cat-anh-de-thi.js?v=20261231_2" onerror="__onGaisScriptErr('bo-loc-va-cat-anh-de-thi.js')"></script>
+    <script src="chay-ai-chia-lo-va-tiep-tuc.js?v=20261231_2" onerror="__onGaisScriptErr('chay-ai-chia-lo-va-tiep-tuc.js')"></script>
     <script>
         window.MathJax = {
             tex: {
@@ -348,7 +354,6 @@
                     </div>
                 </div>
 
-                <!-- CẤU HÌNH CHIA LÔ & CHỐNG HIGH DEMAND -->
                 <div class="batch-cfg-box">
                     <div class="ai-field-row" style="justify-content:space-between;">
                         <label class="batch-chk-lbl">
@@ -371,7 +376,6 @@
                     </div>
                 </div>
 
-                <!-- THANH TIẾN ĐỘ LÔ -->
                 <div class="batch-progress-wrap" id="ai-batch-progress-wrap">
                     <div style="display:flex; justify-content:space-between; font-size:11.5px; font-weight:800; color:#1e3a8a; gap:6px; flex-wrap:wrap;">
                         <span id="batch-progress-label">Đang chuẩn bị...</span>
@@ -506,9 +510,108 @@
             pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
         }
 
-        const AI = window.GoogleAiStudioEngine;
-        const MC = window.ExamMediaCropModule;
-        const BR = window.AiStudioBatchRunner;
+        const FALLBACK_MODELS = [
+            { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen (gemini-4-hydrogen — Nhanh, Chuẩn mới)" },
+            { id: "gemini-4-neon", label: "Gemini 4 Neon (gemini-4-neon — Giải Toán khó mạnh)" },
+            { id: "gemini-4-carbon", label: "Gemini 4 Carbon (gemini-4-carbon — Suy luận sâu)" },
+            { id: "gemini-helium", label: "Gemini Helium (gemini-helium — Đa năng Free/Paid)" },
+            { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash (gemini-3.8-flash — Nhanh)" },
+            { id: "gemini-3.5-flash", label: "Gemini 3.5 Flash (gemini-3.5-flash — Đọc đề ổn định)" },
+            { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite (gemini-3.5-flash-lite — Tiết kiệm)" }
+        ];
+        const FALLBACK_THINKING = [
+            { id: "HIGH", label: "HIGH — Suy luận sâu (Khuyên dùng giải Toán, khớp Playground)" },
+            { id: "XHIGH", label: "XHIGH — Suy luận tối đa (Hydrogen / Neon / Helium)" },
+            { id: "MEDIUM", label: "MEDIUM — Cân bằng tốc độ & độ chính xác" },
+            { id: "LOW", label: "LOW — Phản hồi nhanh, tiết kiệm token" },
+            { id: "MINIMAL", label: "MINIMAL — Gần như tắt suy nghĩ (Chỉ Helium / 3.5 Flash)" },
+            { id: "AUTO", label: "AUTO — Mặc định theo từng Model của Google" }
+        ];
+        const FALLBACK_PROMPTS = [
+            {
+                id: "prompt_default_tonghop",
+                name: "1. Chuẩn tổng hợp đề & Tự giải chi tiết (Khớp mẫu 66 câu)",
+                isDefault: true,
+                content: "Hãy chuyển toàn bộ đề thi trong các tài liệu đính kèm thành 1 file JSON chuẩn của hệ thống thi trực tuyến Obahoan."
+            }
+        ];
+
+        function safeEscHtml(s) { return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+        function safeEscAttr(s) { return safeEscHtml(s).replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
+        function safeEscJsArg(s) { return String(s ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'"); }
+
+        function buildSafeAiFallback() {
+            const raw = window.GoogleAiStudioEngine;
+            return {
+                DEFAULT_MODELS: (raw && Array.isArray(raw.DEFAULT_MODELS)) ? raw.DEFAULT_MODELS : FALLBACK_MODELS,
+                THINKING_LEVEL_OPTIONS: (raw && Array.isArray(raw.THINKING_LEVEL_OPTIONS)) ? raw.THINKING_LEVEL_OPTIONS : FALLBACK_THINKING,
+                SYSTEM_JSON_CONTRACT: (raw && raw.SYSTEM_JSON_CONTRACT) || "",
+                getSavedApiKey: () => { try { return raw && raw.getSavedApiKey ? raw.getSavedApiKey() : (localStorage.getItem("gais_api_key_v1") || ""); } catch (e) { return ""; } },
+                saveApiKey: (k) => { try { if (raw && raw.saveApiKey) raw.saveApiKey(k); else localStorage.setItem("gais_api_key_v1", String(k || "").trim()); } catch (e) {} },
+                getSavedModel: () => { try { return raw && raw.getSavedModel ? raw.getSavedModel() : (localStorage.getItem("gais_model_v1") || FALLBACK_MODELS[0].id); } catch (e) { return FALLBACK_MODELS[0].id; } },
+                saveModel: (m) => { try { if (raw && raw.saveModel) raw.saveModel(m); else localStorage.setItem("gais_model_v1", String(m || "").trim()); } catch (e) {} },
+                getSavedThinkingLevel: () => { try { return raw && raw.getSavedThinkingLevel ? raw.getSavedThinkingLevel() : (localStorage.getItem("gais_thinking_level_v1") || "HIGH"); } catch (e) { return "HIGH"; } },
+                saveThinkingLevel: (l) => { try { if (raw && raw.saveThinkingLevel) raw.saveThinkingLevel(l); else localStorage.setItem("gais_thinking_level_v1", String(l || "HIGH").toUpperCase()); } catch (e) {} },
+                normalizeThinkingLevelForModel: (m, l) => (raw && raw.normalizeThinkingLevelForModel) ? raw.normalizeThinkingLevelForModel(m, l) : l,
+                getPromptLibrary: () => {
+                    if (raw && raw.getPromptLibrary) return raw.getPromptLibrary();
+                    try {
+                        const s = localStorage.getItem("gais_prompt_library_v1");
+                        if (s) { const a = JSON.parse(s); if (Array.isArray(a) && a.length) return a; }
+                    } catch (e) {}
+                    return FALLBACK_PROMPTS;
+                },
+                getActivePromptId: () => {
+                    if (raw && raw.getActivePromptId) return raw.getActivePromptId();
+                    try { return localStorage.getItem("gais_active_prompt_id_v1") || FALLBACK_PROMPTS[0].id; } catch (e) { return FALLBACK_PROMPTS[0].id; }
+                },
+                setActivePromptId: (id) => { try { if (raw && raw.setActivePromptId) raw.setActivePromptId(id); else localStorage.setItem("gais_active_prompt_id_v1", String(id || "")); } catch (e) {} },
+                savePromptEntry: (id, name, content) => {
+                    if (raw && raw.savePromptEntry) return raw.savePromptEntry(id, name, content);
+                    const lib = AI.getPromptLibrary();
+                    const idx = lib.findIndex(x => x.id === id);
+                    if (idx !== -1) lib[idx] = { ...lib[idx], name: name || lib[idx].name, content: String(content || "") };
+                    else lib.push({ id: "prompt_" + Date.now(), name: name || "Mẫu mới", content: String(content || "") });
+                    try { localStorage.setItem("gais_prompt_library_v1", JSON.stringify(lib)); } catch (e) {}
+                    return lib[idx !== -1 ? idx : lib.length - 1];
+                },
+                deletePromptEntry: (id) => {
+                    if (raw && raw.deletePromptEntry) return raw.deletePromptEntry(id);
+                    const lib = AI.getPromptLibrary().filter(x => x.id !== id);
+                    try { localStorage.setItem("gais_prompt_library_v1", JSON.stringify(lib.length ? lib : FALLBACK_PROMPTS)); } catch (e) {}
+                    return lib;
+                },
+                extractPromptTextFromDocx: (...args) => { if (!raw || !raw.extractPromptTextFromDocx) throw new Error("Thiếu module xu-ly-google-ai-studio.js!"); return raw.extractPromptTextFromDocx(...args); },
+                extractDocxExamPayloadForAi: (...args) => { if (!raw || !raw.extractDocxExamPayloadForAi) throw new Error("Thiếu module xu-ly-google-ai-studio.js!"); return raw.extractDocxExamPayloadForAi(...args); },
+                fetchModelsFromApiKey: (...args) => { if (!raw || !raw.fetchModelsFromApiKey) throw new Error("Thiếu module xu-ly-google-ai-studio.js!"); return raw.fetchModelsFromApiKey(...args); },
+                testApiKey: (...args) => { if (!raw || !raw.testApiKey) throw new Error("Thiếu module xu-ly-google-ai-studio.js!"); return raw.testApiKey(...args); },
+                parseAiResponseToExamObject: (...args) => { if (!raw || !raw.parseAiResponseToExamObject) throw new Error("Thiếu module xu-ly-google-ai-studio.js!"); return raw.parseAiResponseToExamObject(...args); },
+                runGeminiOnExamFiles: (...args) => { if (!raw || !raw.runGeminiOnExamFiles) throw new Error("Thiếu module xu-ly-google-ai-studio.js!"); return raw.runGeminiOnExamFiles(...args); }
+            };
+        }
+
+        const AI = buildSafeAiFallback();
+        const MC = window.ExamMediaCropModule || {
+            escHtml: safeEscHtml,
+            escAttr: safeEscAttr,
+            escJsArg: safeEscJsArg,
+            normalizeExamQuestionTables: () => false,
+            getQuestionSlotKey: (q, idx) => (q && q.imageKey) || ("slot_q_" + (idx + 1)),
+            getQuestionPartNum: (q) => (q && q.part) || 1,
+            parseQuestionAddressInfo: (q) => ({ addressText: "", bodyText: (q && q.question) || "" }),
+            runAutoExtractImagesOnState: () => ({ matchedCount: 0, warningCount: 0 }),
+            buildOutputExamObj: (st) => st.examObj
+        };
+        const BR = window.AiStudioBatchRunner || {
+            getDefaultConfig: () => ({ enableChunking: true, pdfPagesPerBatch: 5, wordQuestionsPerBatch: 20, autoRetryOnOverload: true, autoFallbackModel: true, preferredFallbackModel: "auto" }),
+            saveConfig: () => {},
+            loadDraftSnapshot: () => null,
+            clearDraftSnapshot: () => {},
+            canResumeSession: () => false,
+            createSession: async () => { throw new Error("Thiếu module chay-ai-chia-lo-va-tiep-tuc.js!"); },
+            executeSession: async () => { throw new Error("Thiếu module chay-ai-chia-lo-va-tiep-tuc.js!"); }
+        };
+
         const IMG_NEED_TAG_REGEX = /\[\s*CÂU NÀY[^\]]*(?:ẢNH|HÌNH)[^\]]*\]|\[\s*HÌNH\s*VẼ\s*MINH\s*HỌA\s*\]/gi;
 
         const state = {
@@ -518,7 +621,7 @@
             promptEditUnlocked: false,
             isBusy: false,
             batchSession: null,
-            availableModelIds: AI.DEFAULT_MODELS.map(m => m.id),
+            availableModelIds: (AI.DEFAULT_MODELS || FALLBACK_MODELS).map(m => m.id),
             inputItems: [],
             pdfDocs: [],
             nextPdfUid: 1,
@@ -543,37 +646,83 @@
         let wordCropDrag = null;
         let pendingAckTimer = null;
 
-        function setGlobalStatus(txt) { document.getElementById("status-global").textContent = txt; }
+        function setGlobalStatus(txt) {
+            const el = document.getElementById("status-global");
+            if (el) el.textContent = txt;
+        }
         function appendAiLog(txt) {
             const box = document.getElementById("ai-log-box");
+            if (!box) return;
             const time = new Date().toLocaleTimeString("vi-VN");
             box.textContent += `\n[${time}] ${txt}`;
             box.scrollTop = box.scrollHeight;
         }
-        function clearAiLog() { document.getElementById("ai-log-box").textContent = "Sẵn sàng."; }
-        function hideResultBanner() { const b = document.getElementById("result-banner"); b.style.display = "none"; b.className = "result-banner"; b.innerHTML = ""; }
-        function showResultBanner(html, isErr = false) { const b = document.getElementById("result-banner"); b.className = isErr ? "result-banner is-error" : "result-banner"; b.style.display = "flex"; b.innerHTML = html; }
+        function clearAiLog() {
+            const box = document.getElementById("ai-log-box");
+            if (box) box.textContent = "Sẵn sàng.";
+        }
+        function hideResultBanner() { const b = document.getElementById("result-banner"); if (b) { b.style.display = "none"; b.className = "result-banner"; b.innerHTML = ""; } }
+        function showResultBanner(html, isErr = false) { const b = document.getElementById("result-banner"); if (b) { b.className = isErr ? "result-banner is-error" : "result-banner"; b.style.display = "flex"; b.innerHTML = html; } }
 
         (function initPage() {
-            const params = new URLSearchParams(window.location.search);
-            const preKho = params.get("kho");
-            const selKho = document.getElementById("target-class-select");
-            if (selKho && preKho && Array.from(selKho.options).some(o => o.value === preKho)) selKho.value = preKho;
-            else if (selKho && params.get("embedded") === "1") selKho.value = "kho:10";
+            try {
+                const params = new URLSearchParams(window.location.search);
+                const preKho = params.get("kho");
+                const selKho = document.getElementById("target-class-select");
+                if (selKho && preKho && Array.from(selKho.options).some(o => o.value === preKho)) selKho.value = preKho;
+                else if (selKho && params.get("embedded") === "1") selKho.value = "kho:10";
+            } catch (e) {}
 
-            document.getElementById("inp-api-key").value = AI.getSavedApiKey();
-            renderModelOptions(AI.DEFAULT_MODELS, AI.getSavedModel());
-            renderThinkingLevelOptions();
-            refreshPromptDropdown();
-            loadBatchRunnerUiCfg();
-            checkLastDraftBanner();
-            checkReadyButtons();
+            try {
+                const keyEl = document.getElementById("inp-api-key");
+                if (keyEl) keyEl.value = AI.getSavedApiKey();
+            } catch (e) { appendAiLog("⚠️ Lỗi nạp API Key: " + e.message); }
+
+            try {
+                renderModelOptions(AI.DEFAULT_MODELS, AI.getSavedModel());
+            } catch (e) { appendAiLog("⚠️ Lỗi nạp danh sách Model: " + e.message); }
+
+            try {
+                renderThinkingLevelOptions();
+            } catch (e) { appendAiLog("⚠️ Lỗi nạp Thinking level: " + e.message); }
+
+            try {
+                refreshPromptDropdown();
+            } catch (e) { appendAiLog("⚠️ Lỗi nạp Prompt: " + e.message); }
+
+            try {
+                loadBatchRunnerUiCfg();
+                checkLastDraftBanner();
+                checkReadyButtons();
+            } catch (e) { appendAiLog("⚠️ Lỗi nạp cấu hình chia lô: " + e.message); }
+
+            // Kiểm tra xem có file .js nào bị 404 hoặc chưa nạp không
+            const missingScripts = [];
+            if (Array.isArray(window.__GAIS_LOAD_ERRORS) && window.__GAIS_LOAD_ERRORS.length > 0) {
+                missingScripts.push(...window.__GAIS_LOAD_ERRORS);
+            }
+            if (!window.GoogleAiStudioEngine && !missingScripts.includes("xu-ly-google-ai-studio.js")) {
+                missingScripts.push("xu-ly-google-ai-studio.js");
+            }
+            if (!window.ExamMediaCropModule && !missingScripts.includes("bo-loc-va-cat-anh-de-thi.js")) {
+                missingScripts.push("bo-loc-va-cat-anh-de-thi.js");
+            }
+            if (!window.AiStudioBatchRunner && !missingScripts.includes("chay-ai-chia-lo-va-tiep-tuc.js")) {
+                missingScripts.push("chay-ai-chia-lo-va-tiep-tuc.js");
+            }
+            if (missingScripts.length > 0) {
+                const msg = `⚠️ Cảnh báo chưa nạp được file: ${missingScripts.join(", ")}. Thầy hãy kiểm tra lại đã upload đủ file lên GitHub/Vercel chưa!`;
+                const st = document.getElementById("api-key-status");
+                if (st) st.innerHTML = `<span style="color:#dc2626;">${safeEscHtml(msg)}</span>`;
+                appendAiLog(msg);
+            }
         })();
 
         (function initSplitResizer() {
             const resizer = document.getElementById("split-resizer");
             const leftCol = document.getElementById("left-col");
             const split = document.getElementById("main-split");
+            if (!resizer || !leftCol || !split) return;
             let dragging = false;
             resizer.addEventListener("mousedown", (e) => { dragging = true; e.preventDefault(); });
             window.addEventListener("mousemove", (e) => {
@@ -631,7 +780,7 @@
             const cur = preferredVal || sel.value || "auto";
             const opts = [`<option value="auto">🔁 Tự xoay vòng thông minh (3.8 Flash ➔ Helium ➔ 4 Neon ➔ 3.5 Flash)</option>`];
             (list || []).forEach(m => {
-                opts.push(`<option value="${MC.escAttr(m.id)}">Ưu tiên đổi sang: ${MC.escHtml(m.label || m.id)}</option>`);
+                opts.push(`<option value="${safeEscAttr(m.id)}">Ưu tiên đổi sang: ${safeEscHtml(m.label || m.id)}</option>`);
             });
             sel.innerHTML = opts.join("");
             if (Array.from(sel.options).some(o => o.value === cur)) sel.value = cur;
@@ -697,32 +846,39 @@
         // =====================================================================
         function onApiKeyInput() { AI.saveApiKey(document.getElementById("inp-api-key").value); }
         function saveApiKeyExplicit() {
-            const k = document.getElementById("inp-api-key").value.trim();
+            const k = (document.getElementById("inp-api-key").value || "").trim();
             AI.saveApiKey(k);
-            document.getElementById("api-key-status").innerHTML = k ? "✅ Đã lưu API Key vào máy thầy!" : "⚠️ Đã xóa API Key.";
+            const st = document.getElementById("api-key-status");
+            if (st) st.innerHTML = k ? "✅ <b>Đã lưu API Key vào máy thầy!</b> Bấm [🔄 Quét Model &amp; Test Key] để kiểm tra kết nối." : "⚠️ Đã xóa API Key.";
+            appendAiLog(k ? "💾 Đã lưu Google AI Studio API Key." : "🗑️ Đã xóa API Key.");
+            setGlobalStatus(k ? "💾 Đã lưu API Key!" : "⚠️ Đã xóa API Key.");
         }
         function toggleApiKeyVis() {
             const inp = document.getElementById("inp-api-key");
-            inp.type = inp.type === "password" ? "text" : "password";
+            if (inp) inp.type = inp.type === "password" ? "text" : "password";
         }
         function renderModelOptions(list, selectedId) {
             const sel = document.getElementById("sel-ai-model");
+            if (!sel) return;
             const cur = selectedId || AI.getSavedModel();
-            const merged = [...list];
+            const merged = [...(list && list.length ? list : FALLBACK_MODELS)];
             if (cur && !merged.some(m => m.id === cur)) {
                 merged.unshift({ id: cur, label: `${cur} (Đang lưu)` });
             }
             state.availableModelIds = merged.map(m => m.id);
-            sel.innerHTML = merged.map(m => `<option value="${MC.escAttr(m.id)}">${MC.escHtml(m.label || m.id)}</option>`).join("");
+            sel.innerHTML = merged.map(m => `<option value="${safeEscAttr(m.id)}">${safeEscHtml(m.label || m.id)}</option>`).join("");
             if (cur && merged.some(m => m.id === cur)) sel.value = cur;
             else if (merged.length) { sel.value = merged[0].id; AI.saveModel(merged[0].id); }
-            renderFallbackModelOptions(merged, document.getElementById("sel-fallback-model")?.value);
+            const fbSel = document.getElementById("sel-fallback-model");
+            renderFallbackModelOptions(merged, fbSel ? fbSel.value : "auto");
         }
         function renderThinkingLevelOptions() {
             const sel = document.getElementById("sel-thinking-level");
-            sel.innerHTML = AI.THINKING_LEVEL_OPTIONS.map(t => `<option value="${MC.escAttr(t.id)}">${MC.escHtml(t.label)}</option>`).join("");
+            if (!sel) return;
+            const opts = (AI.THINKING_LEVEL_OPTIONS && AI.THINKING_LEVEL_OPTIONS.length) ? AI.THINKING_LEVEL_OPTIONS : FALLBACK_THINKING;
+            sel.innerHTML = opts.map(t => `<option value="${safeEscAttr(t.id)}">${safeEscHtml(t.label)}</option>`).join("");
             const saved = AI.getSavedThinkingLevel();
-            sel.value = AI.THINKING_LEVEL_OPTIONS.some(t => t.id === saved) ? saved : "HIGH";
+            sel.value = opts.some(t => t.id === saved) ? saved : "HIGH";
         }
         function onThinkingLevelChange(val) {
             AI.saveThinkingLevel(val);
@@ -732,24 +888,28 @@
         }
         function onModelSelectChange(val) {
             AI.saveModel(val);
-            document.getElementById("inp-custom-model").value = "";
+            const customInp = document.getElementById("inp-custom-model");
+            if (customInp) customInp.value = "";
         }
         function onCustomModelChange(val) {
             const v = String(val || "").trim();
             if (v) AI.saveModel(v);
         }
         function getCurrentModelId() {
-            const custom = document.getElementById("inp-custom-model").value.trim();
-            return custom || document.getElementById("sel-ai-model").value || AI.getSavedModel();
+            const customEl = document.getElementById("inp-custom-model");
+            const selEl = document.getElementById("sel-ai-model");
+            const custom = customEl ? customEl.value.trim() : "";
+            return custom || (selEl ? selEl.value : "") || AI.getSavedModel();
         }
         function getCurrentThinkingLevel() {
-            return document.getElementById("sel-thinking-level").value || AI.getSavedThinkingLevel();
+            const selEl = document.getElementById("sel-thinking-level");
+            return (selEl ? selEl.value : "") || AI.getSavedThinkingLevel();
         }
 
         async function handleFetchModelsAndTestKey() {
-            const key = document.getElementById("inp-api-key").value.trim();
+            const key = (document.getElementById("inp-api-key").value || "").trim();
             const st = document.getElementById("api-key-status");
-            if (!key) { st.innerHTML = "❌ Vui lòng nhập API Key trước!"; return; }
+            if (!key) { st.innerHTML = "<span style='color:#dc2626;'>❌ Vui lòng nhập API Key trước!</span>"; return; }
             AI.saveApiKey(key);
             st.innerHTML = "⏳ Đang kết nối Google AI Studio qua header x-goog-api-key để quét Model &amp; Test Key...";
             try {
@@ -761,10 +921,10 @@
                 const activeModel = getCurrentModelId();
                 const activeThinking = getCurrentThinkingLevel();
                 const testRes = await AI.testApiKey(key, activeModel, activeThinking);
-                st.innerHTML = `✅ <b>Kết nối thành công!</b> Tìm thấy <b>${models.length}</b> model • Đang chọn: <b>${MC.escHtml(testRes.model)}</b> • Thinking: <b>${MC.escHtml(activeThinking)}</b>.`;
+                st.innerHTML = `<span style="color:#15803d;">✅ <b>Kết nối thành công!</b> Tìm thấy <b>${models.length}</b> model • Đang chọn: <b>${safeEscHtml(testRes.model)}</b> • Thinking: <b>${safeEscHtml(activeThinking)}</b>.</span>`;
                 appendAiLog(`✅ Test API Key OK (${models.length} models, chọn ${testRes.model}, Thinking: ${activeThinking}).`);
             } catch (err) {
-                st.innerHTML = `❌ <b>Lỗi Key / Kết nối:</b> ${MC.escHtml(err.message)}`;
+                st.innerHTML = `<span style="color:#dc2626;">❌ <b>Lỗi Key / Kết nối:</b> ${safeEscHtml(err.message)}</span>`;
                 appendAiLog(`❌ Lỗi Test Key: ${err.message}`);
             }
         }
@@ -776,7 +936,8 @@
             const lib = AI.getPromptLibrary();
             const activeId = AI.getActivePromptId();
             const sel = document.getElementById("sel-prompt-template");
-            sel.innerHTML = lib.map(p => `<option value="${MC.escAttr(p.id)}">${MC.escHtml(p.name)}</option>`).join("");
+            if (!sel) return;
+            sel.innerHTML = lib.map(p => `<option value="${safeEscAttr(p.id)}">${safeEscHtml(p.name)}</option>`).join("");
             const picked = lib.find(p => p.id === activeId) || lib[0];
             if (picked) {
                 sel.value = picked.id;
@@ -881,7 +1042,7 @@
             const viewer = document.getElementById("doc-viewer");
             const wrap = document.createElement("div");
             wrap.className = "word-paper-wrap";
-            wrap.innerHTML = `<div style="font-weight:900;color:#0284c7;border-bottom:1.5px solid #cbd5e1;padding-bottom:6px;margin-bottom:10px;">📘 ${MC.escHtml(docxPayload.fileName)}</div>`
+            wrap.innerHTML = `<div style="font-weight:900;color:#0284c7;border-bottom:1.5px solid #cbd5e1;padding-bottom:6px;margin-bottom:10px;">📘 ${safeEscHtml(docxPayload.fileName)}</div>`
                 + docxPayload.wordPreviewHtml + `<div class="crop-box"></div>`;
             attachWordAreaCropEvents(wrap);
             viewer.appendChild(wrap);
@@ -905,8 +1066,8 @@
                     if (doc) pageTag = ` • ${doc.numPages} trang`;
                 }
                 return `<div class="ai-file-pill">
-                    <span>${icon} <b>No${idx + 1}:</b> ${MC.escHtml(it.file.name)} <small style="color:#64748b;">(${kb} KB${pageTag})</small></span>
-                    <button type="button" class="mini-btn is-del" onclick="removeInputFile('${MC.escJsArg(it.id)}')">✕</button>
+                    <span>${icon} <b>No${idx + 1}:</b> ${safeEscHtml(it.file.name)} <small style="color:#64748b;">(${kb} KB${pageTag})</small></span>
+                    <button type="button" class="mini-btn is-del" onclick="removeInputFile('${safeEscJsArg(it.id)}')">✕</button>
                 </div>`;
             }).join("");
         }
@@ -1206,7 +1367,7 @@
 
             if (!hasPdf) { docSel.innerHTML = `<option value="">Chưa nạp PDF</option>`; docSel.disabled = true; return; }
             docSel.disabled = false;
-            docSel.innerHTML = state.pdfDocs.map((d, i) => `<option value="${MC.escAttr(d.pdfId)}">PDF #${i + 1}: ${MC.escHtml(d.fileName)} (${d.numPages} tr)</option>`).join("");
+            docSel.innerHTML = state.pdfDocs.map((d, i) => `<option value="${safeEscAttr(d.pdfId)}">PDF #${i + 1}: ${safeEscHtml(d.fileName)} (${d.numPages} tr)</option>`).join("");
             const activeDoc = state.pdfDocs.find(d => d.pdfId === state.currentVisiblePdfId) || state.pdfDocs[0];
             state.currentVisiblePdfId = activeDoc.pdfId;
             docSel.value = activeDoc.pdfId;
@@ -1352,7 +1513,7 @@
                 rectDiv.dataset.key = finalKey; rectDiv.dataset.manual = "1";
                 rectDiv.style.left = x + "px"; rectDiv.style.top = y + "px";
                 rectDiv.style.width = w + "px"; rectDiv.style.height = h + "px";
-                rectDiv.innerHTML = `<span class="auto-rect-lbl">${MC.escHtml(finalKey)} (tay)</span>`;
+                rectDiv.innerHTML = `<span class="auto-rect-lbl">${safeEscHtml(finalKey)} (tay)</span>`;
                 wrap.appendChild(rectDiv);
 
                 renderRightViewerControls(); renderSlots(); syncJsonEditorFromExamObj(); checkReadyButtons();
@@ -1401,7 +1562,8 @@
             const ae = document.activeElement;
             if (ae && (ae.id === "json-raw-editor" || ae.tagName === "INPUT" || ae.tagName === "TEXTAREA")) return;
 
-            const items = (e.clipboardData || window.clipboardData)?.items || [];
+            const clip = e.clipboardData || window.clipboardData;
+            const items = (clip && clip.items) ? clip.items : [];
             for (let i = 0; i < items.length; i++) {
                 if (items[i].type && items[i].type.indexOf("image/") === 0) {
                     e.preventDefault();
@@ -1577,19 +1739,19 @@
                 else if (typeof q.correct === "string") cIdx = letters.indexOf(q.correct.trim().toUpperCase());
                 return `<div class="qbank-options-preview">${q.options.map((opt, oIdx) => {
                     const isR = oIdx === cIdx;
-                    return `<div class="qbank-opt-item ${isR ? "is-correct" : ""}"><span class="qbank-opt-circle">${letters[oIdx] || (oIdx + 1)}</span><span>${MC.escHtml(String(opt || ""))} ${isR ? "<b>✓</b>" : ""}</span></div>`;
+                    return `<div class="qbank-opt-item ${isR ? "is-correct" : ""}"><span class="qbank-opt-circle">${letters[oIdx] || (oIdx + 1)}</span><span>${safeEscHtml(String(opt || ""))} ${isR ? "<b>✓</b>" : ""}</span></div>`;
                 }).join("")}</div>`;
             }
             if (p === 2 && Array.isArray(q.statements) && q.statements.length > 0) {
                 return `<div class="qbank-tf-box">${q.statements.map((st, sIdx) => {
                     const idL = st.id || ["a", "b", "c", "d"][sIdx] || String(sIdx + 1);
                     const isT = st.correct === true || String(st.correct).toLowerCase() === "true";
-                    return `<div class="qbank-tf-row"><span><b>${MC.escHtml(idL)})</b> ${MC.escHtml(st.statement || "")}</span><b style="color:${isT ? "#16a34a" : "#dc2626"}; white-space:nowrap;">${isT ? "🟢 Đúng" : "🔴 Sai"}</b></div>`;
+                    return `<div class="qbank-tf-row"><span><b>${safeEscHtml(idL)})</b> ${safeEscHtml(st.statement || "")}</span><b style="color:${isT ? "#16a34a" : "#dc2626"}; white-space:nowrap;">${isT ? "🟢 Đúng" : "🔴 Sai"}</b></div>`;
                 }).join("")}</div>`;
             }
-            const ans = q.correctAnswer ?? q.correct_answer ?? q.correct ?? q.answer;
+            const ans = q.correctAnswer !== undefined ? q.correctAnswer : (q.correct_answer !== undefined ? q.correct_answer : (q.correct !== undefined ? q.correct : q.answer));
             if (ans !== undefined && ans !== null && String(ans).trim() !== "") {
-                return `<div class="qbank-short-box">🎯 Đáp số: <span style="color:#0f172a;">${MC.escHtml(String(ans))}</span></div>`;
+                return `<div class="qbank-short-box">🎯 Đáp số: <span style="color:#0f172a;">${safeEscHtml(String(ans))}</span></div>`;
             }
             return "";
         }
@@ -1600,7 +1762,7 @@
             s = s.replace(/<div[^>]*class=["'][^"']*qb-table-scroll[^"']*["'][^>]*>\s*<table[\s\S]*?<\/table>\s*<\/div>|<table[\s\S]*?<\/table>/gi, (m) => {
                 const tok = `__STBL_${tokens.length}__`; tokens.push(m); return tok;
             });
-            s = MC.escHtml(s);
+            s = safeEscHtml(s);
             return s.replace(/__STBL_(\d+)__/g, (_, i) => tokens[Number(i)] || "");
         }
 
@@ -1630,7 +1792,7 @@
             });
 
             filterBar.style.display = "flex";
-            document.getElementById("sidebar-summary-text").innerHTML = `📘 <b>${MC.escHtml(state.examObj.title || "Đề thi")}</b> (${allQ.length} câu • ✂️ ${totalCropped} ảnh • ☁️ ${totalUploaded} up${totalWarnings ? ` • <span style="color:#dc2626;">⚠️ ${totalWarnings}</span>` : ""})`;
+            document.getElementById("sidebar-summary-text").innerHTML = `📘 <b>${safeEscHtml(state.examObj.title || "Đề thi")}</b> (${allQ.length} câu • ✂️ ${totalCropped} ảnh • ☁️ ${totalUploaded} up${totalWarnings ? ` • <span style="color:#dc2626;">⚠️ ${totalWarnings}</span>` : ""})`;
             document.getElementById("sidebar-filter-pills").innerHTML = `
                 <button type="button" class="filter-pill-btn ${state.sidebarFilterMode === "all" ? "active" : ""}" onclick="setSidebarFilter('all')">Tất cả (${allQ.length})</button>
                 <button type="button" class="filter-pill-btn ${state.sidebarFilterMode === "need_or_has" ? "active" : ""}" onclick="setSidebarFilter('need_or_has')">🖼️ Cần/Có ảnh (${totalNeedOrHas})</button>
@@ -1660,23 +1822,23 @@
                 else if (crop) cls = "cropped";
 
                 let stHtml = "";
-                if (crop && crop.errMsg) stHtml = `❌ ${MC.escHtml(crop.errMsg)}`;
+                if (crop && crop.errMsg) stHtml = `❌ ${safeEscHtml(crop.errMsg)}`;
                 else if (isUploadedUrl && (!crop || crop.uploaded)) {
-                    stHtml = (bk.cloudinaryUrl ? `<div>✅ Cloudinary: <a href="${MC.escAttr(bk.cloudinaryUrl)}" target="_blank" class="slot-url-link is-cloud" onclick="event.stopPropagation()">${MC.escHtml(bk.cloudinaryUrl)}</a></div>` : "")
-                           + (bk.driveDirectUrl ? `<div>☁️ Drive: <a href="${MC.escAttr(bk.driveDirectUrl)}" target="_blank" class="slot-url-link" onclick="event.stopPropagation()">${MC.escHtml(bk.driveDirectUrl)}</a></div>` : "");
+                    stHtml = (bk.cloudinaryUrl ? `<div>✅ Cloudinary: <a href="${safeEscAttr(bk.cloudinaryUrl)}" target="_blank" class="slot-url-link is-cloud" onclick="event.stopPropagation()">${safeEscHtml(bk.cloudinaryUrl)}</a></div>` : "")
+                           + (bk.driveDirectUrl ? `<div>☁️ Drive: <a href="${safeEscAttr(bk.driveDirectUrl)}" target="_blank" class="slot-url-link" onclick="event.stopPropagation()">${safeEscHtml(bk.driveDirectUrl)}</a></div>` : "");
                 } else if (crop) {
-                    stHtml = `🟡 Đã có ảnh (${MC.escHtml(crop.pdfName || "Gốc")} • ${crop.width || "?"}×${crop.height || "?"}px) — Bấm [Up Cloudinary+Drive]`;
+                    stHtml = `🟡 Đã có ảnh (${safeEscHtml(crop.pdfName || "Gốc")} • ${crop.width || "?"}×${crop.height || "?"}px) — Bấm [Up Cloudinary+Drive]`;
                 }
 
                 const hasImgOrTag = Boolean(crop || isUploadedUrl || hasQuestionImageTagOrFlag(q, slotKey));
 
                 return `
-                    <div class="slot-card ${slotKey === state.activeKey ? "active" : ""} ${cls}" data-slot-key="${MC.escAttr(slotKey)}" data-q-idx="${idx}" onclick="selectSlot('${MC.escJsArg(slotKey)}', ${idx})">
+                    <div class="slot-card ${slotKey === state.activeKey ? "active" : ""} ${cls}" data-slot-key="${safeEscAttr(slotKey)}" data-q-idx="${idx}" onclick="selectSlot('${safeEscJsArg(slotKey)}', ${idx})">
                         <div class="slot-head">
                             <div class="slot-badges-left">
                                 <span class="slot-q-badge">Câu ${idx + 1}</span>
                                 <span class="slot-part-badge">Phần ${partNum}</span>
-                                ${q.imageKey ? `<span class="slot-key">🖼️ ${MC.escHtml(q.imageKey)}</span>` : ""}
+                                ${q.imageKey ? `<span class="slot-key">🖼️ ${safeEscHtml(q.imageKey)}</span>` : ""}
                             </div>
                             <div style="display:flex; gap:4px;">
                                 <button type="button" class="mini-btn is-crop" onclick="startManualCropForQuestion(${idx}, event)">✂️ Khoanh tay</button>
@@ -1684,14 +1846,14 @@
                                 <button type="button" class="${hasImgOrTag ? "mini-btn is-del" : "mini-btn is-del-muted"}" onclick="deleteSlotCropOrUrl(${idx}, event)" title="Xóa ảnh hoặc nhãn cần ảnh">🗑️</button>
                             </div>
                         </div>
-                        ${addr.addressText ? `<div class="slot-address-badge">📍 ${MC.escHtml(addr.addressText)}</div>` : ""}
+                        ${addr.addressText ? `<div class="slot-address-badge">📍 ${safeEscHtml(addr.addressText)}</div>` : ""}
                         <div class="slot-qbody-qbank">${formatSlotBodyHtml(addr.bodyText)}</div>
                         ${formatAnswersSectionHtml(q)}
                         ${q.explanation ? `<div class="qbank-explain-box">💡 <b>Lời giải:</b> ${formatSlotBodyHtml(q.explanation)}</div>` : ""}
-                        ${hasWarnMsg ? `<div class="slot-missing-alert" onclick="event.stopPropagation()"><div>⚠️ ${MC.escHtml(noteMsg)}</div><div style="display:flex;gap:6px;"><button type="button" class="mini-btn is-crop" onclick="startManualCropForQuestion(${idx}, event)">✂️ Cắt tay</button><button type="button" class="mini-btn" onclick="dismissWarningForQuestion(${idx}, event)">✕ Bỏ qua</button></div></div>` : ""}
+                        ${hasWarnMsg ? `<div class="slot-missing-alert" onclick="event.stopPropagation()"><div>⚠️ ${safeEscHtml(noteMsg)}</div><div style="display:flex;gap:6px;"><button type="button" class="mini-btn is-crop" onclick="startManualCropForQuestion(${idx}, event)">✂️ Cắt tay</button><button type="button" class="mini-btn" onclick="dismissWarningForQuestion(${idx}, event)">✕ Bỏ qua</button></div></div>` : ""}
                         ${stHtml ? `<div class="slot-status">${stHtml}</div>` : ""}
                         <div class="slot-thumb-wrap" style="display:${previewSrc ? "block" : "none"};">
-                            <img class="slot-thumb" src="${MC.escAttr(previewSrc)}" style="display:${previewSrc ? "block" : "none"};" onclick="event.stopPropagation(); openSlotLightbox('${MC.escJsArg(slotKey)}')">
+                            <img class="slot-thumb" src="${safeEscAttr(previewSrc)}" style="display:${previewSrc ? "block" : "none"};" onclick="event.stopPropagation(); openSlotLightbox('${safeEscJsArg(slotKey)}')">
                         </div>
                     </div>`;
             }).join("");
@@ -1708,7 +1870,7 @@
         // UP CLOUDINARY + DRIVE, TẢI JSON & NẠP VÀO KHO-LỚP
         // =====================================================================
         function configureCloudinarySettingsUi() {
-            MC.configureCloudinarySettings((msg) => setGlobalStatus(msg));
+            if (MC.configureCloudinarySettings) MC.configureCloudinarySettings((msg) => setGlobalStatus(msg));
         }
 
         async function handleUploadAllClick() {
@@ -1771,10 +1933,10 @@
                 state.isBusy = false; checkReadyButtons();
                 if (msg.ok) {
                     setGlobalStatus("🎉 " + (msg.message || "Đã nạp đề vào Kho thành công!"));
-                    showResultBanner(`<span>🎉 ${MC.escHtml(msg.message || "Đã nạp đề vào Kho thành công!")}</span>`, false);
+                    showResultBanner(`<span>🎉 ${safeEscHtml(msg.message || "Đã nạp đề vào Kho thành công!")}</span>`, false);
                 } else {
                     setGlobalStatus("❌ " + (msg.message || "Chưa nạp được vào Kho"));
-                    showResultBanner(`<span>❌ ${MC.escHtml(msg.message || "Lỗi nạp Kho")}</span><button type="button" class="btn btn-green" onclick="handleDownloadJson()">💾 Tải JSON nạp tay</button>`, true);
+                    showResultBanner(`<span>❌ ${safeEscHtml(msg.message || "Lỗi nạp Kho")}</span><button type="button" class="btn btn-green" onclick="handleDownloadJson()">💾 Tải JSON nạp tay</button>`, true);
                 }
             }
         });
@@ -1809,7 +1971,7 @@
             try {
                 const res = await MC.publishExamToClassSupabase(state, cat);
                 const previewHref = `./thi.html?id=${res.quizId}&cat=${encodeURIComponent(cat)}&sbd=Trying&name=Admin&class=42&autostart=1&admin=1`;
-                showResultBanner(`<span>🎉 ĐÃ ĐĂNG ĐỀ "${MC.escHtml(state.examObj.title)}" (${res.count} câu • ${res.imgCount} ảnh) VÀO [${MC.escHtml(selectedLabel)}]!</span><a href="${MC.escAttr(previewHref)}" target="_blank" style="background:#15803d;color:#fff;padding:5px 12px;border-radius:7px;text-decoration:none;">👁️ Xem đề</a>`, false);
+                showResultBanner(`<span>🎉 ĐÃ ĐĂNG ĐỀ "${safeEscHtml(state.examObj.title)}" (${res.count} câu • ${res.imgCount} ảnh) VÀO [${safeEscHtml(selectedLabel)}]!</span><a href="${safeEscAttr(previewHref)}" target="_blank" style="background:#15803d;color:#fff;padding:5px 12px;border-radius:7px;text-decoration:none;">👁️ Xem đề</a>`, false);
                 setGlobalStatus(`🎉 Đã đăng thành công vào ${selectedLabel}!`);
                 if (window.parent && window.parent !== window) {
                     window.parent.postMessage({ type: "QBANK_AUTOPDF_PUBLISHED_CLASS", category: cat, quizId: res.quizId, title: state.examObj.title }, "*");
