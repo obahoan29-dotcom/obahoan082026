@@ -1,6 +1,7 @@
 // =============================================================================
 // FILE: bo-loc-va-cat-anh-de-thi.js
 // LÕI HIỂN THỊ FILE GỐC (PDF / WORD) + CẮT ẢNH TỰ ĐỘNG (AutoPdfSmartEngine)
+// + GHÉP ĐA LÔ JSON (CHỐNG TRÙNG CÂU, CẬP NHẬT ĐÁP ÁN, SẮP XẾP PHẦN 1..4)
 // + KHOANH TAY / COPY ẢNH WORD / DÁN CTRL+V / XÓA ẢNH
 // + UP CLOUDINARY + GOOGLE DRIVE + XUẤT JSON/.JS + NẠP KHO / LỚP
 // =============================================================================
@@ -57,7 +58,7 @@
     }
 
     // =========================================================================
-    // CHUẨN HÓA BẢNG BIỂU ĐẸP (HTML TABLE / MARKDOWN / LATEX TABULAR)
+    // CHUẨN HÓA BẢNG BIỂU ĐẸP (HTML TABLE / MARKDOWN)
     // =========================================================================
     function convertMarkdownTablesToHtml(text) {
         if (!text || !text.includes("|")) return text;
@@ -172,6 +173,7 @@
         const bodyText = hasCommentHeader ? lines.slice(1).join("\n").trim() : rawQ.trim();
         return {
             addressText: parts.join(" • "),
+            noLabel,
             trangNum,
             cauNum,
             bodyText: bodyText || rawQ.trim(),
@@ -186,6 +188,145 @@
         if (q.part === 2 || q.type === "true_false" || Array.isArray(q.statements)) return 2;
         if (q.part === 3 || q.type === "short_answer") return 3;
         return parseInt(q.part, 10) || 1;
+    }
+
+    // =========================================================================
+    // GHÉP NHIỀU LÔ JSON THÀNH 1 ĐỀ HOÀN CHỈNH (CHỐNG TRÙNG, ĐÁNH SỐ LIÊN TỤC)
+    // =========================================================================
+    function buildQuestionFingerprint(q) {
+        const addr = parseQuestionAddressInfo(q, q.imageKey);
+        const p = getQuestionPartNum(q);
+        const normBody = stripEditorTags(addr.bodyText || "").toLowerCase().replace(/[^a-z0-9\u00c0-\u1ef9]/g, "").slice(0, 95);
+        const srcKey = (addr.noLabel && addr.cauNum !== null)
+            ? `${addr.noLabel.toLowerCase()}|p${p}|c${addr.cauNum}|${normBody.slice(0, 32)}`
+            : "";
+        return { srcKey, bodyKey: `p${p}|${normBody}` };
+    }
+
+    function applyAnswerUpdatesToMaster(master, updates) {
+        if (!master || !Array.isArray(master.questions) || !Array.isArray(updates) || updates.length === 0) return 0;
+        let updated = 0;
+        updates.forEach(upd => {
+            if (!upd || typeof upd !== "object") return;
+            const targetCau = upd.cau !== undefined ? parseInt(upd.cau, 10) : (upd.id !== undefined ? parseInt(upd.id, 10) : null);
+            const targetPart = upd.part !== undefined ? parseInt(upd.part, 10) : null;
+            const targetNo = upd.no ? String(upd.no).toLowerCase().replace(/\s+/g, "") : "";
+
+            const matchQ = master.questions.find(q => {
+                const addr = parseQuestionAddressInfo(q, q.imageKey);
+                const p = getQuestionPartNum(q);
+                if (targetPart !== null && p !== targetPart) return false;
+                if (targetNo && addr.noLabel && addr.noLabel.toLowerCase() !== targetNo) return false;
+                if (targetCau !== null) {
+                    return addr.cauNum === targetCau || parseInt(q.id, 10) === targetCau;
+                }
+                return false;
+            });
+
+            if (matchQ) {
+                if (upd.correct !== undefined) matchQ.correct = upd.correct;
+                if (Array.isArray(upd.statements)) matchQ.statements = upd.statements;
+                if (upd.correctAnswer !== undefined) matchQ.correctAnswer = upd.correctAnswer;
+                if (upd.explanation && (!matchQ.explanation || String(upd.explanation).includes("ĐA GỐC"))) {
+                    matchQ.explanation = upd.explanation;
+                }
+                updated++;
+            }
+        });
+        return updated;
+    }
+
+    function mergeBatchResultIntoMaster(master, chunkObj, extraAnswerUpdates = []) {
+        if (!master || !chunkObj) return { addedCount: 0, updatedAnswers: 0 };
+        if (!master.images) master.images = {};
+        if (!Array.isArray(master.questions)) master.questions = [];
+
+        if (!master.maDe || master.maDe === "101") {
+            if (chunkObj.maDe) master.maDe = chunkObj.maDe;
+        }
+        if (!master.title || master.title === "ĐỀ THI TỔNG HỢP") {
+            if (chunkObj.title) master.title = chunkObj.title;
+        }
+
+        const existingSrcSet = new Set();
+        const existingBodySet = new Set();
+        master.questions.forEach(eq => {
+            const fp = buildQuestionFingerprint(eq);
+            if (fp.srcKey) existingSrcSet.add(fp.srcKey);
+            if (fp.bodyKey.length > 16) existingBodySet.add(fp.bodyKey);
+        });
+
+        let addedCount = 0;
+        const incomingQuestions = Array.isArray(chunkObj.questions) ? chunkObj.questions : [];
+        const chunkImages = chunkObj.images && typeof chunkObj.images === "object" ? chunkObj.images : {};
+
+        incomingQuestions.forEach((q) => {
+            if (!q || typeof q !== "object") return;
+            const copy = JSON.parse(JSON.stringify(q));
+            normalizeExamQuestionTables(copy);
+
+            const fp = buildQuestionFingerprint(copy);
+            if ((fp.srcKey && existingSrcSet.has(fp.srcKey)) || (fp.bodyKey.length > 16 && existingBodySet.has(fp.bodyKey))) {
+                return;
+            }
+
+            if (copy.imageKey) {
+                let key = String(copy.imageKey).trim();
+                const origKey = key;
+                const keyUsedByAnother = master.questions.some(mq => mq.imageKey === key);
+                if (keyUsedByAnother) {
+                    let n = 2;
+                    while (master.questions.some(mq => mq.imageKey === `${origKey}_${n}`) || Object.prototype.hasOwnProperty.call(master.images, `${origKey}_${n}`)) {
+                        n++;
+                    }
+                    key = `${origKey}_${n}`;
+                    copy.imageKey = key;
+                }
+                if (chunkImages[origKey] && !master.images[key]) {
+                    master.images[key] = chunkImages[origKey];
+                } else if (!master.images[key]) {
+                    master.images[key] = `https://i.ibb.co/placeholder/${key}.png`;
+                }
+            }
+
+            copy.id = master.questions.length + 1;
+            master.questions.push(copy);
+            if (fp.srcKey) existingSrcSet.add(fp.srcKey);
+            if (fp.bodyKey.length > 16) existingBodySet.add(fp.bodyKey);
+            addedCount++;
+        });
+
+        for (const k of Object.keys(chunkImages)) {
+            if (!master.images[k] && chunkImages[k]) {
+                master.images[k] = chunkImages[k];
+            }
+        }
+
+        const combinedUpdates = [
+            ...(Array.isArray(chunkObj.answerUpdates) ? chunkObj.answerUpdates : []),
+            ...(Array.isArray(extraAnswerUpdates) ? extraAnswerUpdates : [])
+        ];
+        const updatedAnswers = applyAnswerUpdatesToMaster(master, combinedUpdates);
+
+        return { addedCount, updatedAnswers };
+    }
+
+    function sortAndRenumberMergedQuestions(examObj) {
+        if (!examObj || !Array.isArray(examObj.questions)) return examObj;
+        const indexed = examObj.questions.map((q, origIdx) => ({
+            q,
+            origIdx,
+            part: getQuestionPartNum(q)
+        }));
+        indexed.sort((a, b) => {
+            if (a.part !== b.part) return a.part - b.part;
+            return a.origIdx - b.origIdx;
+        });
+        examObj.questions = indexed.map((item, idx) => {
+            item.q.id = idx + 1;
+            return item.q;
+        });
+        return examObj;
     }
 
     // =========================================================================
@@ -331,7 +472,6 @@
         let warningCount = 0;
         state.autoStatusNoteMap = {};
 
-        // 1. Nếu có PDF gốc -> chạy AutoPdfSmartEngine cắt chuẩn như Chức năng 1
         if (pdfDocs.length > 0 && global.AutoPdfSmartEngine) {
             document.querySelectorAll('.auto-rect:not([data-manual="1"])').forEach(el => el.remove());
 
@@ -380,7 +520,6 @@
             });
         }
 
-        // 2. Nếu có Word gốc -> tự gán ảnh gốc word/media cho các câu cần ảnh mà chưa có ảnh cắt từ PDF
         if (wordPayloads && wordPayloads.length > 0) {
             const allMedia = wordPayloads.flatMap(w => w.mediaList || []);
             if (allMedia.length > 0) {
@@ -394,9 +533,21 @@
                         : Boolean(q.needsImage || (q.imageKey && !q._wasAutoGeneratedKey));
                     if (!needsImg) return;
 
-                    // Tìm xem trong thân câu AI có nhắc [ẢNH_k] không, nếu không lấy tuần tự
+                    let pickedMedia = null;
                     const mTag = String(q.question || "").match(/\[ẢNH_(\d+)/i);
-                    let pickedMedia = mTag ? allMedia[parseInt(mTag[1], 10) - 1] : null;
+                    const noNumM = String(addr.noLabel || "").match(/(\d+)/);
+                    const targetWordPayload = (noNumM && state.inputItems)
+                        ? (state.inputItems[parseInt(noNumM[1], 10) - 1] || {}).docxPayload
+                        : null;
+
+                    if (mTag) {
+                        const imgIdx = parseInt(mTag[1], 10) - 1;
+                        if (targetWordPayload && targetWordPayload.mediaList && targetWordPayload.mediaList[imgIdx]) {
+                            pickedMedia = targetWordPayload.mediaList[imgIdx];
+                        } else if (allMedia[imgIdx]) {
+                            pickedMedia = allMedia[imgIdx];
+                        }
+                    }
                     if (!pickedMedia && mediaCursor < allMedia.length) {
                         pickedMedia = allMedia[mediaCursor++];
                     }
@@ -421,7 +572,7 @@
     }
 
     // =========================================================================
-    // UPLOAD CLOUDINARY + GOOGLE DRIVE (GIỮ NGUYÊN 100% CHUẨN MỤC 1)
+    // UPLOAD CLOUDINARY + GOOGLE DRIVE
     // =========================================================================
     function base64ToPngBlob(base64Data) {
         const bin = atob(base64Data);
@@ -615,6 +766,8 @@
         normalizeExamQuestionTables,
         parseQuestionAddressInfo,
         getQuestionPartNum,
+        mergeBatchResultIntoMaster,
+        sortAndRenumberMergedQuestions,
         renderPdfFilesToViewer,
         getQuestionSlotKey,
         ensureQuestionRealImageKey,
