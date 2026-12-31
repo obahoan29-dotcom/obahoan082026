@@ -1,13 +1,3 @@
-
-viết tiếp
-1:01 PM
-Em gửi tiếp **File 3/5, File 4/5 và File 5/5** đầy đủ 100% để thầy chép nguyên file không cần ghép nối:
-
----
-
-### File 3/5: `xu-ly-google-ai-studio.js` *(Bản đầy đủ 100%)*
-
-```javascript
 // =============================================================================
 // FILE: xu-ly-google-ai-studio.js
 // LÕI KẾT NỐI GOOGLE AI STUDIO (GEMINI API) + THINKING LEVEL + HEADER x-goog-api-key
@@ -42,66 +32,64 @@ Em gửi tiếp **File 3/5, File 4/5 và File 5/5** đầy đủ 100% để th�
         { id: "AUTO", label: "AUTO — Mặc định theo từng Model của Google" }
     ];
 
-    const SYSTEM_JSON_CONTRACT = `
-QUY CHUẨN ĐẦU RA JSON BẮT BUỘC CHO HỆ THỐNG OBAHOAN:
-1. Chỉ trả về đúng 1 đối tượng JSON hợp lệ (hoặc bọc trong \`\`\`json ... \`\`\`), KHÔNG chèn bình luận ngoài JSON.
-2. Cấu trúc bắt buộc của đối tượng JSON:
-{
-  "maDe": "Mã đề (VD: 123)",
-  "title": "TIÊU ĐỀ ĐỀ THI VIẾT HOA",
-  "password": "",
-  "timeLimitMinutes": 90,
-  "examStartTimeStr": null,
-  "examEndTimeStr": null,
-  "images": {
-    "no1_p1_c1": "https://i.ibb.co/placeholder/no1_p1_c1.png"
-  },
-  "questions": [
-    {
-      "id": 1,
-      "type": "multiple_choice",
-      "question": "// No1 - TÊN ĐỀ (MĐ ...)/TRANG 1(tr1) - PHẦN I - CÂU 1\\n[CÂU NÀY CÓ ẢNH/ HÌNH VẼ MINH HỌA] Nội dung câu hỏi...",
-      "imageKey": "no1_p1_c1",
-      "needsImage": true,
-      "options": ["Phương án A", "Phương án B", "Phương án C", "Phương án D"],
-      "correct": 0,
-      "explanation": "(ĐA GỐC hoặc Tự giải) Lời giải chi tiết..."
-    }
-  ]
-}
-3. Quy ước 4 loại câu hỏi:
-- Phần I (Trắc nghiệm 4 lựa chọn): "type": "multiple_choice", "options": [4 chuỗi], "correct": số nguyên 0..3 (A=0, B=1, C=2, D=3).
-- Phần II (Đúng/Sai): "type": "true_false", "statements": [{"id":"a","statement":"...","correct":true},{"id":"b","statement":"...","correct":false},{"id":"c","statement":"...","correct":true},{"id":"d","statement":"...","correct":false}].
-- Phần III (Trả lời ngắn): "type": "short_answer", "correctAnswer": "0,5" (dùng dấu phẩy hoặc dấu chấm nhất quán, không kèm đơn vị dài dòng).
-- Phần IV (Tự luận chuyển thành trả lời ngắn hoặc tự luận): "type": "short_answer" (hoặc "essay"), "correctAnswer": "...".
-4. Quy ước ĐẶC BIỆT cho CẮT ẢNH TỰ ĐỘNG và BẢNG ĐẸP:
-- BẮT BUỘC giữ nguyên dòng địa chỉ nguồn ở dòng đầu mỗi câu: "// No1 - .../TRANG X(trX) - PHẦN ... - CÂU Y\\n".
-- Câu nào có hình vẽ, đồ thị, bảng biến thiên, bảng xét dấu hoặc hình không gian: BẮT BUỘC thêm "[CÂU NÀY CÓ ẢNH/ HÌNH VẼ MINH HỌA]" ngay trước thân câu, đặt "needsImage": true, gán "imageKey": "no{k}_p{trang}_c{cau}" duy nhất và liệt kê vào "images".
-- Bảng số liệu ghép nhóm / bảng thống kê dạng chữ: xuất trực tiếp bằng HTML <div class="qb-table-scroll"><table class="qb-data-table"><tr><th class="qb-row-label">...</th>...</tr></table></div> (khi đó câu chỉ có bảng số liệu không cần imageKey).
-- Toàn bộ công thức toán BẮT BUỘC viết bằng LaTeX chuẩn bọc trong $...$ hoặc $$...$$ (trong JSON nhớ escape dấu gạch chéo ngược thành \\\\, ví dụ "\\\\frac{x^2+1}{x-1}", "\\\\overrightarrow{AB}").
-- Nếu đề có BẢNG ĐÁP ÁN / LỜI GIẢI ở các trang sau thì đối chiếu để lấy đúng đáp án và ghi "(ĐA GỐC)"; nếu đề trắng chưa có đáp án thì AI tự giải chi tiết từng bước, kiểm tra kỹ phép tính 2 lần và ghi "(Tự giải)".
-`.trim();
+    const SYSTEM_JSON_CONTRACT = [
+        "QUY CHUẨN ĐẦU RA JSON BẮT BUỘC CHO HỆ THỐNG OBAHOAN:",
+        "1. Chỉ trả về đúng 1 đối tượng JSON hợp lệ (hoặc bọc trong ```json ... ```), KHÔNG chèn bình luận ngoài JSON.",
+        "2. Cấu trúc bắt buộc của đối tượng JSON:",
+        "{",
+        '  "maDe": "Mã đề (VD: 123)",',
+        '  "title": "TIÊU ĐỀ ĐỀ THI VIẾT HOA",',
+        '  "password": "",',
+        '  "timeLimitMinutes": 90,',
+        '  "examStartTimeStr": null,',
+        '  "examEndTimeStr": null,',
+        '  "images": { "no1_p1_c1": "https://i.ibb.co/placeholder/no1_p1_c1.png" },',
+        '  "questions": [',
+        "    {",
+        '      "id": 1,',
+        '      "type": "multiple_choice",',
+        '      "question": "// No1 - TÊN ĐỀ (MĐ ...)/TRANG 1(tr1) - PHẦN I - CÂU 1\\n[CÂU NÀY CÓ ẢNH/ HÌNH VẼ MINH HỌA] Nội dung câu hỏi...",',
+        '      "imageKey": "no1_p1_c1",',
+        '      "needsImage": true,',
+        '      "options": ["Phương án A", "Phương án B", "Phương án C", "Phương án D"],',
+        '      "correct": 0,',
+        '      "explanation": "(ĐA GỐC hoặc Tự giải) Lời giải chi tiết..."',
+        "    }",
+        "  ]",
+        "}",
+        "3. Quy ước 4 loại câu hỏi:",
+        '- Phần I (Trắc nghiệm 4 lựa chọn): "type": "multiple_choice", "options": [4 chuỗi], "correct": số nguyên 0..3 (A=0, B=1, C=2, D=3).',
+        '- Phần II (Đúng/Sai): "type": "true_false", "statements": [{"id":"a","statement":"...","correct":true},{"id":"b","statement":"...","correct":false},{"id":"c","statement":"...","correct":true},{"id":"d","statement":"...","correct":false}].',
+        '- Phần III (Trả lời ngắn): "type": "short_answer", "correctAnswer": "0,5" (dùng dấu phẩy hoặc dấu chấm nhất quán, không kèm đơn vị dài dòng).',
+        '- Phần IV (Tự luận): "type": "short_answer" (hoặc "essay"), "correctAnswer": "...".',
+        "4. Quy ước ĐẶC BIỆT cho CẮT ẢNH TỰ ĐỘNG và BẢNG ĐẸP:",
+        '- BẮT BUỘC giữ nguyên dòng địa chỉ nguồn ở dòng đầu mỗi câu: "// No1 - .../TRANG X(trX) - PHẦN ... - CÂU Y\\n".',
+        '- Câu nào có hình vẽ, đồ thị, bảng biến thiên, bảng xét dấu hoặc hình không gian: BẮT BUỘC thêm "[CÂU NÀY CÓ ẢNH/ HÌNH VẼ MINH HỌA]" ngay trước thân câu, đặt "needsImage": true, gán "imageKey": "no{k}_p{trang}_c{cau}" duy nhất và liệt kê vào "images".',
+        '- Bảng số liệu ghép nhóm / bảng thống kê dạng chữ: xuất trực tiếp bằng HTML <div class="qb-table-scroll"><table class="qb-data-table"><tr><th class="qb-row-label">...</th>...</tr></table></div>.',
+        '- Toàn bộ công thức toán BẮT BUỘC viết bằng LaTeX chuẩn bọc trong $...$ hoặc $$...$$ (trong JSON escape dấu gạch chéo ngược thành \\\\, ví dụ "\\\\frac{x^2+1}{x-1}").',
+        '- Nếu đề có BẢNG ĐÁP ÁN / LỜI GIẢI ở các trang sau thì đối chiếu để lấy đúng đáp án và ghi "(ĐA GỐC)"; nếu đề trắng chưa có đáp án thì AI tự giải chi tiết từng bước và ghi "(Tự giải)".'
+    ].join("\n");
 
     const DEFAULT_PROMPT_LIBRARY = [
         {
             id: "prompt_default_tonghop",
             name: "1. Chuẩn tổng hợp đề & Tự giải chi tiết (Khớp mẫu 66 câu)",
             isDefault: true,
-            content:
-`Hãy chuyển toàn bộ đề thi trong các tài liệu đính kèm thành 1 file JSON chuẩn của hệ thống thi trực tuyến Obahoan.
-Yêu cầu chi tiết:
-- Lấy đầy đủ không bỏ sót câu nào theo thứ tự: Phần I (Trắc nghiệm 4 phương án) -> Phần II (Trắc nghiệm Đúng/Sai) -> Phần III (Trả lời ngắn) -> Phần IV (Tự luận).
-- Nếu nạp nhiều file đề thì đặt tên nguồn lần lượt là No1, No2, No3... và ghi rõ ở dòng đầu mỗi câu: // No1 - TÊN ĐỀ/TRANG X(trX) - PHẦN ... - CÂU Y.
-- Với các câu có đồ thị, hình vẽ không gian, bảng biến thiên, bảng xét dấu: BẮT BUỘC ghi thêm [CÂU NÀY CÓ ẢNH/ HÌNH VẼ MINH HỌA], đặt needsImage: true và tạo imageKey riêng trong mục images để hệ thống tự cắt ảnh từ trang PDF.
-- Với các bảng số liệu thống kê ghép nhóm: dựng thành bảng HTML class="qb-table-scroll" / "qb-data-table".
-- Kiểm tra đáp án ở trang Bảng đáp án / Lời giải (nếu có trong file) và ghi chú (ĐA GỐC); nếu câu nào chưa có đáp án hoặc là đề trắng, hãy tự giải chi tiết, rà soát kỹ phép tính 2 lần rồi điền đáp án chính xác và ghi (Tự giải).`
+            content: [
+                "Hãy chuyển toàn bộ đề thi trong các tài liệu đính kèm thành 1 file JSON chuẩn của hệ thống thi trực tuyến Obahoan.",
+                "Yêu cầu chi tiết:",
+                "- Lấy đầy đủ không bỏ sót câu nào theo thứ tự: Phần I (Trắc nghiệm 4 phương án) -> Phần II (Trắc nghiệm Đúng/Sai) -> Phần III (Trả lời ngắn) -> Phần IV (Tự luận).",
+                "- Nếu nạp nhiều file đề thì đặt tên nguồn lần lượt là No1, No2, No3... và ghi rõ ở dòng đầu mỗi câu: // No1 - TÊN ĐỀ/TRANG X(trX) - PHẦN ... - CÂU Y.",
+                "- Với các câu có đồ thị, hình vẽ không gian, bảng biến thiên, bảng xét dấu: BẮT BUỘC ghi thêm [CÂU NÀY CÓ ẢNH/ HÌNH VẼ MINH HỌA], đặt needsImage: true và tạo imageKey riêng trong mục images để hệ thống tự cắt ảnh từ trang PDF.",
+                "- Với các bảng số liệu thống kê ghép nhóm: dựng thành bảng HTML class=\"qb-table-scroll\" / \"qb-data-table\".",
+                "- Kiểm tra đáp án ở trang Bảng đáp án / Lời giải (nếu có trong file) và ghi chú (ĐA GỐC); nếu câu nào chưa có đáp án hoặc là đề trắng, hãy tự giải chi tiết, rà soát kỹ phép tính 2 lần rồi điền đáp án chính xác và ghi (Tự giải)."
+            ].join("\n")
         },
         {
             id: "prompt_default_nhanh",
             name: "2. Chuyển nhanh giữ nguyên đề & đáp án gốc",
             isDefault: true,
-            content:
-`Hãy trích xuất chính xác toàn bộ câu hỏi, phương án, bảng số liệu và đáp án từ tài liệu đính kèm sang đúng cấu trúc JSON chuẩn của hệ thống (không làm thay đổi nội dung đề gốc, chuyển toàn bộ công thức toán sang LaTeX $...$, gắn imageKey & needsImage: true cho các câu có hình vẽ/đồ thị/bảng biến thiên).`
+            content: "Hãy trích xuất chính xác toàn bộ câu hỏi, phương án, bảng số liệu và đáp án từ tài liệu đính kèm sang đúng cấu trúc JSON chuẩn của hệ thống (không làm thay đổi nội dung đề gốc, chuyển toàn bộ công thức toán sang LaTeX $...$, gắn imageKey & needsImage: true cho các câu có hình vẽ/đồ thị/bảng biến thiên)."
         }
     ];
 
@@ -130,24 +118,19 @@ Yêu cầu chi tiết:
         const m = String(modelId || "").toLowerCase();
         const lvl = String(rawLevel || "HIGH").trim().toUpperCase();
         if (!lvl || lvl === "AUTO" || lvl === "DEFAULT") return null;
-
         if (/gemini-2\.|gemini-1\.|gemma/i.test(m)) return null;
-
         if (/carbon|argon/i.test(m)) {
             if (lvl === "XHIGH") return "HIGH";
             if (lvl === "MINIMAL") return "LOW";
             return ["LOW", "MEDIUM", "HIGH"].includes(lvl) ? lvl : "HIGH";
         }
-
         if (/hydrogen|neon/i.test(m)) {
             if (lvl === "MINIMAL") return "LOW";
             return ["LOW", "MEDIUM", "HIGH", "XHIGH"].includes(lvl) ? lvl : "HIGH";
         }
-
         if (/helium/i.test(m)) {
             return ["MINIMAL", "LOW", "MEDIUM", "HIGH", "XHIGH"].includes(lvl) ? lvl : "HIGH";
         }
-
         if (lvl === "XHIGH") return "HIGH";
         return ["MINIMAL", "LOW", "MEDIUM", "HIGH"].includes(lvl) ? lvl : "HIGH";
     }
@@ -195,9 +178,6 @@ Yêu cầu chi tiết:
         return lib;
     }
 
-    // =========================================================================
-    // GIẢI NÉN FILE WORD (.DOCX) CHO CẢ PROMPT VÀ FILE ĐỀ THI ĐẦU VÀO
-    // =========================================================================
     const UNICODE_MATH_MAP = {
         "≠": "\\ne ", "≤": "\\le ", "≥": "\\ge ", "∈": "\\in ", "∉": "\\notin ",
         "∞": "\\infty ", "×": "\\times ", "÷": "\\div ", "±": "\\pm ", "≈": "\\approx ",
@@ -472,9 +452,6 @@ Yêu cầu chi tiết:
         };
     }
 
-    // =========================================================================
-    // KẾT NỐI GOOGLE AI STUDIO (GEMINI API) QUA HEADER x-goog-api-key
-    // =========================================================================
     async function fetchModelsFromApiKey(apiKey) {
         const key = String(apiKey || "").trim();
         if (!key) throw new Error("Vui lòng nhập Google AI Studio API Key!");
@@ -662,7 +639,6 @@ Yêu cầu chi tiết:
         if (fenceMatch) {
             txt = fenceMatch[1].trim();
         } else {
-            // Nếu bị cắt cụt trước khi đóng ```
             txt = txt.replace(/^```(?:json|javascript|js)?\s*/i, "").replace(/```\s*$/, "").trim();
         }
 
@@ -710,7 +686,6 @@ Yêu cầu chi tiết:
         return { examObj: parsed, footerComment, rawText };
     }
 
-    // Bộ phân tích & CỨU DỮ LIỆU khi AI bị cắt ngang JSON giữa chừng (MAX_TOKENS)
     function salvageCompleteObjectsFromArray(txt, keyName) {
         const re = new RegExp(`"${keyName}"\\s*:\\s*\\[`, "i");
         const m = re.exec(txt);
