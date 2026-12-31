@@ -5,6 +5,7 @@
     <title>Google AI Studio API -> Sinh JSON &amp; Cắt ảnh tự động</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -12,6 +13,7 @@
     <script src="auto-pdf-smart-engine.js"></script>
     <script src="xu-ly-google-ai-studio.js"></script>
     <script src="bo-loc-va-cat-anh-de-thi.js"></script>
+    <script src="chay-ai-chia-lo-va-tiep-tuc.js"></script>
     <script>
         window.MathJax = {
             tex: {
@@ -41,6 +43,7 @@
         .btn-red { background: #dc2626; }
         .btn-orange { background: linear-gradient(135deg, #f97316, #ea580c); box-shadow: 0 2px 8px rgba(234,88,12,0.35); }
         .btn-ai-run { background: linear-gradient(135deg, #8b5cf6, #ec4899); box-shadow: 0 2px 10px rgba(139,92,246,0.45); }
+        .btn-ai-resume { background: linear-gradient(135deg, #059669, #10b981); box-shadow: 0 2px 10px rgba(16,185,129,0.45); }
         .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
         .view-switch-pill { display: inline-flex; background: #1e293b; border: 1.5px solid #475569; border-radius: 9px; padding: 2px; gap: 2px; }
@@ -56,20 +59,30 @@
         .result-banner.is-error { background: #fee2e2; border-bottom-color: #dc2626; color: #991b1b; }
 
         /* CHẾ ĐỘ 1: BẢNG ĐIỀU KHIỂN GOOGLE AI STUDIO */
-        .ai-studio-workspace { flex: 1; overflow-y: auto; padding: 14px; display: grid; grid-template-columns: 1.15fr 1fr; gap: 14px; align-items: start; }
+        .ai-studio-workspace { flex: 1; overflow-y: auto; padding: 14px; display: grid; grid-template-columns: 1.12fr 1fr; gap: 14px; align-items: start; }
         .ai-studio-workspace.hidden { display: none; }
         .ai-card { background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 12px; padding: 14px; box-shadow: 0 3px 12px rgba(15,23,42,0.06); display: flex; flex-direction: column; gap: 10px; }
         .ai-card-title { font-size: 13.5px; font-weight: 900; color: #0f172a; border-bottom: 1.5px solid #e2e8f0; padding-bottom: 7px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
         .ai-field-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
         .ai-field-label { font-size: 11.5px; font-weight: 800; color: #334155; white-space: nowrap; }
-        .ai-input, .ai-select { flex: 1; min-width: 170px; padding: 7px 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 12.5px; font-weight: 700; outline: none; background: #f8fafc; color: #0f172a; }
+        .ai-input, .ai-select { flex: 1; min-width: 150px; padding: 7px 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 12.5px; font-weight: 700; outline: none; background: #f8fafc; color: #0f172a; }
         .ai-input:focus, .ai-select:focus { border-color: #0284c7; background: #ffffff; }
-        .ai-textarea { width: 100%; min-height: 195px; padding: 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 12.5px; line-height: 1.5; outline: none; resize: vertical; background: #f8fafc; color: #0f172a; font-family: 'Segoe UI', Arial, sans-serif; }
+        .ai-num-inp { width: 58px; padding: 4px 6px; border: 1.5px solid #94a3b8; border-radius: 6px; font-size: 12px; font-weight: 800; text-align: center; background: #fff; color: #0f172a; }
+        .ai-textarea { width: 100%; min-height: 185px; padding: 10px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 12.5px; line-height: 1.5; outline: none; resize: vertical; background: #f8fafc; color: #0f172a; font-family: 'Segoe UI', Arial, sans-serif; }
         .ai-textarea:focus { border-color: #0284c7; background: #ffffff; }
         .ai-textarea[readonly] { background: #f1f5f9; color: #334155; cursor: default; }
-        .ai-file-list { display: flex; flex-direction: column; gap: 6px; max-height: 210px; overflow-y: auto; }
+        .ai-file-list { display: flex; flex-direction: column; gap: 6px; max-height: 165px; overflow-y: auto; }
         .ai-file-pill { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #f8fafc; border: 1.2px solid #cbd5e1; border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 700; }
-        .ai-log-box { background: #0f172a; color: #a7f3d0; font-family: Consolas, monospace; font-size: 12px; line-height: 1.5; padding: 10px 12px; border-radius: 8px; min-height: 175px; max-height: 280px; overflow-y: auto; white-space: pre-wrap; }
+        .ai-log-box { background: #0f172a; color: #a7f3d0; font-family: Consolas, monospace; font-size: 12px; line-height: 1.5; padding: 10px 12px; border-radius: 8px; min-height: 165px; max-height: 250px; overflow-y: auto; white-space: pre-wrap; }
+
+        .batch-cfg-box { background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 9px 11px; display: flex; flex-direction: column; gap: 7px; font-size: 12px; }
+        .batch-chk-lbl { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; color: #0f172a; cursor: pointer; }
+        .batch-progress-wrap { display: none; flex-direction: column; gap: 5px; background: #eff6ff; border: 1.5px solid #93c5fd; border-radius: 9px; padding: 8px 10px; }
+        .batch-progress-wrap.show { display: flex; }
+        .batch-progress-bar-bg { width: 100%; height: 10px; background: #dbeafe; border-radius: 999px; overflow: hidden; }
+        .batch-progress-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #0284c7, #10b981); transition: width 0.25s ease; }
+        .draft-restore-bar { display: none; align-items: center; justify-content: space-between; gap: 8px; background: #fef3c7; border: 1.5px solid #f59e0b; color: #92400e; padding: 7px 10px; border-radius: 8px; font-size: 12px; font-weight: 800; flex-wrap: wrap; }
+        .draft-restore-bar.show { display: flex; }
 
         /* CHẾ ĐỘ 2: SOI JSON, ẢNH & FILE GỐC (2 CỘT) */
         .main-split { flex: 1; display: none; overflow: hidden; min-height: 0; }
@@ -137,6 +150,7 @@
         .mini-btn.is-crop { background: #eff6ff; color: #1d4ed8; border-color: #93c5fd; }
         .mini-btn.is-paste { background: #f0fdf4; color: #15803d; border-color: #86efac; }
         .mini-btn.is-del { background: #fef2f2; color: #dc2626; border-color: #fca5a5; }
+        .mini-btn.is-del-muted { background: #f8fafc; color: #64748b; border-color: #cbd5e1; }
 
         .qb-table-scroll { width: 100%; overflow-x: auto; margin: 6px 0; text-align: center; white-space: normal; }
         table.qb-data-table { border-collapse: collapse; margin: 0 auto; background: #ffffff; font-size: 11px; line-height: 1.3; max-width: 100%; white-space: normal; }
@@ -199,11 +213,14 @@
             📄 Chọn file đề (PDF/Word) <input type="file" id="in-exam-files" accept=".pdf,.docx" multiple hidden>
         </label>
 
-        <button type="button" class="btn btn-ai-run" id="btn-run-ai" onclick="handleRunAiGenerate()" title="Gửi file đề + lệnh Prompt lên Google AI Studio để sinh JSON và tự động cắt ảnh">
+        <button type="button" class="btn btn-ai-run" id="btn-run-ai" onclick="handleRunAiGenerate()" title="Gửi file đề + lệnh Prompt lên Google AI Studio để sinh JSON (tự chia lô cho đề dài vài trăm câu)">
             ⚡ Chạy AI sinh JSON &amp; Cắt ảnh
         </button>
-        <button type="button" class="btn btn-red" id="btn-stop-ai" onclick="handleStopAiGenerate()" style="display:none;">
-            ⏹️ Dừng AI
+        <button type="button" class="btn btn-ai-resume" id="btn-resume-ai" onclick="handleResumeAiGenerate()" disabled title="Chạy tiếp tục từ lô / câu đang dừng (khi tạm dừng, đổi model hoặc gặp lỗi quá tải)">
+            ▶️ Tiếp tục
+        </button>
+        <button type="button" class="btn btn-red" id="btn-stop-ai" onclick="handleStopAiGenerate()" style="display:none;" title="Tạm dừng an toàn, giữ nguyên các câu đã chạy được để ấn Tiếp tục sau">
+            ⏸️ Tạm dừng AI
         </button>
 
         <button type="button" class="btn btn-amber" id="btn-auto-crop" onclick="handleManualReAutoCrop()" disabled title="Tự động cắt lại ảnh từ các đề PDF/Word">
@@ -246,7 +263,7 @@
 
     <div class="status-strip">
         <span id="status-global">⏳ Chọn API Key, Model, Thinking level &amp; Prompt ➔ Chọn file đề PDF/Word ➔ Bấm [⚡ Chạy AI sinh JSON &amp; Cắt ảnh]</span>
-        <span style="color:#94a3b8; font-size:11px;">Trong chế độ Soi 2 cột: chọn câu trái, kéo khoanh trên phải hoặc <b>Ctrl+V</b> dán ảnh đè!</span>
+        <span style="color:#94a3b8; font-size:11px;">Đề dài tự chia lô • Gặp High demand tự chờ &amp; đổi Model dự phòng • Bấm [▶️ Tiếp tục] khi cần nối tiếp!</span>
     </div>
 
     <div class="result-banner" id="result-banner"></div>
@@ -267,7 +284,7 @@
                     <button type="button" class="btn btn-green" style="padding:7px 10px;" onclick="saveApiKeyExplicit()">💾 Lưu Key</button>
                 </div>
                 <div class="ai-field-row">
-                    <span class="ai-field-label">🤖 Model:</span>
+                    <span class="ai-field-label">🤖 Model chính:</span>
                     <select id="sel-ai-model" class="ai-select" onchange="onModelSelectChange(this.value)"></select>
                     <input type="text" id="inp-custom-model" class="ai-input" style="max-width:195px;" placeholder="Hoặc gõ ID model..." onchange="onCustomModelChange(this.value)">
                 </div>
@@ -308,7 +325,7 @@
         <div style="display:flex; flex-direction:column; gap:14px;">
             <div class="ai-card">
                 <div class="ai-card-title">
-                    <span>📂 3. Danh sách file đề đầu vào (PDF hoặc Word .docx)</span>
+                    <span>📂 3. Danh sách file đề &amp; Chạy đề dài (Chia lô / Tiếp tục)</span>
                     <div style="display:flex; gap:6px;">
                         <label class="btn btn-blue" style="padding:5px 10px; font-size:11.5px;">
                             ➕ Thêm PDF/Word <input type="file" id="in-add-exam-files" accept=".pdf,.docx" multiple hidden>
@@ -316,17 +333,64 @@
                         <button type="button" class="btn btn-red" style="padding:5px 9px; font-size:11.5px;" onclick="clearAllInputFiles()">🗑️ Xóa hết</button>
                     </div>
                 </div>
+
+                <div class="draft-restore-bar" id="draft-restore-bar">
+                    <span id="draft-restore-text">💾 Có bản nháp JSON chưa nạp xong</span>
+                    <div style="display:flex; gap:5px;">
+                        <button type="button" class="mini-btn is-paste" onclick="restoreLastDraftToWorkspace()">📥 Nạp bản nháp để xem/tải</button>
+                        <button type="button" class="mini-btn is-del" onclick="discardLastDraftSnapshot()">✕ Bỏ</button>
+                    </div>
+                </div>
+
                 <div class="ai-file-list" id="ai-input-file-list">
                     <div style="color:#64748b; font-size:12px; font-style:italic; padding:8px;">
                         Chưa chọn file đề nào. Bấm <b>[📄 Chọn file đề (PDF/Word)]</b> hoặc <b>[➕ Thêm PDF/Word]</b> (có thể nạp 1 hoặc nhiều đề cùng lúc).
                     </div>
                 </div>
-                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
-                    <button type="button" class="btn btn-ai-run" style="flex:1; justify-content:center; padding:10px;" onclick="handleRunAiGenerate()">
-                        ⚡ Chạy AI sinh JSON &amp; Cắt ảnh tự động
+
+                <!-- CẤU HÌNH CHIA LÔ & CHỐNG HIGH DEMAND -->
+                <div class="batch-cfg-box">
+                    <div class="ai-field-row" style="justify-content:space-between;">
+                        <label class="batch-chk-lbl">
+                            <input type="checkbox" id="chk-enable-chunking" checked onchange="saveBatchRunnerUiCfg()">
+                            📦 Tự chia lô cho đề dài vài trăm câu
+                        </label>
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                            <span class="ai-field-label">PDF: <input type="number" id="inp-pdf-chunk-pages" class="ai-num-inp" min="1" max="50" value="5" onchange="saveBatchRunnerUiCfg()"> trang/lô</span>
+                            <span class="ai-field-label">Word: <input type="number" id="inp-word-chunk-qs" class="ai-num-inp" min="5" max="100" value="20" onchange="saveBatchRunnerUiCfg()"> câu/lô</span>
+                        </div>
+                    </div>
+                    <div class="ai-field-row">
+                        <label class="batch-chk-lbl" title="Nếu Model chính báo High demand / 429 / 503 sẽ tự chờ vài giây thử lại, vẫn lỗi thì tự đổi sang Model dự phòng và chạy tiếp">
+                            <input type="checkbox" id="chk-auto-fallback" checked onchange="saveBatchRunnerUiCfg()">
+                            🛡️ Tự chờ &amp; đổi Model dự phòng khi High demand
+                        </label>
+                        <select id="sel-fallback-model" class="ai-select" style="min-width:170px; padding:4px 8px; font-size:11.5px;" onchange="saveBatchRunnerUiCfg()">
+                            <option value="auto">🔁 Tự xoay vòng thông minh (3.8 Flash ➔ Helium ➔ 4 Neon ➔ 3.5 Flash)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- THANH TIẾN ĐỘ LÔ -->
+                <div class="batch-progress-wrap" id="ai-batch-progress-wrap">
+                    <div style="display:flex; justify-content:space-between; font-size:11.5px; font-weight:800; color:#1e3a8a; gap:6px; flex-wrap:wrap;">
+                        <span id="batch-progress-label">Đang chuẩn bị...</span>
+                        <span id="batch-progress-model">Model: -</span>
+                    </div>
+                    <div class="batch-progress-bar-bg">
+                        <div class="batch-progress-bar-fill" id="batch-progress-fill"></div>
+                    </div>
+                </div>
+
+                <div style="display:flex; gap:7px; flex-wrap:wrap; margin-top:2px;">
+                    <button type="button" class="btn btn-ai-run" id="btn-run-ai-card" style="flex:1; justify-content:center; padding:10px;" onclick="handleRunAiGenerate()">
+                        ⚡ Chạy AI sinh JSON &amp; Cắt ảnh
                     </button>
-                    <button type="button" class="btn btn-blue" style="padding:10px 14px;" onclick="switchWorkspaceView('soi')">
-                        🔍 Mở giao diện Soi 2 cột ➔
+                    <button type="button" class="btn btn-ai-resume" id="btn-resume-ai-card" style="padding:10px 14px;" onclick="handleResumeAiGenerate()" disabled title="Chạy tiếp tục từ lô / câu đang dừng">
+                        ▶️ Tiếp tục chạy
+                    </button>
+                    <button type="button" class="btn btn-blue" style="padding:10px 12px;" onclick="switchWorkspaceView('soi')">
+                        🔍 Soi 2 cột ➔
                     </button>
                 </div>
             </div>
@@ -334,7 +398,10 @@
             <div class="ai-card">
                 <div class="ai-card-title">
                     <span>🖥️ 4. Nhật ký xử lý AI &amp; Cắt ảnh</span>
-                    <button type="button" class="btn btn-slate" style="padding:4px 9px; font-size:11px;" onclick="clearAiLog()">Xóa log</button>
+                    <div style="display:flex; gap:5px;">
+                        <button type="button" class="btn btn-green" id="btn-download-draft-ai" style="padding:4px 9px; font-size:11px;" onclick="handleDownloadJson()" disabled title="Tải ngay file JSON của các câu đã chạy được đến thời điểm hiện tại">💾 Tải JSON hiện có</button>
+                        <button type="button" class="btn btn-slate" style="padding:4px 9px; font-size:11px;" onclick="clearAiLog()">Xóa log</button>
+                    </div>
                 </div>
                 <div class="ai-log-box" id="ai-log-box">Sẵn sàng. Chọn Key, Model, Thinking level, Prompt và File đề để bắt đầu...</div>
             </div>
@@ -441,6 +508,8 @@
 
         const AI = window.GoogleAiStudioEngine;
         const MC = window.ExamMediaCropModule;
+        const BR = window.AiStudioBatchRunner;
+        const IMG_NEED_TAG_REGEX = /\[\s*CÂU NÀY[^\]]*(?:ẢNH|HÌNH)[^\]]*\]|\[\s*HÌNH\s*VẼ\s*MINH\s*HỌA\s*\]/gi;
 
         const state = {
             viewMode: "ai",
@@ -448,7 +517,8 @@
             jsonEditorDirty: false,
             promptEditUnlocked: false,
             isBusy: false,
-            abortCtrl: null,
+            batchSession: null,
+            availableModelIds: AI.DEFAULT_MODELS.map(m => m.id),
             inputItems: [],
             pdfDocs: [],
             nextPdfUid: 1,
@@ -495,6 +565,9 @@
             renderModelOptions(AI.DEFAULT_MODELS, AI.getSavedModel());
             renderThinkingLevelOptions();
             refreshPromptDropdown();
+            loadBatchRunnerUiCfg();
+            checkLastDraftBanner();
+            checkReadyButtons();
         })();
 
         (function initSplitResizer() {
@@ -525,6 +598,101 @@
         }
 
         // =====================================================================
+        // CẤU HÌNH CHIA LÔ, FALLBACK MODEL & BẢN NHÁP
+        // =====================================================================
+        function loadBatchRunnerUiCfg() {
+            const cfg = BR.getDefaultConfig();
+            document.getElementById("chk-enable-chunking").checked = cfg.enableChunking;
+            document.getElementById("inp-pdf-chunk-pages").value = String(cfg.pdfPagesPerBatch);
+            document.getElementById("inp-word-chunk-qs").value = String(cfg.wordQuestionsPerBatch);
+            document.getElementById("chk-auto-fallback").checked = cfg.autoRetryOnOverload || cfg.autoFallbackModel;
+            renderFallbackModelOptions(AI.DEFAULT_MODELS, cfg.preferredFallbackModel);
+        }
+
+        function readBatchRunnerUiCfg() {
+            const autoProt = document.getElementById("chk-auto-fallback").checked;
+            return {
+                enableChunking: document.getElementById("chk-enable-chunking").checked,
+                pdfPagesPerBatch: Math.max(1, Math.min(50, parseInt(document.getElementById("inp-pdf-chunk-pages").value, 10) || 5)),
+                wordQuestionsPerBatch: Math.max(5, Math.min(100, parseInt(document.getElementById("inp-word-chunk-qs").value, 10) || 20)),
+                autoRetryOnOverload: autoProt,
+                autoFallbackModel: autoProt,
+                preferredFallbackModel: document.getElementById("sel-fallback-model").value || "auto"
+            };
+        }
+
+        function saveBatchRunnerUiCfg() {
+            BR.saveConfig(readBatchRunnerUiCfg());
+        }
+
+        function renderFallbackModelOptions(list, preferredVal) {
+            const sel = document.getElementById("sel-fallback-model");
+            if (!sel) return;
+            const cur = preferredVal || sel.value || "auto";
+            const opts = [`<option value="auto">🔁 Tự xoay vòng thông minh (3.8 Flash ➔ Helium ➔ 4 Neon ➔ 3.5 Flash)</option>`];
+            (list || []).forEach(m => {
+                opts.push(`<option value="${MC.escAttr(m.id)}">Ưu tiên đổi sang: ${MC.escHtml(m.label || m.id)}</option>`);
+            });
+            sel.innerHTML = opts.join("");
+            if (Array.from(sel.options).some(o => o.value === cur)) sel.value = cur;
+        }
+
+        function checkLastDraftBanner() {
+            const bar = document.getElementById("draft-restore-bar");
+            const txt = document.getElementById("draft-restore-text");
+            const draft = BR.loadDraftSnapshot();
+            if (!bar || !txt || !draft) { if (bar) bar.classList.remove("show"); return; }
+            const tStr = new Date(draft.savedAt).toLocaleTimeString("vi-VN");
+            txt.textContent = `💾 Có bản nháp gần nhất (${tStr}): "${draft.title}" — ${draft.questionCount} câu`;
+            bar.classList.add("show");
+        }
+
+        function restoreLastDraftToWorkspace() {
+            const draft = BR.loadDraftSnapshot();
+            if (!draft || !draft.examObj) return;
+            state.examObj = draft.examObj;
+            state.backupMeta = state.examObj.imagesBackup || {};
+            state.examObj.questions.forEach((q, idx) => { MC.normalizeExamQuestionTables(q); MC.getQuestionSlotKey(q, idx); });
+            if (state.pdfDocs.length > 0 || state.wordPayloads.length > 0) {
+                MC.runAutoExtractImagesOnState(state);
+            }
+            syncJsonEditorFromExamObj();
+            renderSlots();
+            checkReadyButtons();
+            switchWorkspaceView("soi");
+            document.getElementById("draft-restore-bar").classList.remove("show");
+            setGlobalStatus(`📥 Đã khôi phục bản nháp (${state.examObj.questions.length} câu)!`);
+        }
+
+        function discardLastDraftSnapshot() {
+            BR.clearDraftSnapshot();
+            document.getElementById("draft-restore-bar").classList.remove("show");
+        }
+
+        function updateBatchProgressUi(info) {
+            const wrap = document.getElementById("ai-batch-progress-wrap");
+            const lbl = document.getElementById("batch-progress-label");
+            const mdl = document.getElementById("batch-progress-model");
+            const fill = document.getElementById("batch-progress-fill");
+            if (!wrap || !info) return;
+
+            wrap.classList.add("show");
+            const total = Math.max(1, info.totalBatches || 1);
+            const done = info.status === "completed" ? total : Math.min(total, info.batchIdx || 0);
+            const pct = info.status === "completed" ? 100 : Math.max(4, Math.round((done / total) * 100));
+            fill.style.width = pct + "%";
+            fill.style.background = info.status === "error"
+                ? "#ef4444"
+                : (info.status === "paused" ? "#f59e0b" : "linear-gradient(90deg, #0284c7, #10b981)");
+
+            const prefix = info.status === "completed" ? "✅ Hoàn tất"
+                : (info.status === "paused" ? "⏸️ Tạm dừng"
+                : (info.status === "error" ? "❌ Dừng lỗi" : `⏳ Lô ${Math.min(total, (info.batchIdx || 0) + 1)}/${total}`));
+            lbl.textContent = `${prefix} • Đã thu được ${info.questionCount || 0} câu (${info.label || ""})`;
+            mdl.textContent = `Model: ${info.model || "-"}`;
+        }
+
+        // =====================================================================
         // QUẢN LÝ API KEY, MODEL & THINKING LEVEL
         // =====================================================================
         function onApiKeyInput() { AI.saveApiKey(document.getElementById("inp-api-key").value); }
@@ -544,9 +712,11 @@
             if (cur && !merged.some(m => m.id === cur)) {
                 merged.unshift({ id: cur, label: `${cur} (Đang lưu)` });
             }
+            state.availableModelIds = merged.map(m => m.id);
             sel.innerHTML = merged.map(m => `<option value="${MC.escAttr(m.id)}">${MC.escHtml(m.label || m.id)}</option>`).join("");
             if (cur && merged.some(m => m.id === cur)) sel.value = cur;
             else if (merged.length) { sel.value = merged[0].id; AI.saveModel(merged[0].id); }
+            renderFallbackModelOptions(merged, document.getElementById("sel-fallback-model")?.value);
         }
         function renderThinkingLevelOptions() {
             const sel = document.getElementById("sel-thinking-level");
@@ -696,6 +866,7 @@
                         renderWordPreviewCard(docxPayload);
                     }
                 }
+                state.batchSession = null;
                 renderInputFilesList();
                 renderRightViewerControls();
                 setGlobalStatus(`✅ Đã nạp ${state.inputItems.length} file đề đầu vào ➔ Bấm [⚡ Chạy AI sinh JSON & Cắt ảnh]!`);
@@ -728,8 +899,13 @@
             box.innerHTML = state.inputItems.map((it, idx) => {
                 const icon = it.kind === "pdf" ? "📕" : "📘";
                 const kb = Math.max(1, Math.round(it.file.size / 1024));
+                let pageTag = "";
+                if (it.kind === "pdf") {
+                    const doc = state.pdfDocs.find(d => d.fileName === it.file.name && d.fileSize === it.file.size);
+                    if (doc) pageTag = ` • ${doc.numPages} trang`;
+                }
                 return `<div class="ai-file-pill">
-                    <span>${icon} <b>No${idx + 1}:</b> ${MC.escHtml(it.file.name)} <small style="color:#64748b;">(${kb} KB)</small></span>
+                    <span>${icon} <b>No${idx + 1}:</b> ${MC.escHtml(it.file.name)} <small style="color:#64748b;">(${kb} KB${pageTag})</small></span>
                     <button type="button" class="mini-btn is-del" onclick="removeInputFile('${MC.escJsArg(it.id)}')">✕</button>
                 </div>`;
             }).join("");
@@ -747,12 +923,14 @@
             } else {
                 state.wordPayloads = state.wordPayloads.filter(w => w.fileName !== item.file.name);
             }
+            state.batchSession = null;
             if (!state.inputItems.length) clearAllInputFiles();
             else { renderInputFilesList(); renderRightViewerControls(); checkReadyButtons(); }
         }
 
         function clearAllInputFiles() {
             state.inputItems = [];
+            state.batchSession = null;
             state.pdfDocs.forEach(d => { if (d.cardEl) d.cardEl.remove(); });
             state.pdfDocs = [];
             state.wordPayloads = [];
@@ -773,8 +951,78 @@
         });
 
         // =====================================================================
-        // CHẠY GOOGLE AI STUDIO SINH JSON & CẮT ẢNH TỰ ĐỘNG
+        // CHẠY GOOGLE AI STUDIO THEO LÔ + TỰ ĐỔI MODEL + NÚT ▶️ TIẾP TỤC
         // =====================================================================
+        function syncLiveExamToSoiColumns(examObj, runCrop = false) {
+            if (!examObj) return;
+            state.examObj = examObj;
+            state.backupMeta = state.examObj.imagesBackup || state.backupMeta || {};
+            state.examObj.questions.forEach((q, idx) => {
+                MC.normalizeExamQuestionTables(q);
+                MC.getQuestionSlotKey(q, idx);
+            });
+            if (runCrop) {
+                const cutRes = MC.runAutoExtractImagesOnState(state);
+                appendAiLog(`✂️ Đã cắt/khớp tự động ${cutRes.matchedCount} ảnh (${cutRes.warningCount} câu cần kiểm tra thêm).`);
+            }
+            syncJsonEditorFromExamObj();
+            renderRightViewerControls();
+            renderSlots();
+            checkReadyButtons();
+        }
+
+        async function runBatchSessionLoop(session) {
+            state.isBusy = true;
+            document.getElementById("btn-run-ai").style.display = "none";
+            document.getElementById("btn-stop-ai").style.display = "inline-flex";
+            checkReadyButtons();
+
+            try {
+                const res = await BR.executeSession(session, {
+                    state,
+                    onLog: (m) => { appendAiLog(m); setGlobalStatus(m); },
+                    onProgress: (info) => {
+                        updateBatchProgressUi(info);
+                        if (info.examObj) {
+                            syncLiveExamToSoiColumns(info.examObj, false);
+                        }
+                    }
+                });
+
+                if (res && res.examObj) {
+                    state.rawFooterComment = res.footerComment || "";
+                    if (res.completed) {
+                        state.croppedBase64Map = {};
+                        state.matchedPageMap = {};
+                        state.dismissedWarnKeys.clear();
+                        state.activeKey = null;
+                        syncLiveExamToSoiColumns(res.examObj, true);
+                        switchWorkspaceView("soi");
+                        setGlobalStatus(`🎉 Hoàn tất toàn bộ ${session.plan.length} lô! Đã sinh ${res.examObj.questions.length} câu hỏi.`);
+                    } else if (res.paused) {
+                        syncLiveExamToSoiColumns(res.examObj, true);
+                        setGlobalStatus(`⏸️ Đã tạm dừng ở Lô ${session.currentBatchIdx + 1}/${session.plan.length} (đã giữ ${res.examObj.questions.length} câu). Bấm [▶️ Tiếp tục] để chạy tiếp!`);
+                    }
+                }
+            } catch (err) {
+                appendAiLog(`❌ DỪNG DO LỖI: ${err.message}`);
+                if (session.masterExamObj && session.masterExamObj.questions.length > 0) {
+                    syncLiveExamToSoiColumns(session.masterExamObj, false);
+                    setGlobalStatus(`⚠️ Đang giữ nguyên ${session.masterExamObj.questions.length} câu. Thầy có thể đổi Model khác rồi bấm [▶️ Tiếp tục]!`);
+                    alert(`❌ Lỗi tại Lô ${session.currentBatchIdx + 1}/${session.plan.length}: ${err.message}\n\n✅ Hệ thống ĐÃ GIỮ NGUYÊN ${session.masterExamObj.questions.length} câu đã xong trước đó!\nThầy có thể chọn Model dự phòng khác ở mục 1 rồi bấm nút [▶️ Tiếp tục] để chạy tiếp ngay từ lô đang lỗi.`);
+                } else {
+                    setGlobalStatus(`❌ Lỗi AI: ${err.message}`);
+                    alert(`❌ Lỗi chạy Google AI Studio: ${err.message}\n\nThầy có thể đổi sang Model khác rồi bấm [▶️ Tiếp tục] hoặc chạy lại.`);
+                }
+            } finally {
+                state.isBusy = false;
+                document.getElementById("btn-run-ai").style.display = "inline-flex";
+                document.getElementById("btn-stop-ai").style.display = "none";
+                checkLastDraftBanner();
+                checkReadyButtons();
+            }
+        }
+
         async function handleRunAiGenerate() {
             if (state.isBusy) return;
             const apiKey = document.getElementById("inp-api-key").value.trim();
@@ -786,68 +1034,81 @@
             if (!apiKey) { alert("⚠️ Vui lòng nhập Google AI Studio API Key!"); return; }
             if (!state.inputItems.length) { alert("⚠️ Vui lòng chọn ít nhất 1 file đề PDF hoặc Word (.docx)!"); return; }
 
+            if (BR.canResumeSession(state.batchSession)) {
+                const doneQ = state.batchSession.masterExamObj ? state.batchSession.masterExamObj.questions.length : 0;
+                if (!confirm(`⚠️ Đang có phiên chạy dở ở Lô ${state.batchSession.currentBatchIdx + 1}/${state.batchSession.plan.length} (đã thu ${doneQ} câu).\n\n- Bấm [OK] để CHẠY MỚI TỪ ĐẦU (xóa tiến trình dở này).\n- Bấm [Cancel] nếu thầy muốn bấm nút [▶️ Tiếp tục] để chạy nối tiếp.`)) {
+                    return;
+                }
+            }
+
             AI.saveApiKey(apiKey);
             AI.saveModel(model);
             AI.saveThinkingLevel(thinkingLevel);
             hideResultBanner();
 
-            state.isBusy = true;
-            state.abortCtrl = new AbortController();
-            document.getElementById("btn-run-ai").style.display = "none";
-            document.getElementById("btn-stop-ai").style.display = "inline-flex";
-            checkReadyButtons();
+            const cfg = readBatchRunnerUiCfg();
+            BR.saveConfig(cfg);
 
-            try {
-                appendAiLog(`=== BẮT ĐẦU XỬ LÝ (${state.inputItems.length} file, model=${model}, thinking=${thinkingLevel}) ===`);
-                const aiRes = await AI.runGeminiOnExamFiles({
-                    apiKey, model, thinkingLevel, promptText, extraNote,
-                    inputItems: state.inputItems,
-                    signal: state.abortCtrl.signal,
-                    onLog: (m) => { appendAiLog(m); setGlobalStatus(m); }
-                });
+            state.examObj = null;
+            state.croppedBase64Map = {};
+            state.matchedPageMap = {};
+            state.dismissedWarnKeys.clear();
+            state.activeKey = null;
 
-                state.examObj = aiRes.examObj;
-                state.rawFooterComment = aiRes.footerComment || "";
-                state.backupMeta = state.examObj.imagesBackup || {};
-                state.croppedBase64Map = {};
-                state.matchedPageMap = {};
-                state.dismissedWarnKeys.clear();
-                state.activeKey = null;
-
-                state.examObj.questions.forEach((q, idx) => {
-                    MC.normalizeExamQuestionTables(q);
-                    MC.getQuestionSlotKey(q, idx);
-                });
-
-                appendAiLog(`✅ AI đã sinh thành công ${state.examObj.questions.length} câu hỏi! Đang chạy cắt/khớp ảnh tự động...`);
-                const cutRes = MC.runAutoExtractImagesOnState(state);
-                appendAiLog(`✂️ Đã cắt/khớp tự động ${cutRes.matchedCount} ảnh (${cutRes.warningCount} câu cần kiểm tra thêm).`);
-
-                syncJsonEditorFromExamObj();
-                renderRightViewerControls();
-                renderSlots();
-                switchWorkspaceView("soi");
-                setGlobalStatus(`🎉 Hoàn tất! AI (${model} / ${thinkingLevel}) sinh ${state.examObj.questions.length} câu & cắt ${cutRes.matchedCount} ảnh!`);
-            } catch (err) {
-                if (err.name === "AbortError") {
-                    appendAiLog("⏹️ Đã dừng tác vụ AI theo yêu cầu.");
-                    setGlobalStatus("⏹️ Đã dừng chạy AI.");
-                } else {
-                    appendAiLog(`❌ LỖI: ${err.message}`);
-                    setGlobalStatus(`❌ Lỗi AI: ${err.message}`);
-                    alert("❌ Lỗi chạy Google AI Studio: " + err.message);
+            const session = await BR.createSession({
+                apiKey,
+                model,
+                thinkingLevel,
+                promptText,
+                extraNote,
+                inputItems: state.inputItems,
+                state,
+                cfg,
+                availableModelIds: state.availableModelIds,
+                onModelSwitched: (newModel) => {
+                    appendAiLog(`ℹ️ Đang tạm dùng Model dự phòng: ${newModel}`);
                 }
-            } finally {
-                state.isBusy = false;
-                state.abortCtrl = null;
-                document.getElementById("btn-run-ai").style.display = "inline-flex";
-                document.getElementById("btn-stop-ai").style.display = "none";
-                checkReadyButtons();
+            });
+            state.batchSession = session;
+
+            appendAiLog(`=== BẮT ĐẦU CHẠY MỚI (${state.inputItems.length} file ➔ Chia thành ${session.plan.length} lô • Model=${model} • Thinking=${thinkingLevel}) ===`);
+            await runBatchSessionLoop(session);
+        }
+
+        async function handleResumeAiGenerate() {
+            if (state.isBusy) return;
+            if (!BR.canResumeSession(state.batchSession)) {
+                alert("ℹ️ Hiện chưa có phiên chạy dở nào để tiếp tục.");
+                return;
             }
+            const session = state.batchSession;
+            const latestKey = document.getElementById("inp-api-key").value.trim();
+            const latestModel = getCurrentModelId();
+            const latestThinking = getCurrentThinkingLevel();
+            const cfg = readBatchRunnerUiCfg();
+
+            if (!latestKey) { alert("⚠️ Vui lòng nhập Google AI Studio API Key!"); return; }
+
+            session.apiKey = latestKey;
+            session.currentModel = latestModel;
+            session.primaryModel = latestModel;
+            session.thinkingLevel = latestThinking;
+            session.promptText = document.getElementById("ta-prompt-content").value;
+            session.extraNote = document.getElementById("inp-extra-note").value;
+            session.autoRetryOnOverload = cfg.autoRetryOnOverload;
+            session.autoFallbackModel = cfg.autoFallbackModel;
+            session.preferredFallbackModel = cfg.preferredFallbackModel;
+            session.availableModelIds = state.availableModelIds;
+
+            const qNow = session.masterExamObj ? session.masterExamObj.questions.length : 0;
+            appendAiLog(`=== ▶️ TIẾP TỤC TỪ LÔ ${session.currentBatchIdx + 1}/${session.plan.length} (Đã có ${qNow} câu • Model=${latestModel}) ===`);
+            await runBatchSessionLoop(session);
         }
 
         function handleStopAiGenerate() {
-            if (state.abortCtrl) state.abortCtrl.abort();
+            if (state.batchSession && state.batchSession.abortCtrl) {
+                state.batchSession.abortCtrl.abort();
+            }
         }
 
         function handleManualReAutoCrop() {
@@ -1181,15 +1442,34 @@
         }
 
         // =====================================================================
-        // RENDER THẺ CÂU HỎI CỘT TRÁI
+        // RENDER THẺ CÂU HỎI CỘT TRÁI + NÚT XÓA HÌNH
         // =====================================================================
         function checkReadyButtons() {
             const hasEx = Boolean(state.examObj && Array.isArray(state.examObj.questions));
+            const resumable = BR.canResumeSession(state.batchSession);
+
             document.getElementById("btn-auto-crop").disabled = state.isBusy || !(hasEx && (state.pdfDocs.length > 0 || state.wordPayloads.length > 0));
             document.getElementById("btn-upload-all").disabled = state.isBusy || Object.keys(state.croppedBase64Map).length === 0;
             document.getElementById("btn-download-json").disabled = state.isBusy || !hasEx;
+            document.getElementById("btn-download-draft-ai").disabled = state.isBusy || !hasEx;
             document.getElementById("btn-push-web").disabled = state.isBusy || !hasEx;
             document.getElementById("btn-run-ai").disabled = state.isBusy;
+            document.getElementById("btn-run-ai-card").disabled = state.isBusy;
+
+            const btnResTop = document.getElementById("btn-resume-ai");
+            const btnResCard = document.getElementById("btn-resume-ai-card");
+            if (btnResTop) {
+                btnResTop.disabled = state.isBusy || !resumable;
+                btnResTop.textContent = resumable
+                    ? `▶️ Tiếp tục (Lô ${state.batchSession.currentBatchIdx + 1}/${state.batchSession.plan.length})`
+                    : "▶️ Tiếp tục";
+            }
+            if (btnResCard) {
+                btnResCard.disabled = state.isBusy || !resumable;
+                btnResCard.textContent = resumable
+                    ? `▶️ Tiếp tục (Lô ${state.batchSession.currentBatchIdx + 1}/${state.batchSession.plan.length})`
+                    : "▶️ Tiếp tục chạy";
+            }
         }
 
         function setSidebarFilter(mode) { state.sidebarFilterMode = mode; renderSlots(); }
@@ -1211,18 +1491,56 @@
             document.getElementById("active-crop-hint").classList.remove("show");
             document.querySelectorAll(".slot-card.active").forEach(el => el.classList.remove("active"));
         }
+
+        function hasQuestionImageTagOrFlag(q, slotKey) {
+            if (!q) return false;
+            const hasTag = new RegExp(IMG_NEED_TAG_REGEX.source, "i").test(String(q.question || ""));
+            return hasTag || q.needsImage === true || Boolean(q.imageKey && String(q.imageKey).trim()) || Boolean(state.examObj && state.examObj.images && Object.prototype.hasOwnProperty.call(state.examObj.images, slotKey)) || Boolean(state.autoStatusNoteMap[slotKey]);
+        }
+
         function deleteSlotCropOrUrl(idx, ev) {
             if (ev) ev.stopPropagation();
             const q = state.examObj.questions[idx], k = MC.getQuestionSlotKey(q, idx);
-            if (!confirm(`🗑️ Xóa ảnh của Câu ${idx + 1}?`)) return;
-            delete state.croppedBase64Map[k]; delete state.autoStatusNoteMap[k];
-            if (state.examObj.images) delete state.examObj.images[k];
-            if (state.backupMeta) delete state.backupMeta[k];
-            q.imageUrl = "";
-            if (q._wasAutoGeneratedKey || /^img_q_auto_\d+/.test(String(q.imageKey || ""))) { q.imageKey = ""; delete q._wasAutoGeneratedKey; }
-            document.querySelectorAll(`.auto-rect[data-key="${CSS.escape(k)}"]`).forEach(el => el.remove());
-            renderRightViewerControls(); renderSlots(); syncJsonEditorFromExamObj(); checkReadyButtons();
+            const crop = state.croppedBase64Map[k] || null;
+            const url = (state.examObj.images && state.examObj.images[k]) || q.imageUrl || "";
+            const isRealUploadedUrl = Boolean(url && !String(url).includes("placeholder"));
+
+            if (crop || isRealUploadedUrl) {
+                if (!confirm(`🗑️ Xóa ảnh đã cắt của Câu ${idx + 1} để trả về trạng thái chờ cắt lại?\n\n(Bấm thêm lần nữa sau khi xóa ảnh nếu muốn xóa luôn nhãn cần ảnh.)`)) return;
+                delete state.croppedBase64Map[k];
+                if (state.examObj.images && Object.prototype.hasOwnProperty.call(state.examObj.images, k)) {
+                    const hasTagNow = new RegExp(IMG_NEED_TAG_REGEX.source, "i").test(String(q.question || "")) || q.needsImage === true;
+                    if (hasTagNow && q.imageKey && !q._wasAutoGeneratedKey) state.examObj.images[k] = `https://i.ibb.co/placeholder/${k}.png`;
+                    else delete state.examObj.images[k];
+                }
+                if (state.backupMeta) delete state.backupMeta[k];
+                q.imageUrl = "";
+                if (q._wasAutoGeneratedKey || /^img_q_auto_\d+/.test(String(q.imageKey || ""))) { q.imageKey = ""; delete q._wasAutoGeneratedKey; }
+                document.querySelectorAll(`.auto-rect[data-key="${CSS.escape(k)}"]`).forEach(el => el.remove());
+                renderRightViewerControls(); renderSlots(); syncJsonEditorFromExamObj(); checkReadyButtons();
+                return;
+            }
+
+            if (hasQuestionImageTagOrFlag(q, k)) {
+                if (!confirm(`🗑️ Câu ${idx + 1} chưa có ảnh cắt.\nThầy có muốn XÓA LUÔN nhãn "[CÂU NÀY CÓ ẢNH/ HÌNH VẼ MINH HỌA]" và bỏ cờ cần ảnh của câu này không?`)) return;
+                q.question = String(q.question || "").replace(IMG_NEED_TAG_REGEX, "").replace(/[ \t]{2,}/g, " ").replace(/\n[ \t]+/g, "\n").trim();
+                q.needsImage = false;
+                q.imageUrl = "";
+                if (q.imageKey && state.examObj.images) delete state.examObj.images[q.imageKey];
+                if (state.examObj.images) delete state.examObj.images[k];
+                if (state.backupMeta) delete state.backupMeta[k];
+                q.imageKey = "";
+                delete q._wasAutoGeneratedKey;
+                delete state.autoStatusNoteMap[k];
+                delete state.matchedPageMap[k];
+                state.dismissedWarnKeys.add(k);
+                renderRightViewerControls(); renderSlots(); syncJsonEditorFromExamObj(); checkReadyButtons();
+                return;
+            }
+
+            alert(`ℹ️ Câu ${idx + 1} hiện không có hình ảnh hay nhãn cần ảnh nào.`);
         }
+
         function openSlotLightbox(slotKey) {
             const crop = state.croppedBase64Map[slotKey];
             const url = state.examObj && state.examObj.images ? state.examObj.images[slotKey] : "";
@@ -1320,7 +1638,7 @@
                 <button type="button" class="filter-pill-btn is-warn ${totalWarnings > 0 ? "has-warn" : ""} ${state.sidebarFilterMode === "warning" ? "active" : ""}" onclick="setSidebarFilter('warning')">⚠️ Cảnh báo (${totalWarnings})</button>`;
 
             const filtered = enriched.filter(item => {
-                if (state.sidebarFilterMode === "need_or_has" && !(item.crop || item.isUploadedUrl || item.hasWarnMsg)) return false;
+                if (state.sidebarFilterMode === "need_or_has" && !(item.crop || item.isUploadedUrl || item.hasWarnMsg || hasQuestionImageTagOrFlag(item.q, item.slotKey))) return false;
                 if (state.sidebarFilterMode === "cropped" && !item.crop) return false;
                 if (state.sidebarFilterMode === "warning" && !item.hasWarnMsg) return false;
                 if (state.sidebarSearchQuery) {
@@ -1350,6 +1668,8 @@
                     stHtml = `🟡 Đã có ảnh (${MC.escHtml(crop.pdfName || "Gốc")} • ${crop.width || "?"}×${crop.height || "?"}px) — Bấm [Up Cloudinary+Drive]`;
                 }
 
+                const hasImgOrTag = Boolean(crop || isUploadedUrl || hasQuestionImageTagOrFlag(q, slotKey));
+
                 return `
                     <div class="slot-card ${slotKey === state.activeKey ? "active" : ""} ${cls}" data-slot-key="${MC.escAttr(slotKey)}" data-q-idx="${idx}" onclick="selectSlot('${MC.escJsArg(slotKey)}', ${idx})">
                         <div class="slot-head">
@@ -1361,7 +1681,7 @@
                             <div style="display:flex; gap:4px;">
                                 <button type="button" class="mini-btn is-crop" onclick="startManualCropForQuestion(${idx}, event)">✂️ Khoanh tay</button>
                                 <button type="button" class="mini-btn is-paste" onclick="pasteClipboardToQuestion(${idx}, event)">📋 Dán ảnh</button>
-                                ${(crop || isUploadedUrl) ? `<button type="button" class="mini-btn is-del" onclick="deleteSlotCropOrUrl(${idx}, event)">🗑️</button>` : ""}
+                                <button type="button" class="${hasImgOrTag ? "mini-btn is-del" : "mini-btn is-del-muted"}" onclick="deleteSlotCropOrUrl(${idx}, event)" title="Xóa ảnh hoặc nhãn cần ảnh">🗑️</button>
                             </div>
                         </div>
                         ${addr.addressText ? `<div class="slot-address-badge">📍 ${MC.escHtml(addr.addressText)}</div>` : ""}
