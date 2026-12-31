@@ -1,8 +1,8 @@
 // =============================================================================
 // FILE: chay-ai-chia-lo-va-tiep-tuc.js
-// BỘ CHẠY ĐỀ DÀI VÀI TRĂM CÂU (CHIA LÔ PDF/WORD) + CỨU JSON BỊ CẮT NGANG
-// + TỰ THỬ LẠI & TỰ CHUYỂN MODEL DỰ PHÒNG KHI GẶP LỖI HIGH DEMAND / 429 / 503
-// + TẠM DỪNG & CHẠY TIẾP (RESUME)
+// BỘ CHẠY ĐỀ DÀI VÀI TRĂM CÂU (CHIA LÔ PDF/WORD) + STREAMING TIẾN ĐỘ THẬT
+// + CHỜ 3S THỬ LẠI 1 NHỊP RỒI CHUYỂN NGAY MODEL DỰ PHÒNG KHI GẶP HIGH DEMAND
+// + CỨU JSON BỊ CẮT NGANG + TẠM DỪNG & CHẠY TIẾP (RESUME)
 // =============================================================================
 
 (function (global) {
@@ -123,12 +123,9 @@
         return btoa(binary);
     }
 
-    // =========================================================================
-    // TÁCH FILE WORD THÀNH CÁC LÔ THEO CÂU HỎI (GIỮ NGUYÊN PHẦN I/II/III/IV)
-    // =========================================================================
     function splitDocxTextIntoChunks(docxPayload, maxQuestionsPerChunk) {
         const rawText = String((docxPayload && docxPayload.aiText) || "");
-        if (!rawText.trim()) return [{ text: "", startQ: 1, endQ: 1, mediaList: docxPayload.mediaList || [] }];
+        if (!rawText.trim()) return [{ text: "", label: "Đoạn 1", mediaList: docxPayload.mediaList || [] }];
 
         const lines = rawText.split(/\r?\n/);
         const blocks = [];
@@ -168,7 +165,6 @@
 
         const chunks = [];
         if (blocks.length <= 1) {
-            // Không phát hiện rõ "Câu X." -> cắt theo độ dài ký tự an toàn (~12.000 ký tự/lô)
             const MAX_CHARS = 12000;
             let buf = [];
             let charSum = 0;
@@ -176,8 +172,7 @@
                 buf.push(ln);
                 charSum += ln.length + 1;
                 if (charSum >= MAX_CHARS) {
-                    const txt = buf.join("\n");
-                    chunks.push({ text: txt, label: `Đoạn ${chunks.length + 1}` });
+                    chunks.push({ text: buf.join("\n"), label: `Đoạn ${chunks.length + 1}` });
                     buf = [];
                     charSum = 0;
                 }
@@ -209,17 +204,10 @@
         const allMedia = docxPayload.mediaList || [];
         return chunks.map((ch) => {
             const usedMedia = allMedia.filter(m => ch.text.includes(`[ẢNH_${m.index}:`) || ch.text.includes(m.filename));
-            return {
-                text: ch.text,
-                label: ch.label,
-                mediaList: usedMedia
-            };
+            return { text: ch.text, label: ch.label, mediaList: usedMedia };
         });
     }
 
-    // =========================================================================
-    // CẮT PDF THEO LÔ TRANG (DÙNG PDF-LIB, FALLBACK SANG ẢNH CANVAS NẾU CẦN)
-    // =========================================================================
     async function getPdfLibDocCached(item) {
         if (item._pdfLibDoc) return item._pdfLibDoc;
         if (!global.PDFLib || !global.PDFLib.PDFDocument) return null;
@@ -280,7 +268,6 @@
             }
         }
 
-        // Fallback an toàn: lấy ảnh trang đã render ở cột phải
         const pdfDocEntry = (state && state.pdfDocs || []).find(d => d.fileName === item.file.name && d.fileSize === item.file.size);
         if (pdfDocEntry && Array.isArray(pdfDocEntry.pages)) {
             for (let p = startPage; p <= endPage; p++) {
@@ -297,9 +284,6 @@
         throw new Error(`Không thể đóng gói các trang ${startPage}–${endPage} của file ${item.file.name}`);
     }
 
-    // =========================================================================
-    // XÂY DỰNG KẾ HOẠCH CHIA LÔ CHO TOÀN BỘ FILE ĐẦU VÀO
-    // =========================================================================
     async function buildBatchPlan(inputItems, state, cfg) {
         const plan = [];
         for (let fIdx = 0; fIdx < inputItems.length; fIdx++) {
@@ -356,15 +340,12 @@
         return plan;
     }
 
-    // =========================================================================
-    // DỰNG PROMPT NGỮ CẢNH CHO TỪNG LÔ & KHI CHẠY NỐI TIẾP (CONTINUATION)
-    // =========================================================================
-    function getLastQuestionsAnchorText(masterExamObj, count = 2) {
+    function getLastQuestionsAnchorText(masterExamObj, count = 3) {
         if (!masterExamObj || !Array.isArray(masterExamObj.questions) || masterExamObj.questions.length === 0) {
             return "";
         }
         const tail = masterExamObj.questions.slice(-count);
-        return tail.map((q, i) => {
+        return tail.map((q) => {
             const firstLines = String(q.question || "").split(/\r?\n/).slice(0, 3).join(" ").slice(0, 180);
             return `- Câu ID ${q.id || "?"} (Phần ${q.part || (q.statements ? 2 : (q.correctAnswer !== undefined ? 3 : 1))}): ${firstLines}...`;
         }).join("\n");
@@ -431,9 +412,6 @@
         return chunks.join("\n\n");
     }
 
-    // =========================================================================
-    // GỌI API CÓ TỰ ĐỘNG THỬ LẠI & TỰ XOAY VÒNG MODEL DỰ PHÒNG KHI HIGH DEMAND
-    // =========================================================================
     function buildFallbackModelQueue(primaryModel, preferredFallback, availableModelIds) {
         const cleanPrimary = String(primaryModel || "").trim().replace(/^models\//, "");
         const queue = [];
@@ -452,7 +430,7 @@
         return queue;
     }
 
-    async function callBatchWithOverloadProtection(session, parts, log) {
+    async function callBatchWithOverloadProtection(session, parts, log, onProgress) {
         const AI = global.GoogleAiStudioEngine;
         let activeModel = String(session.currentModel || session.primaryModel).replace(/^models\//, "");
         const fallbackQueue = session.autoFallbackModel
@@ -460,7 +438,8 @@
             : [];
 
         let fallbackCursor = 0;
-        const maxSameModelRetries = session.autoRetryOnOverload ? 2 : 0;
+        // Chờ đúng 1 nhịp ngắn 3s trên cùng model, nếu vẫn báo High demand thì chuyển ngay Model dự phòng!
+        const maxSameModelRetries = session.autoRetryOnOverload ? 1 : 0;
         let sameModelRetries = 0;
 
         while (true) {
@@ -471,8 +450,9 @@
             }
 
             const resolvedThinking = AI.normalizeThinkingLevelForModel(activeModel, session.thinkingLevel);
-            log(`🚀 [Lô ${session.currentBatchIdx + 1}/${session.plan.length}] Gọi ${activeModel} (Thinking: ${resolvedThinking || "Mặc định"})${session.continuationAttemptInBatch > 0 ? ` [Nối tiếp #${session.continuationAttemptInBatch}]` : ""}...`);
+            log(`🚀 [Lô ${session.currentBatchIdx + 1}/${session.plan.length}] Gọi ${activeModel} (SSE Streaming • Thinking: ${resolvedThinking || "Mặc định"})${session.continuationAttemptInBatch > 0 ? ` [Nối tiếp #${session.continuationAttemptInBatch}]` : ""}...`);
 
+            let announcedWriting = false;
             try {
                 const res = await AI.callGeminiGenerateContent({
                     apiKey: session.apiKey,
@@ -480,7 +460,35 @@
                     thinkingLevel: session.thinkingLevel,
                     parts,
                     maxOutputTokens: 65536,
-                    signal: session.abortCtrl ? session.abortCtrl.signal : undefined
+                    signal: session.abortCtrl ? session.abortCtrl.signal : undefined,
+                    onStreamChunk: (st) => {
+                        const existingQ = session.masterExamObj ? session.masterExamObj.questions.length : 0;
+                        if (st.phase === "writing" && !announcedWriting) {
+                            announcedWriting = true;
+                            log(`📡 Đã kết nối stream (${activeModel}) — AI đang viết JSON...`);
+                        }
+                        const streamText = st.phase === "writing"
+                            ? `📡 Đang viết JSON: ${st.outTextLength.toLocaleString("vi-VN")} ký tự (~+${st.estQuestions} câu)`
+                            : `🧠 AI đang suy nghĩ (${st.thoughtLength.toLocaleString("vi-VN")} ký tự)...`;
+
+                        if (typeof onProgress === "function") {
+                            onProgress({
+                                status: "running",
+                                batchIdx: session.currentBatchIdx,
+                                totalBatches: session.plan.length,
+                                questionCount: existingQ + st.estQuestions,
+                                label: streamText,
+                                model: activeModel,
+                                examObj: null
+                            });
+                        }
+                        try {
+                            const statusEl = global.document && global.document.getElementById("status-global");
+                            if (statusEl) {
+                                statusEl.textContent = `[Lô ${session.currentBatchIdx + 1}/${session.plan.length} • ${activeModel}] ${streamText}`;
+                            }
+                        } catch (e) {}
+                    }
                 });
                 session.currentModel = activeModel;
                 return res;
@@ -492,22 +500,21 @@
 
                 if (sameModelRetries < maxSameModelRetries) {
                     sameModelRetries++;
-                    const waitSec = sameModelRetries === 1 ? 5 : 8;
-                    log(`⚠️ Model ${activeModel} báo quá tải (${err.message}). Tự động chờ ${waitSec}s rồi thử lại (${sameModelRetries}/${maxSameModelRetries})...`);
-                    await sleepAbortable(waitSec * 1000, session.abortCtrl ? session.abortCtrl.signal : undefined);
+                    log(`⚠️ Model ${activeModel} báo quá tải (${err.message}). Chờ nhanh 3s thử lại 1 nhịp...`);
+                    await sleepAbortable(3000, session.abortCtrl ? session.abortCtrl.signal : undefined);
                     continue;
                 }
 
                 if (session.autoFallbackModel && fallbackCursor < fallbackQueue.length) {
                     const nextModel = fallbackQueue[fallbackCursor++];
                     sameModelRetries = 0;
-                    log(`🔁 ${activeModel} vẫn đang quá tải! Tự động chuyển sang Model dự phòng [${nextModel}] và chạy tiếp ngay...`);
+                    log(`🔁 ${activeModel} vẫn đang quá tải! Chuyển ngay sang Model dự phòng [${nextModel}] và chạy tiếp...`);
                     activeModel = nextModel;
                     session.currentModel = nextModel;
                     if (typeof session.onModelSwitched === "function") {
                         try { session.onModelSwitched(nextModel); } catch (e) {}
                     }
-                    await sleepAbortable(1200, session.abortCtrl ? session.abortCtrl.signal : undefined);
+                    await sleepAbortable(800, session.abortCtrl ? session.abortCtrl.signal : undefined);
                     continue;
                 }
 
@@ -516,9 +523,6 @@
         }
     }
 
-    // =========================================================================
-    // TẠO PHIÊN CHẠY MỚI & CHẠY / TIẾP TỤC PHIÊN ĐANG DỞ
-    // =========================================================================
     async function createSession(params) {
         const cfg = params.cfg || getDefaultConfig();
         saveConfig(cfg);
@@ -585,7 +589,6 @@
 
                 log(`📦 Đang chuẩn bị Lô ${session.currentBatchIdx + 1}/${session.plan.length}: ${batch.label}...`);
 
-                // Đóng gói phần file cho lô hiện tại (cache trên batch để Continue không cần cắt lại)
                 if (!batch._cachedMediaParts) {
                     if (batch.kind === "pdf") {
                         batch._cachedMediaParts = await buildPdfSliceParts(batch, callbacks.state, session.apiKey, log);
@@ -614,7 +617,7 @@
                     });
 
                     const parts = [{ text: instruction }, ...batch._cachedMediaParts];
-                    const genRes = await callBatchWithOverloadProtection(session, parts, log);
+                    const genRes = await callBatchWithOverloadProtection(session, parts, log, onProgress);
 
                     const parsed = AI.parseAiResponseWithSalvage(genRes.outText, genRes.finishReason);
                     if (!parsed.examObj) {
@@ -655,11 +658,11 @@
                     });
 
                     if (parsed.truncated) {
-                        log(`⚠️ Lô ${session.currentBatchIdx + 1} bị cắt ngang JSON (finishReason=${genRes.finishReason}) — Đã cứu an toàn +${mergeStats.addedCount} câu (tổng ${session.masterExamObj.questions.length} câu).`);
+                        log(`⚠️ Lô ${session.currentBatchIdx + 1} dừng giữa chừng (${genRes.streamInterrupted ? "ngắt stream" : "MAX_TOKENS"}) — Đã cứu an toàn +${mergeStats.addedCount} câu (tổng ${session.masterExamObj.questions.length} câu).`);
                         if (mergeStats.addedCount > 0 && session.continuationAttemptInBatch < 4) {
                             session.continuationAttemptInBatch++;
                             log(`🔄 Tự động chạy nối tiếp phần còn lại của Lô ${session.currentBatchIdx + 1} (lần #${session.continuationAttemptInBatch})...`);
-                            await sleepAbortable(900, session.abortCtrl.signal);
+                            await sleepAbortable(1500, session.abortCtrl.signal);
                             continue;
                         } else {
                             log(`⚠️ Đã thử nối tiếp tối đa ở Lô ${session.currentBatchIdx + 1}, chuyển sang lô tiếp theo...`);
@@ -671,13 +674,13 @@
                     }
                 }
 
-                // Xong lô -> dọn cache media nhẹ RAM và tăng chỉ số lô
                 delete batch._cachedMediaParts;
                 session.currentBatchIdx++;
                 session.continuationAttemptInBatch = 0;
 
                 if (session.currentBatchIdx < session.plan.length) {
-                    await sleepAbortable(600, session.abortCtrl.signal);
+                    log(`⏳ Nghỉ 2.5s tránh dồn request trước khi chạy Lô ${session.currentBatchIdx + 1}/${session.plan.length}...`);
+                    await sleepAbortable(2500, session.abortCtrl.signal);
                 }
             }
 
