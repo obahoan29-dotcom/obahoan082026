@@ -1,7 +1,17 @@
+
+viết tiếp
+1:01 PM
+Em gửi tiếp **File 3/5, File 4/5 và File 5/5** đầy đủ 100% để thầy chép nguyên file không cần ghép nối:
+
+---
+
+### File 3/5: `xu-ly-google-ai-studio.js` *(Bản đầy đủ 100%)*
+
+```javascript
 // =============================================================================
 // FILE: xu-ly-google-ai-studio.js
 // LÕI KẾT NỐI GOOGLE AI STUDIO (GEMINI API) + THINKING LEVEL + HEADER x-goog-api-key
-// + QUẢN LÝ PROMPT WORD (.DOCX) + ĐỌC ĐỀ PDF/WORD + PARSE JSON CHUẨN
+// + QUẢN LÝ PROMPT WORD (.DOCX) + ĐỌC ĐỀ PDF/WORD + PARSE & CỨU JSON CẮT CỤT
 // =============================================================================
 
 (function (global) {
@@ -116,34 +126,28 @@ Yêu cầu chi tiết:
         try { localStorage.setItem(LS_THINKING_LEVEL_KEY, String(lvl || "HIGH").toUpperCase()); } catch (e) {}
     }
 
-    // Chuẩn hóa mức suy nghĩ hợp lệ theo từng dòng model Gemini 3 / Gemini 4 (chống lỗi 400 INVALID_ARGUMENT)
     function normalizeThinkingLevelForModel(modelId, rawLevel) {
         const m = String(modelId || "").toLowerCase();
-        let lvl = String(rawLevel || "HIGH").trim().toUpperCase();
+        const lvl = String(rawLevel || "HIGH").trim().toUpperCase();
         if (!lvl || lvl === "AUTO" || lvl === "DEFAULT") return null;
 
-        // Các model đời cũ 2.x hoặc gemma không dùng thinkingLevel
         if (/gemini-2\.|gemini-1\.|gemma/i.test(m)) return null;
 
-        // Gemini 4 Carbon / Argon hỗ trợ: LOW, MEDIUM, HIGH (clamp XHIGH -> HIGH, MINIMAL -> LOW)
         if (/carbon|argon/i.test(m)) {
             if (lvl === "XHIGH") return "HIGH";
             if (lvl === "MINIMAL") return "LOW";
             return ["LOW", "MEDIUM", "HIGH"].includes(lvl) ? lvl : "HIGH";
         }
 
-        // Gemini 4 Hydrogen / Neon hỗ trợ: LOW, MEDIUM, HIGH, XHIGH (không hỗ trợ MINIMAL -> nâng lên LOW)
         if (/hydrogen|neon/i.test(m)) {
             if (lvl === "MINIMAL") return "LOW";
             return ["LOW", "MEDIUM", "HIGH", "XHIGH"].includes(lvl) ? lvl : "HIGH";
         }
 
-        // Gemini Helium hỗ trợ đủ 5 mức: MINIMAL, LOW, MEDIUM, HIGH, XHIGH
         if (/helium/i.test(m)) {
             return ["MINIMAL", "LOW", "MEDIUM", "HIGH", "XHIGH"].includes(lvl) ? lvl : "HIGH";
         }
 
-        // Gemini 3.x Flash / Pro hỗ trợ: MINIMAL, LOW, MEDIUM, HIGH
         if (lvl === "XHIGH") return "HIGH";
         return ["MINIMAL", "LOW", "MEDIUM", "HIGH"].includes(lvl) ? lvl : "HIGH";
     }
@@ -523,7 +527,6 @@ Yêu cầu chi tiết:
         const resolvedLevel = normalizeThinkingLevelForModel(cleanModel, thinkingLevel);
         const generationConfig = { maxOutputTokens: 128 };
         if (resolvedLevel) {
-            // Test nhanh dùng LOW để phản hồi tức thì, xác nhận cả model & thinkingConfig hoạt động
             generationConfig.thinkingConfig = {
                 thinkingLevel: resolvedLevel === "MINIMAL" ? "MINIMAL" : "LOW"
             };
@@ -590,12 +593,78 @@ Yêu cầu chi tiết:
         return upJson.file.uri;
     }
 
-    function parseAiResponseToExamObject(rawText) {
-        let txt = String(rawText || "").replace(/^\uFEFF/, "").trim();
-        if (!txt) throw new Error("AI trả về nội dung rỗng.");
+    function isTransientOverloadError(err) {
+        if (!err) return false;
+        if (err.name === "AbortError") return false;
+        const msg = String(err.message || err || "").toLowerCase();
+        const status = Number(err.httpStatus || 0);
+        if ([429, 500, 502, 503, 504].includes(status)) return true;
+        return /(high demand|spikes in demand|overloaded|temporarily unavailable|try again later|rate limit|resource_exhausted|resource exhausted|quota|too many requests|http 429|http 503|http 500|http 502|http 504|failed to fetch|networkerror|timeout)/i.test(msg);
+    }
 
+    async function callGeminiGenerateContent(params) {
+        const { apiKey, model, thinkingLevel, parts, maxOutputTokens = 65536, signal } = params;
+        const cleanKey = String(apiKey || "").trim();
+        const cleanModel = String(model || getSavedModel()).trim().replace(/^models\//, "");
+        if (!cleanKey) throw new Error("Vui lòng nhập Google AI Studio API Key!");
+
+        const resolvedThinkingLevel = normalizeThinkingLevelForModel(cleanModel, thinkingLevel);
+        const generationConfig = {
+            temperature: 0.15,
+            maxOutputTokens
+        };
+        if (resolvedThinkingLevel) {
+            generationConfig.thinkingConfig = {
+                thinkingLevel: resolvedThinkingLevel
+            };
+        }
+
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent`;
+        const res = await fetch(endpoint, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "x-goog-api-key": cleanKey
+            },
+            signal,
+            body: JSON.stringify({
+                contents: [{ role: "user", parts }],
+                generationConfig
+            })
+        });
+
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+            const msg = (data && data.error && data.error.message) || `Lỗi Google AI Studio HTTP ${res.status}`;
+            const err = new Error(msg);
+            err.httpStatus = res.status;
+            throw err;
+        }
+
+        const cand = data && data.candidates && data.candidates[0];
+        const finishReason = (cand && cand.finishReason) || "";
+        const outText = cand && cand.content && Array.isArray(cand.content.parts)
+            ? cand.content.parts.filter(p => !p.thought).map(p => p.text || "").join("\n")
+            : "";
+
+        if (!outText) {
+            const err = new Error(`AI không trả về dữ liệu văn bản (finishReason: ${finishReason || "unknown"})`);
+            err.finishReason = finishReason;
+            throw err;
+        }
+
+        return { outText, finishReason, rawResponse: data, model: cleanModel, thinkingLevel: resolvedThinkingLevel };
+    }
+
+    function unwrapFenceAndFooter(rawText) {
+        let txt = String(rawText || "").replace(/^\uFEFF/, "").trim();
         const fenceMatch = txt.match(/```(?:json|javascript|js)?\s*([\s\S]*?)```/i);
-        if (fenceMatch) txt = fenceMatch[1].trim();
+        if (fenceMatch) {
+            txt = fenceMatch[1].trim();
+        } else {
+            // Nếu bị cắt cụt trước khi đóng ```
+            txt = txt.replace(/^```(?:json|javascript|js)?\s*/i, "").replace(/```\s*$/, "").trim();
+        }
 
         let footerComment = "";
         const cMatch = txt.match(/(\/\*[\s\S]*\*\/)\s*$/);
@@ -603,13 +672,19 @@ Yêu cầu chi tiết:
             footerComment = cMatch[1].trim();
             txt = txt.slice(0, cMatch.index).trim();
         }
+        return { txt, footerComment };
+    }
+
+    function parseAiResponseToExamObject(rawText) {
+        const { txt, footerComment } = unwrapFenceAndFooter(rawText);
+        if (!txt) throw new Error("AI trả về nội dung rỗng.");
 
         const firstBrace = txt.indexOf("{");
         const lastBrace = txt.lastIndexOf("}");
         if (firstBrace === -1 || lastBrace <= firstBrace) {
             throw new Error("Không tìm thấy cấu trúc đối tượng JSON { ... } trong phản hồi của AI.");
         }
-        let bodyPart = txt.slice(firstBrace, lastBrace + 1);
+        const bodyPart = txt.slice(firstBrace, lastBrace + 1);
 
         let parsed = null;
         try {
@@ -622,16 +697,124 @@ Yêu cầu chi tiết:
                 try {
                     parsed = JSON.parse(cleaned);
                 } catch (e3) {
-                    throw new Error("AI xuất JSON bị lỗi cú pháp (có thể do đề quá dài bị cắt cụt giữa chừng). Thầy thử giảm số câu mỗi lượt hoặc kiểm tra lại.");
+                    throw new Error("AI xuất JSON bị lỗi cú pháp (có thể do đề quá dài bị cắt cụt giữa chừng).");
                 }
             }
         }
 
-        if (!parsed || !Array.isArray(parsed.questions)) {
+        if (!parsed || (!Array.isArray(parsed.questions) && !Array.isArray(parsed.answerUpdates))) {
             throw new Error("JSON thiếu mảng questions[]!");
         }
+        if (!Array.isArray(parsed.questions)) parsed.questions = [];
         if (!parsed.images) parsed.images = {};
         return { examObj: parsed, footerComment, rawText };
+    }
+
+    // Bộ phân tích & CỨU DỮ LIỆU khi AI bị cắt ngang JSON giữa chừng (MAX_TOKENS)
+    function salvageCompleteObjectsFromArray(txt, keyName) {
+        const re = new RegExp(`"${keyName}"\\s*:\\s*\\[`, "i");
+        const m = re.exec(txt);
+        if (!m) return { items: [], foundArray: false, closedCleanly: false };
+
+        const arrStart = m.index + m[0].length;
+        const items = [];
+        let inString = false;
+        let escaped = false;
+        let depth = 0;
+        let objStart = -1;
+        let closedCleanly = false;
+
+        for (let i = arrStart; i < txt.length; i++) {
+            const ch = txt[i];
+            if (inString) {
+                if (escaped) { escaped = false; continue; }
+                if (ch === "\\") { escaped = true; continue; }
+                if (ch === '"') inString = false;
+                continue;
+            }
+            if (ch === '"') { inString = true; continue; }
+            if (ch === "{") {
+                if (depth === 0) objStart = i;
+                depth++;
+            } else if (ch === "}") {
+                depth--;
+                if (depth === 0 && objStart !== -1) {
+                    const rawObj = txt.slice(objStart, i + 1);
+                    try {
+                        items.push(JSON.parse(rawObj));
+                    } catch (e1) {
+                        try {
+                            items.push(JSON.parse(rawObj.replace(/,\s*([}\]])/g, "$1")));
+                        } catch (e2) {}
+                    }
+                    objStart = -1;
+                }
+            } else if (ch === "]" && depth === 0) {
+                closedCleanly = true;
+                break;
+            }
+        }
+        return { items, foundArray: true, closedCleanly };
+    }
+
+    function parseAiResponseWithSalvage(rawText, finishReason = "") {
+        try {
+            const full = parseAiResponseToExamObject(rawText);
+            const isMaxTok = String(finishReason || "").toUpperCase() === "MAX_TOKENS";
+            return {
+                examObj: full.examObj,
+                footerComment: full.footerComment,
+                answerUpdates: Array.isArray(full.examObj.answerUpdates) ? full.examObj.answerUpdates : [],
+                truncated: isMaxTok,
+                salvagedCount: full.examObj.questions.length,
+                parseError: ""
+            };
+        } catch (fullErr) {
+            const { txt, footerComment } = unwrapFenceAndFooter(rawText);
+            const qRes = salvageCompleteObjectsFromArray(txt, "questions");
+            const ansRes = salvageCompleteObjectsFromArray(txt, "answerUpdates");
+
+            if ((!qRes.foundArray || qRes.items.length === 0) && ansRes.items.length === 0) {
+                return {
+                    examObj: null,
+                    footerComment,
+                    answerUpdates: [],
+                    truncated: true,
+                    salvagedCount: 0,
+                    parseError: fullErr.message
+                };
+            }
+
+            const maDeM = txt.match(/"maDe"\s*:\s*"([^"]*)"/i);
+            const titleM = txt.match(/"title"\s*:\s*"([^"]*)"/i);
+            const images = {};
+            const imgBlockM = txt.match(/"images"\s*:\s*\{([\s\S]*?)\}/i);
+            if (imgBlockM) {
+                const kvRe = /"([^"]+)"\s*:\s*"([^"]*)"/g;
+                let km;
+                while ((km = kvRe.exec(imgBlockM[1])) !== null) {
+                    images[km[1]] = km[2];
+                }
+            }
+
+            return {
+                examObj: {
+                    maDe: maDeM ? maDeM[1] : "101",
+                    title: titleM ? titleM[1] : "ĐỀ THI TỔNG HỢP",
+                    password: "",
+                    timeLimitMinutes: 90,
+                    examStartTimeStr: null,
+                    examEndTimeStr: null,
+                    images,
+                    questions: qRes.items
+                },
+                footerComment,
+                answerUpdates: ansRes.items,
+                truncated: true,
+                salvagedCount: qRes.items.length,
+                parseError: ""
+            };
+        }
     }
 
     async function runGeminiOnExamFiles(params) {
@@ -644,7 +827,6 @@ Yêu cầu chi tiết:
         if (!cleanKey) throw new Error("Vui lòng nhập Google AI Studio API Key!");
         if (!inputItems || inputItems.length === 0) throw new Error("Vui lòng chọn ít nhất 1 file đề PDF hoặc Word (.docx)!");
 
-        const resolvedThinkingLevel = normalizeThinkingLevelForModel(cleanModel, thinkingLevel);
         const parts = [];
         const fullPrompt = [
             "=== YÊU CẦU TỪ GIÁO VIÊN ===",
@@ -682,52 +864,28 @@ Yêu cầu chi tiết:
             }
         }
 
-        const generationConfig = {
-            temperature: 0.15,
-            maxOutputTokens: 65536
-        };
-        if (resolvedThinkingLevel) {
-            generationConfig.thinkingConfig = {
-                thinkingLevel: resolvedThinkingLevel
-            };
-        }
-
+        const resolvedThinkingLevel = normalizeThinkingLevelForModel(cleanModel, thinkingLevel);
         log(`🚀 Đang gọi ${cleanModel} (Thinking level: ${resolvedThinkingLevel || "Mặc định"}) qua header x-goog-api-key...`);
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent`;
-        const res = await fetch(endpoint, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "x-goog-api-key": cleanKey
-            },
-            signal,
-            body: JSON.stringify({
-                contents: [{ role: "user", parts }],
-                generationConfig
-            })
+
+        const genRes = await callGeminiGenerateContent({
+            apiKey: cleanKey,
+            model: cleanModel,
+            thinkingLevel,
+            parts,
+            maxOutputTokens: 65536,
+            signal
         });
 
-        const data = await res.json().catch(() => null);
-        if (!res.ok) {
-            const msg = (data && data.error && data.error.message) || `Lỗi Google AI Studio HTTP ${res.status}`;
-            throw new Error(msg);
-        }
-
-        const cand = data && data.candidates && data.candidates[0];
-        const finishReason = cand && cand.finishReason;
-        const outText = cand && cand.content && Array.isArray(cand.content.parts)
-            ? cand.content.parts.filter(p => !p.thought).map(p => p.text || "").join("\n")
-            : "";
-
-        if (!outText) {
-            throw new Error(`AI không trả về dữ liệu văn bản (finishReason: ${finishReason || "unknown"})`);
-        }
-        if (finishReason === "MAX_TOKENS") {
-            log("⚠️ Cảnh báo: AI đạt giới hạn maxOutputTokens. Nếu bị thiếu câu cuối, thầy giảm bớt số đề/lần hoặc chọn mức Thinking level MEDIUM/HIGH.");
+        if (genRes.finishReason === "MAX_TOKENS") {
+            log("⚠️ Cảnh báo: AI đạt giới hạn maxOutputTokens. Đang thử cứu các câu hỏi hoàn chỉnh...");
         }
 
         log("📦 Đang phân tích & chuẩn hóa JSON từ phản hồi AI...");
-        return parseAiResponseToExamObject(outText);
+        const salvaged = parseAiResponseWithSalvage(genRes.outText, genRes.finishReason);
+        if (!salvaged.examObj) {
+            throw new Error(salvaged.parseError || "AI xuất JSON bị lỗi cú pháp.");
+        }
+        return { examObj: salvaged.examObj, footerComment: salvaged.footerComment, rawText: genRes.outText, truncated: salvaged.truncated };
     }
 
     global.GoogleAiStudioEngine = {
@@ -751,7 +909,11 @@ Yêu cầu chi tiết:
         extractDocxExamPayloadForAi,
         fetchModelsFromApiKey,
         testApiKey,
+        uploadFileToGeminiFilesApi,
+        isTransientOverloadError,
+        callGeminiGenerateContent,
         parseAiResponseToExamObject,
+        parseAiResponseWithSalvage,
         runGeminiOnExamFiles
     };
 })(window);
