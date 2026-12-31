@@ -287,6 +287,8 @@
         .mini-btn.is-crop:hover { background: #1d4ed8; color: #fff; }
         .mini-btn.is-del { background: #fef2f2; color: #dc2626; border-color: #fca5a5; }
         .mini-btn.is-del:hover { background: #dc2626; color: #fff; }
+        .mini-btn.is-del-muted { background: #f8fafc; color: #64748b; border-color: #cbd5e1; }
+        .mini-btn.is-del-muted:hover { background: #e2e8f0; color: #334155; }
 
         /* CSS BẢNG DỮ LIỆU ĐẸP TRONG SIDEBAR */
         .qb-table-scroll { width: 100%; overflow-x: auto; margin: 6px 0; text-align: center; white-space: normal; }
@@ -541,7 +543,7 @@
                     1. Bấm <b>[1. Chọn file pdf (nhiều đề)]</b> để nạp 1 hoặc nhiều đề PDF cùng lúc (hoặc bấm <b>[➕ Thêm PDF]</b> để nạp thêm). Mỗi đề hiện thành 1 thẻ riêng bên phải và giữ nguyên đánh số Trang 1..N.<br>
                     2. Bấm <b>[2. Chọn file json]</b> để nạp file <code>.json / .js</code> câu hỏi — toàn bộ câu hỏi &amp; đáp án sẽ render đầy đủ như Ngân hàng câu hỏi.<br>
                     3. Bấm <b>[Cắt ảnh tự động]</b>: Hệ thống tự khớp nội dung cả nhiều PDF, xử lý cả câu vắt qua 2 trang và cắt chuẩn khuôn bao ảnh sang bên trái. Câu nào cần hình mà chưa cắt được sẽ có <b>khung cảnh báo đỏ</b>.<br>
-                    4. Kiểm tra ảnh nhỏ (bấm vào ảnh để phóng to; bấm vào nguồn <code>📄 PDF #k - Trang p</code> để nhảy tới đúng trang PDF; hoặc bấm <i>✂️ Khoanh tay</i> để tự cắt đè).<br>
+                    4. Kiểm tra ảnh nhỏ (bấm vào ảnh để phóng to; bấm vào nguồn <code>📄 PDF #k - Trang p</code> để nhảy tới đúng trang PDF; bấm <i>✂️ Khoanh tay</i> để tự cắt đè; hoặc bấm <i>🗑️ Xóa hình</i> để xóa ảnh / bỏ nhãn cần ảnh).<br>
                     5. Bấm <b>[Up Cloudinary+Drive]</b> để đẩy ảnh lên Cloudinary &amp; Google Drive.<br>
                     6. Chọn nơi nhận ở ô xòe <b>12 nơi đăng đề</b> (4 Kho chờ xếp hoặc 8 Lớp).<br>
                     7. Bấm <b>[Tải .js (có link ảnh)]</b> hoặc <b>[Nạp vào Kho-Lớp]</b>.
@@ -598,6 +600,7 @@
         const CFG_SUPA_URL = (typeof SUPABASE_URL !== "undefined" && SUPABASE_URL) ? SUPABASE_URL : "https://vvjstcftecorvmepdkbi.supabase.co";
         const CFG_SUPA_KEY = (typeof SUPABASE_ANON_KEY !== "undefined" && SUPABASE_ANON_KEY) ? SUPABASE_ANON_KEY : "sb_publishable_pLAoa3B4c6Z0N19kbLA9NA_3_npZyaC";
         const RENDER_SCALE = 2.0;
+        const IMG_NEED_TAG_REGEX = /\[\s*CÂU NÀY[^\]]*(?:ẢNH|HÌNH)[^\]]*\]|\[\s*HÌNH\s*VẼ\s*MINH\s*HỌA\s*\]/gi;
 
         if (typeof pdfjsLib !== "undefined" && pdfjsLib.GlobalWorkerOptions) {
             pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
@@ -1188,7 +1191,6 @@
             currentVisiblePdfPage = targetPage;
             updatePdfNavControls();
 
-            // Tính chính xác theo getBoundingClientRect (miễn nhiễm sticky header & offsetParent)
             const viewerRect = viewer.getBoundingClientRect();
             const pageRect = pageEl.getBoundingClientRect();
             const canvas = pageEl.querySelector("canvas");
@@ -1337,7 +1339,7 @@
                     }
                     updatePdfNavControls();
 
-                   for (let p = 1; p <= pdfDocRef.numPages; p++) {
+                    for (let p = 1; p <= pdfDocRef.numPages; p++) {
                         setGlobalStatus(`⏳ Đang nạp PDF #${pdfIndex + 1} (${file.name}): Trang ${p}/${pdfDocRef.numPages}...`);
                         const page = await pdfDocRef.getPage(p);
                         const viewport = page.getViewport({ scale: RENDER_SCALE });
@@ -1656,7 +1658,6 @@
             if (!examObj || pdfDocs.length === 0) return 0;
             hideResultBanner();
 
-            // Giữ lại khung cắt tay, dọn sạch khung tự động cũ trước khi quét lại
             document.querySelectorAll('.auto-rect:not([data-manual="1"])').forEach(el => el.remove());
             autoStatusNoteMap = {};
 
@@ -1920,38 +1921,114 @@
             hint.classList.add("show");
         }
 
+        function stripNeedImageTagFromText(text) {
+            return String(text || "")
+                .replace(IMG_NEED_TAG_REGEX, "")
+                .replace(/[ \t]{2,}/g, " ")
+                .replace(/\n[ \t]+/g, "\n")
+                .replace(/\n{3,}/g, "\n\n")
+                .trim();
+        }
+
+        function hasQuestionImageNeedTagOrFlag(q, slotKey) {
+            if (!q) return false;
+            const rawQ = String(q.question || "");
+            const hasTag = new RegExp(IMG_NEED_TAG_REGEX.source, "i").test(rawQ);
+            const hasFlag = q.needsImage === true;
+            const hasImgKey = Boolean(q.imageKey && String(q.imageKey).trim());
+            const hasMapEntry = Boolean(examObj && examObj.images && Object.prototype.hasOwnProperty.call(examObj.images, slotKey));
+            const hasWarn = Boolean(autoStatusNoteMap[slotKey]);
+            return hasTag || hasFlag || hasImgKey || hasMapEntry || hasWarn;
+        }
+
+        // PHƯƠNG ÁN A:
+        // - Lần 1 (khi đã có ảnh cắt / ảnh thật): Xóa ảnh đã cắt để trả về trạng thái chờ cắt lại.
+        // - Lần 2 (khi chưa có ảnh, chỉ còn nhãn [CÂU NÀY CÓ ẢNH/ HÌNH VẼ MINH HỌA] / cờ cần ảnh): Xóa luôn nhãn & cờ cần ảnh.
         function deleteSlotCropOrUrl(idx, event) {
             if (event) { event.preventDefault(); event.stopPropagation(); }
             if (!examObj || !examObj.questions[idx]) return;
             const q = examObj.questions[idx];
             const k = getQuestionSlotKey(q, idx);
-            if (!confirm(`🗑️ Xóa ảnh của Câu ${idx + 1}?`)) return;
-            delete croppedBase64Map[k];
-            delete autoStatusNoteMap[k];
-            if (examObj.images && examObj.images[k]) delete examObj.images[k];
-            if (backupMeta && backupMeta[k]) delete backupMeta[k];
-            q.imageUrl = "";
-            delete q.imageCloudinaryUrl;
-            delete q.imageBackupUrl;
-            delete q.imageDriveFileId;
-            delete q.imageDriveUrl;
-            delete q.imageDrivePath;
-            delete q.imageDriveFilename;
+            const crop = croppedBase64Map[k] || null;
+            const url = (examObj.images && examObj.images[k]) || q.imageUrl || "";
+            const isRealUploadedUrl = Boolean(url && !String(url).includes("placeholder"));
+            const hasImagePresent = Boolean(crop || isRealUploadedUrl);
 
-            // Nếu imageKey này là key do Auto PDF tự sinh ra, xóa luôn để câu không bị kẹt ở mục "Cần/Có ảnh"
-            if (q._wasAutoGeneratedKey || /^img_q_auto_\d+/.test(String(q.imageKey || ""))) {
+            if (hasImagePresent) {
+                if (!confirm(`🗑️ Xóa ảnh đã cắt của Câu ${idx + 1} để trả về trạng thái chờ cắt lại?\n\n(Lưu ý: Nếu muốn xóa luôn nhãn "[CÂU NÀY CÓ ẢNH/ HÌNH VẼ MINH HỌA]", hãy bấm nút Xóa hình thêm lần nữa sau khi xóa ảnh.)`)) {
+                    return;
+                }
+
+                delete croppedBase64Map[k];
+                if (examObj.images && Object.prototype.hasOwnProperty.call(examObj.images, k)) {
+                    const hasTagNow = new RegExp(IMG_NEED_TAG_REGEX.source, "i").test(String(q.question || "")) || q.needsImage === true;
+                    if (hasTagNow && q.imageKey && !q._wasAutoGeneratedKey) {
+                        examObj.images[k] = `https://i.ibb.co/placeholder/${k}.png`;
+                    } else {
+                        delete examObj.images[k];
+                    }
+                }
+                if (backupMeta && backupMeta[k]) delete backupMeta[k];
+                q.imageUrl = "";
+                delete q.imageCloudinaryUrl;
+                delete q.imageBackupUrl;
+                delete q.imageDriveFileId;
+                delete q.imageDriveUrl;
+                delete q.imageDrivePath;
+                delete q.imageDriveFilename;
+
+                if (q._wasAutoGeneratedKey || /^img_q_auto_\d+/.test(String(q.imageKey || ""))) {
+                    q.imageKey = "";
+                    delete q._wasAutoGeneratedKey;
+                    if (activeKey === k) {
+                        activeKey = getQuestionSlotKey(q, idx);
+                        updateActiveCropHintUI();
+                    }
+                }
+
+                document.querySelectorAll(`.auto-rect[data-key="${CSS.escape(k)}"]`).forEach(el => el.remove());
+                refreshPdfDocCardStats();
+                renderSlots();
+                checkReadyButtons();
+                setGlobalStatus(`🗑️ Đã xóa ảnh vừa cắt của Câu ${idx + 1} (đưa về trạng thái chờ cắt lại).`);
+                return;
+            }
+
+            if (hasQuestionImageNeedTagOrFlag(q, k)) {
+                if (!confirm(`🗑️ Câu ${idx + 1} hiện chưa có ảnh cắt.\nThầy có muốn XÓA LUÔN nhãn "[CÂU NÀY CÓ ẢNH/ HÌNH VẼ MINH HỌA]" và bỏ đánh dấu cần ảnh của câu này không?`)) {
+                    return;
+                }
+
+                q.question = stripNeedImageTagFromText(q.question || "");
+                q.needsImage = false;
+                q.imageUrl = "";
+                if (q.imageKey && examObj.images && Object.prototype.hasOwnProperty.call(examObj.images, q.imageKey)) {
+                    delete examObj.images[q.imageKey];
+                }
+                if (examObj.images && Object.prototype.hasOwnProperty.call(examObj.images, k)) {
+                    delete examObj.images[k];
+                }
+                if (backupMeta && backupMeta[k]) delete backupMeta[k];
                 q.imageKey = "";
                 delete q._wasAutoGeneratedKey;
+                delete autoStatusNoteMap[k];
+                delete matchedPageMap[k];
+                dismissedWarnKeys.add(k);
+
                 if (activeKey === k) {
                     activeKey = getQuestionSlotKey(q, idx);
                     updateActiveCropHintUI();
                 }
+
+                document.querySelectorAll(`.auto-rect[data-key="${CSS.escape(k)}"]`).forEach(el => el.remove());
+                refreshPdfDocCardStats();
+                renderSlots();
+                checkReadyButtons();
+                setGlobalStatus(`✅ Đã xóa sạch nhãn cần ảnh & hình của Câu ${idx + 1}!`);
+                return;
             }
 
-            document.querySelectorAll(`.auto-rect[data-key="${CSS.escape(k)}"]`).forEach(el => el.remove());
-            refreshPdfDocCardStats();
-            renderSlots();
-            checkReadyButtons();
+            alert(`ℹ️ Câu ${idx + 1} hiện không có hình ảnh hay nhãn cần ảnh nào để xóa.`);
         }
 
         function captureSidebarScrollAnchor(box) {
@@ -2127,6 +2204,13 @@
                     : "";
 
                 const hasImgOrCrop = Boolean(crop || isUploadedUrl);
+                const hasNeedTag = hasQuestionImageNeedTagOrFlag(q, slotKey);
+                const delBtnClass = (hasImgOrCrop || hasNeedTag) ? "mini-btn is-del" : "mini-btn is-del-muted";
+                const delBtnTitle = hasImgOrCrop
+                    ? "Xóa ảnh đã cắt (trả về trạng thái chờ cắt lại)"
+                    : (hasNeedTag
+                        ? "Xóa nhãn [CÂU NÀY CÓ ẢNH/ HÌNH VẼ MINH HỌA] và tắt cờ cần ảnh"
+                        : "Câu này hiện chưa có hình ảnh");
 
                 return `
                     <div class="slot-card ${slotKey === activeKey ? "active" : ""} ${cls}" data-slot-key="${escAttr(slotKey)}" data-q-idx="${idx}" onclick="selectSlotByCard(this, ${idx})">
@@ -2138,7 +2222,7 @@
                             </div>
                             <div style="display:flex; gap:4px; align-items:center;">
                                 <button type="button" class="mini-btn is-crop" onclick="startManualCropForQuestion(${idx}, event)" title="Chọn câu này và kéo chuột trên PDF bên phải để khoanh ảnh">✂️ Khoanh tay</button>
-                                ${hasImgOrCrop ? `<button type="button" class="mini-btn is-del" onclick="deleteSlotCropOrUrl(${idx}, event)" title="Xóa ảnh của câu này">🗑️</button>` : ""}
+                                <button type="button" class="${delBtnClass}" onclick="deleteSlotCropOrUrl(${idx}, event)" title="${escAttr(delBtnTitle)}">🗑️ Xóa hình</button>
                             </div>
                         </div>
                         ${addr.addressText ? `<div class="slot-address-badge">📍 ${escHtml(addr.addressText)}</div>` : ""}
@@ -2212,7 +2296,6 @@
             activeKey = slotKey;
             updateActiveCropHintUI();
 
-            // CHỈ cập nhật class .active trực tiếp trên DOM, KHÔNG vẽ lại danh sách -> Cột trái đứng im 100%!
             updateSlotActiveClassesInDom(slotKey, qIdx);
 
             document.querySelectorAll(".auto-rect").forEach(el => {
