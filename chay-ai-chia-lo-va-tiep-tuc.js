@@ -1,40 +1,42 @@
 // =============================================================================
 // FILE: chay-ai-chia-lo-va-tiep-tuc.js
 // BỘ CHẠY SONG SONG ĐA API KEY (1–5 KEY) CHO CẢ FILE DÀI & FILE NGẮN (6 TRANG)
-// + ƯU TIÊN CHỜ LÂU CHO MODEL CHÍNH (HYDROGEN / HIGH) ~83s (8s-15s-25s-35s)
-// + DỰ PHÒNG ƯU TIÊN MODEL GIẢI TOÁN MẠNH (NEON -> CARBON -> HELIUM -> FLASH)
-// + GỐI ĐẦU 1 TRANG PDF + CHẾ ĐỘ GỘP CHUNG HOẶC TÁCH RIÊNG + TẠM DỪNG / TIẾP TỤC
+// + CHUỖI ƯU TIÊN TOÁN: gemini-4-hydrogen -> gemini-helium -> gemini-3.8-flash
+// + TÁCH THINKING THEO MỤC ĐÍCH: TỰ GIẢI (HIGH) / CÓ SẴN LỜI GIẢI (LOW)
+// + RETRY TĂNG DẦN TỪ 5s (5s -> 12s -> 20s -> 30s) GIỮ VỮNG MODEL CHÍNH
 // =============================================================================
 
 (function (global) {
     "use strict";
 
-    const LS_BATCH_CFG_KEY = "gais_batch_runner_cfg_v2";
+    const LS_BATCH_CFG_KEY = "gais_batch_runner_cfg_v3";
     const LS_LAST_DRAFT_KEY = "gais_last_draft_exam_v1";
 
-    // Thứ tự dự phòng ưu tiên Model suy luận Toán mạnh trước rồi mới tới Flash
+    // Thứ tự dự phòng: 1. Hydrogen (chính) -> 2. Helium -> 3. 3.8 Flash -> các model phụ
     const DEFAULT_FALLBACK_ORDER = [
-        "gemini-4-neon",
-        "gemini-4-carbon",
         "gemini-helium",
         "gemini-3.8-flash",
+        "gemini-4-neon",
+        "gemini-4-carbon",
         "gemini-3.5-flash",
         "gemini-4-hydrogen",
         "gemini-3.5-flash-lite"
     ];
 
-    // Lịch chờ tăng dần cho Model chính (8s -> 15s -> 25s -> 35s = tổng ~83s kiên trì giữ Hydrogen/HIGH)
-    const PRIMARY_RETRY_DELAYS_MS = [8000, 15000, 25000, 35000];
-    // Lịch chờ cho Model dự phòng (5s -> 10s)
-    const FALLBACK_RETRY_DELAYS_MS = [5000, 10000];
+    // Lịch chờ tăng dần từ 5s cho Model chính (5s -> 12s -> 20s -> 30s)
+    const PRIMARY_RETRY_DELAYS_MS = [5000, 12000, 20000, 30000];
+    // Lịch chờ cho Model dự phòng (5s -> 12s)
+    const FALLBACK_RETRY_DELAYS_MS = [5000, 12000];
 
     function getDefaultConfig() {
         try {
-            const raw = localStorage.getItem(LS_BATCH_CFG_KEY) || localStorage.getItem("gais_batch_runner_cfg_v1");
+            const raw = localStorage.getItem(LS_BATCH_CFG_KEY) || localStorage.getItem("gais_batch_runner_cfg_v2") || localStorage.getItem("gais_batch_runner_cfg_v1");
             if (raw) {
                 const p = JSON.parse(raw);
+                const strat = ["auto", "solve_high", "extract_low"].includes(p.thinkingStrategy) ? p.thinkingStrategy : "auto";
                 return {
                     outputMode: p.outputMode === "separate" ? "separate" : "merge",
+                    thinkingStrategy: strat,
                     evenSplitAcrossKeys: p.evenSplitAcrossKeys !== false,
                     enablePageOverlap: p.enablePageOverlap !== false,
                     enableChunking: p.enableChunking !== false,
@@ -48,6 +50,7 @@
         } catch (e) {}
         return {
             outputMode: "merge",
+            thinkingStrategy: "auto",
             evenSplitAcrossKeys: true,
             enablePageOverlap: true,
             enableChunking: true,
@@ -61,8 +64,10 @@
 
     function saveConfig(cfg) {
         try {
+            const strat = ["auto", "solve_high", "extract_low"].includes(cfg.thinkingStrategy) ? cfg.thinkingStrategy : "auto";
             localStorage.setItem(LS_BATCH_CFG_KEY, JSON.stringify({
                 outputMode: cfg.outputMode === "separate" ? "separate" : "merge",
+                thinkingStrategy: strat,
                 evenSplitAcrossKeys: Boolean(cfg.evenSplitAcrossKeys !== false),
                 enablePageOverlap: Boolean(cfg.enablePageOverlap !== false),
                 enableChunking: Boolean(cfg.enableChunking !== false),
@@ -150,6 +155,64 @@
             binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
         }
         return btoa(binary);
+    }
+
+    // =========================================================================
+    // TỰ ĐỘNG PHÂN LOẠI THINKING THEO TỪNG LÔ (ĐỀ TRẮNG = HIGH | CÓ LỜI GIẢI = LOW)
+    // =========================================================================
+    function detectBatchHasDetailedSolutions(batch, state) {
+        const solKeywordRe = /(?:lời\s*giải|hướng\s*dẫn\s*giải|giải\s*chi\s*tiết|hướng\s*dẫn\s*chấm|bảng\s*đáp\s*án|chọn\s*[A-D]\b|đáp\s*án\s*(?:đúng\s*)?là\s*[A-D]|cách\s*1\s*:)/gi;
+
+        if (batch.kind === "docx") {
+            const txt = String(batch.chunkText || "");
+            const hits = txt.match(solKeywordRe) || [];
+            if (hits.length >= 2) return true;
+            if (/\b(?:Lời\s*giải|Hướng\s*dẫn\s*giải|BẢNG\s*ĐÁP\s*ÁN)\b/i.test(txt)) return true;
+            return false;
+        }
+
+        if (batch.kind === "pdf" && state && Array.isArray(state.pdfDocs)) {
+            const pdfDoc = state.pdfDocs.find(d => d.pdfId === batch.item.pdfId || (d.fileName === batch.fileName && d.fileSize === batch.item.file.size));
+            if (!pdfDoc || !Array.isArray(pdfDoc.pages)) return false;
+
+            const startP = batch.coreStart || batch.startPage || 1;
+            const endP = batch.coreEnd || batch.endPage || pdfDoc.numPages;
+            const totalInBatch = Math.max(1, endP - startP + 1);
+            let solPages = 0;
+
+            for (let p = startP; p <= endP; p++) {
+                const rec = pdfDoc.pages.find(x => x.pageNum === p);
+                if (!rec) continue;
+                if (rec.isSolutionPage) {
+                    solPages++;
+                    continue;
+                }
+                const pageTxt = Array.isArray(rec.lines) ? rec.lines.map(l => l.text).join(" ") : "";
+                const hits = pageTxt.match(solKeywordRe) || [];
+                if (hits.length >= 2) solPages++;
+            }
+            return solPages >= Math.max(1, Math.ceil(totalInBatch * 0.6));
+        }
+
+        return false;
+    }
+
+    function resolveBatchThinkingLevel(session, batch, state) {
+        const strat = session.thinkingStrategy || "auto";
+        const baseLvl = String(session.thinkingLevel || "HIGH").toUpperCase();
+
+        if (strat === "extract_low") {
+            return { level: "LOW", note: "Đã có lời giải ➔ LOW (nhanh)" };
+        }
+        if (strat === "solve_high") {
+            return { level: baseLvl, note: `Đề cần tự giải ➔ ${baseLvl}` };
+        }
+
+        const hasSol = detectBatchHasDetailedSolutions(batch, state);
+        if (hasSol) {
+            return { level: "LOW", note: "Tự nhận diện có lời giải/ĐA ➔ LOW (nhanh)" };
+        }
+        return { level: baseLvl, note: `Tự nhận diện đề trắng ➔ ${baseLvl}` };
     }
 
     function parseWordBlocks(docxPayload) {
@@ -533,10 +596,9 @@
     }
 
     // =========================================================================
-    // ƯU TIÊN TUYỆT ĐỐI MODEL CHÍNH (HYDROGEN + HIGH): CHỜ TỚI ~83s (4 NHỊP)
-    // CHỈ KHI QUÁ LÂU VẪN QUÁ TẢI MỚI CHUYỂN MODEL DỰ PHÒNG
+    // CHUỖI ƯU TIÊN: 1. HYDROGEN (CHỜ 5s-12s-20s-30s) -> 2. HELIUM (5s-12s) -> 3. 3.8-FLASH
     // =========================================================================
-    async function callSingleRequestWithFallback(session, keyObj, batch, parts, log, onProgress, onKeyStatus, activeWorkersGetter) {
+    async function callSingleRequestWithFallback(session, keyObj, batch, parts, batchThinkingInfo, log, onProgress, onKeyStatus, activeWorkersGetter) {
         const AI = global.GoogleAiStudioEngine;
         const primaryModel = String(session.primaryModel || session.currentModel).replace(/^models\//, "");
         let activeModel = primaryModel;
@@ -556,17 +618,19 @@
                 throw err;
             }
 
-            const resolvedThinking = AI.normalizeThinkingLevelForModel(activeModel, session.thinkingLevel);
+            const batchThinkingLvl = batchThinkingInfo.level;
+            const resolvedThinking = AI.normalizeThinkingLevelForModel(activeModel, batchThinkingLvl);
             const shortModel = activeModel.replace("gemini-", "");
-            onKeyStatus(keyObj.slotIdx, "running", `⚡ Lô ${batch.batchIndex + 1} (${shortModel})`);
-            log(`🚀 [K${keyObj.slotIdx + 1} • Lô ${batch.batchIndex + 1}/${session.plan.length}] Gọi ${activeModel} (Thinking: ${resolvedThinking || "Mặc định"})...`);
+
+            onKeyStatus(keyObj.slotIdx, "running", `⚡ Lô ${batch.batchIndex + 1} (${shortModel} • ${resolvedThinking || "AUTO"})`);
+            log(`🚀 [K${keyObj.slotIdx + 1} • Lô ${batch.batchIndex + 1}/${session.plan.length}] Gọi ${activeModel} (Thinking: ${resolvedThinking || "Mặc định"} — ${batchThinkingInfo.note})...`);
 
             let announcedWriting = false;
             try {
                 const res = await AI.callGeminiGenerateContent({
                     apiKey: keyObj.key,
                     model: activeModel,
-                    thinkingLevel: session.thinkingLevel,
+                    thinkingLevel: batchThinkingLvl,
                     parts,
                     maxOutputTokens: 65536,
                     signal: session.abortCtrl ? session.abortCtrl.signal : undefined,
@@ -577,7 +641,7 @@
                         }
                         const laneText = st.phase === "writing"
                             ? `Lô ${batch.batchIndex + 1}: +${st.estQuestions} câu (${st.outTextLength.toLocaleString("vi-VN")} kt)`
-                            : `Lô ${batch.batchIndex + 1} (${shortModel}): Đang suy nghĩ...`;
+                            : `Lô ${batch.batchIndex + 1} (${shortModel}/${resolvedThinking || "AUTO"}): Đang nghĩ...`;
 
                         onKeyStatus(keyObj.slotIdx, "running", `⚡ Lô ${batch.batchIndex + 1} (~${st.estQuestions} câu)`);
                         onProgress({
@@ -615,7 +679,7 @@
                     const maxAttempts = schedule.length;
                     retryIdxInCurrentModel++;
 
-                    log(`⏳ [K${keyObj.slotIdx + 1} • Lô ${batch.batchIndex + 1}] ${activeModel} đang bận (${err.message}). Kiên nhẫn chờ ${Math.round(waitMs / 1000)}s để giữ độ chính xác giải Toán (lần ${attemptNo}/${maxAttempts})...`);
+                    log(`⏳ [K${keyObj.slotIdx + 1} • Lô ${batch.batchIndex + 1}] ${activeModel} đang bận (${err.message}). Chờ ${Math.round(waitMs / 1000)}s thử lại để ưu tiên giải Toán chuẩn (lần ${attemptNo}/${maxAttempts})...`);
 
                     await sleepWithCountdownAbortable(waitMs, session.abortCtrl ? session.abortCtrl.signal : undefined, (secLeft) => {
                         onKeyStatus(keyObj.slotIdx, "warn", `⏳ ${shortModel} (${secLeft}s • ${attemptNo}/${maxAttempts})`);
@@ -640,7 +704,7 @@
                     isUsingPrimary = (nextModel === primaryModel);
                     retryIdxInCurrentModel = 0;
                     onKeyStatus(keyObj.slotIdx, "warn", `🔁 Đổi ${nextModel.replace("gemini-", "")}`);
-                    log(`🔁 [K${keyObj.slotIdx + 1}] Đã kiên nhẫn chờ ${activeModel} hết 4 nhịp nhưng vẫn quá tải! Chuyển sang Model dự phòng [${nextModel}] để giải tiếp Lô ${batch.batchIndex + 1}...`);
+                    log(`🔁 [K${keyObj.slotIdx + 1}] ${activeModel} quá tải quá lâu ➔ Chuyển sang [${nextModel}] để xử lý Lô ${batch.batchIndex + 1}...`);
                     activeModel = nextModel;
                     await sleepAbortable(1000, session.abortCtrl ? session.abortCtrl.signal : undefined);
                     continue;
@@ -706,6 +770,7 @@
             id: "sess_" + Date.now(),
             status: "idle",
             outputMode: cfg.outputMode === "separate" ? "separate" : "merge",
+            thinkingStrategy: cfg.thinkingStrategy || "auto",
             apiKeys: activeKeys,
             primaryModel: String(params.model || "").trim(),
             currentModel: String(params.model || "").trim(),
@@ -767,7 +832,6 @@
         const runWorker = async (keyObj, workerOrderIdx) => {
             activeWorkersCount++;
             try {
-                // Giãn nhẹ 0.9s giữa các Key lúc khởi động để tránh dồn request cùng mili-giây
                 if (workerOrderIdx > 0) {
                     await sleepAbortable(workerOrderIdx * 900, session.abortCtrl.signal);
                 }
@@ -782,8 +846,10 @@
                     if (!batch || batch._status === "done") continue;
 
                     batch._status = "running";
+                    const batchThinkingInfo = resolveBatchThinkingLevel(session, batch, callbacks.state);
+
                     onKeyStatus(keyObj.slotIdx, "running", `📦 Gói Lô ${bIdx + 1}`);
-                    log(`📦 [K${keyObj.slotIdx + 1}] Nhận Lô ${bIdx + 1}/${session.plan.length}: ${batch.label}`);
+                    log(`📦 [K${keyObj.slotIdx + 1}] Nhận Lô ${bIdx + 1}/${session.plan.length}: ${batch.label} [${batchThinkingInfo.note}]`);
 
                     try {
                         if (!batch._cachedMediaParts) {
@@ -822,6 +888,7 @@
                                 keyObj,
                                 batch,
                                 parts,
+                                batchThinkingInfo,
                                 log,
                                 onProgress,
                                 onKeyStatus,
@@ -878,7 +945,7 @@
                                 }
                                 batchCompleted = true;
                             } else {
-                                log(`✅ [K${keyObj.slotIdx + 1} • ${modelUsedForBatch}] Xong Lô ${bIdx + 1}/${session.plan.length}: +${mergeStats.addedCount} câu mới${mergeStats.updatedAnswers ? `, +${mergeStats.updatedAnswers} đáp án` : ""}.`);
+                                log(`✅ [K${keyObj.slotIdx + 1} • ${modelUsedForBatch} • ${batchThinkingInfo.level}] Xong Lô ${bIdx + 1}/${session.plan.length}: +${mergeStats.addedCount} câu mới${mergeStats.updatedAnswers ? `, +${mergeStats.updatedAnswers} đáp án` : ""}.`);
                                 batchCompleted = true;
                             }
                         }
