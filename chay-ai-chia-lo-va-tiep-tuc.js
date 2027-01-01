@@ -4,6 +4,7 @@
 // + CHUỖI ƯU TIÊN TOÁN: gemini-4-hydrogen -> gemini-helium -> gemini-3.8-flash
 // + TÁCH THINKING THEO MỤC ĐÍCH: TỰ GIẢI (HIGH) / CÓ SẴN LỜI GIẢI (LOW)
 // + RETRY TĂNG DẦN TỪ 5s (5s -> 12s -> 20s -> 30s) GIỮ VỮNG MODEL CHÍNH
+// + HẬU KIỂM TỰ GIẢI CHI TIẾT BÙ CHO MỌI CÂU THIẾU LỜI GIẢI (KÈM ĐA GỐC)
 // =============================================================================
 
 (function (global) {
@@ -405,9 +406,6 @@
         throw new Error(`Không thể đóng gói các trang ${startPage}–${endPage} của file ${item.file.name}`);
     }
 
-    // =========================================================================
-    // LẬP KẾ HOẠCH CHIA LÔ THÔNG MINH (CHIA ĐỀU CHO MỌI KEY + GỐI ĐẦU 1 TRANG)
-    // =========================================================================
     async function buildBatchPlan(inputItems, state, cfg, activeKeyCount) {
         const plan = [];
         const fileSlots = [];
@@ -539,7 +537,8 @@
             outputMode === "separate"
                 ? `- CHẾ ĐỘ TÁCH RIÊNG TỪNG FILE: Hãy đặt "title" và "maDe" đúng theo đề ${batch.fileName} này.`
                 : `- CHẾ ĐỘ GỘP CHUNG: Các câu từ file này sẽ gộp chung vào bộ đề tổng hợp.`,
-            `- BẮT BUỘC đặt tiền tố dòng đầu mỗi câu đúng chuẩn: "// No${batch.sourceNo} - ${batch.fileName}/TRANG X(trX) - PHẦN ... - CÂU Y\\n".`
+            `- BẮT BUỘC đặt tiền tố dòng đầu mỗi câu đúng chuẩn: "// No${batch.sourceNo} - ${batch.fileName}/TRANG X(trX) - PHẦN ... - CÂU Y\\n".`,
+            `- NHẮC LẠI BẮT BUỘC: Mọi câu hỏi trong "questions[]" PHẢI có trường "explanation" là LỜI GIẢI CHI TIẾT TỪNG BƯỚC bằng LaTeX (cấm tuyệt đối chỉ ghi "Đáp án D").`
         ];
 
         if (batch.kind === "pdf") {
@@ -555,11 +554,13 @@
                     batch.hasOverlapTail
                         ? `  • TRANG GỐI ĐẦU ${batch.endPage} ở cuối file con CHỈ dùng để đọc nốt phần đuôi/phương án/hình vẽ của câu cuối trang ${batch.coreEnd} nếu bị vắt sang; TUYỆT ĐỐI KHÔNG lấy các câu hỏi mới bắt đầu từ TRANG ${batch.endPage}!`
                         : "",
-                    `- Nếu các trang này CHỈ chứa BẢNG ĐÁP ÁN hoặc LỜI GIẢI CHI TIẾT cho các câu ở trang trước (không có đề bài mới), hãy trả về "questions": [] và liệt kê đáp án vào "answerUpdates": [{"cau": 1, "part": 1, "correct": 0, "explanation": "(ĐA GỐC) ..."}].`
+                    `- QUY TẮC KHI GẶP TRANG ĐÁP ÁN / LỜI GIẢI CUỐI ĐỀ (không có câu hỏi đề bài mới):`,
+                    `  • Trả về "questions": [] và liệt kê đáp án vào "answerUpdates": [{"maDe":"101","cau":1,"part":1,"correct":0,"explanation":""}].`,
+                    `  • Nếu trang này CHỈ có Bảng đáp án ngắn (A/B/C/D, Đúng/Sai) thì đặt "explanation": "" (hệ thống sẽ giữ hoặc tự giải chi tiết ở bước sau, KHÔNG viết dòng cụt "Đáp án D" vào explanation). Chỉ điền "explanation": "(Lời giải gốc) ..." khi trang đó thực sự có LỜI GIẢI CHI TIẾT từng bước!`
                 );
             }
         } else {
-            contextLines.push(`- Đang xử lý đoạn: ${batch.label}. Hãy trích xuất đầy đủ các câu hỏi trong đoạn văn bản này (kèm "wordMediaRefs": [số ảnh] nếu có [ẢNH_n:...]).`);
+            contextLines.push(`- Đang xử lý đoạn: ${batch.label}. Hãy trích xuất đầy đủ các câu hỏi trong đoạn văn bản này (kèm "wordMediaRefs": [số ảnh] nếu có [ẢNH_n:...], và giải chi tiết từng bước vào "explanation").`);
         }
 
         if (isContinuation && batchExamObjSoFar) {
@@ -610,6 +611,7 @@
 
         let fallbackCursor = 0;
         let retryIdxInCurrentModel = 0;
+        const batchNumDisplay = (batch && batch.batchIndex !== undefined) ? `Lô ${batch.batchIndex + 1}` : (batch.displayTag || "Giải bù");
 
         while (true) {
             if (session.abortCtrl && session.abortCtrl.signal.aborted) {
@@ -622,8 +624,8 @@
             const resolvedThinking = AI.normalizeThinkingLevelForModel(activeModel, batchThinkingLvl);
             const shortModel = activeModel.replace("gemini-", "");
 
-            onKeyStatus(keyObj.slotIdx, "running", `⚡ Lô ${batch.batchIndex + 1} (${shortModel} • ${resolvedThinking || "AUTO"})`);
-            log(`🚀 [K${keyObj.slotIdx + 1} • Lô ${batch.batchIndex + 1}/${session.plan.length}] Gọi ${activeModel} (Thinking: ${resolvedThinking || "Mặc định"} — ${batchThinkingInfo.note})...`);
+            onKeyStatus(keyObj.slotIdx, "running", `⚡ ${batchNumDisplay} (${shortModel} • ${resolvedThinking || "AUTO"})`);
+            log(`🚀 [K${keyObj.slotIdx + 1} • ${batchNumDisplay}] Gọi ${activeModel} (Thinking: ${resolvedThinking || "Mặc định"} — ${batchThinkingInfo.note})...`);
 
             let announcedWriting = false;
             try {
@@ -637,13 +639,13 @@
                     onStreamChunk: (st) => {
                         if (st.phase === "writing" && !announcedWriting) {
                             announcedWriting = true;
-                            log(`📡 [K${keyObj.slotIdx + 1} • Lô ${batch.batchIndex + 1}] Đang nhận JSON từ ${activeModel}...`);
+                            log(`📡 [K${keyObj.slotIdx + 1} • ${batchNumDisplay}] Đang nhận JSON từ ${activeModel}...`);
                         }
                         const laneText = st.phase === "writing"
-                            ? `Lô ${batch.batchIndex + 1}: +${st.estQuestions} câu (${st.outTextLength.toLocaleString("vi-VN")} kt)`
-                            : `Lô ${batch.batchIndex + 1} (${shortModel}/${resolvedThinking || "AUTO"}): Đang nghĩ...`;
+                            ? `${batchNumDisplay}: ${st.outTextLength.toLocaleString("vi-VN")} kt`
+                            : `${batchNumDisplay} (${shortModel}/${resolvedThinking || "AUTO"}): Đang nghĩ...`;
 
-                        onKeyStatus(keyObj.slotIdx, "running", `⚡ Lô ${batch.batchIndex + 1} (~${st.estQuestions} câu)`);
+                        onKeyStatus(keyObj.slotIdx, "running", `⚡ ${batchNumDisplay}`);
                         onProgress({
                             status: "running",
                             keySlotIdx: keyObj.slotIdx,
@@ -679,14 +681,14 @@
                     const maxAttempts = schedule.length;
                     retryIdxInCurrentModel++;
 
-                    log(`⏳ [K${keyObj.slotIdx + 1} • Lô ${batch.batchIndex + 1}] ${activeModel} đang bận (${err.message}). Chờ ${Math.round(waitMs / 1000)}s thử lại để ưu tiên giải Toán chuẩn (lần ${attemptNo}/${maxAttempts})...`);
+                    log(`⏳ [K${keyObj.slotIdx + 1} • ${batchNumDisplay}] ${activeModel} đang bận (${err.message}). Chờ ${Math.round(waitMs / 1000)}s thử lại (lần ${attemptNo}/${maxAttempts})...`);
 
                     await sleepWithCountdownAbortable(waitMs, session.abortCtrl ? session.abortCtrl.signal : undefined, (secLeft) => {
                         onKeyStatus(keyObj.slotIdx, "warn", `⏳ ${shortModel} (${secLeft}s • ${attemptNo}/${maxAttempts})`);
                         onProgress({
                             status: "running",
                             keySlotIdx: keyObj.slotIdx,
-                            laneText: `Lô ${batch.batchIndex + 1}: Chờ ${shortModel} ${secLeft}s (${attemptNo}/${maxAttempts})`,
+                            laneText: `${batchNumDisplay}: Chờ ${shortModel} ${secLeft}s (${attemptNo}/${maxAttempts})`,
                             doneCount: session.plan.filter(b => b._status === "done").length,
                             totalBatches: session.plan.length,
                             questionCount: countTotalQuestionsInSession(session),
@@ -704,7 +706,7 @@
                     isUsingPrimary = (nextModel === primaryModel);
                     retryIdxInCurrentModel = 0;
                     onKeyStatus(keyObj.slotIdx, "warn", `🔁 Đổi ${nextModel.replace("gemini-", "")}`);
-                    log(`🔁 [K${keyObj.slotIdx + 1}] ${activeModel} quá tải quá lâu ➔ Chuyển sang [${nextModel}] để xử lý Lô ${batch.batchIndex + 1}...`);
+                    log(`🔁 [K${keyObj.slotIdx + 1}] ${activeModel} quá tải quá lâu ➔ Chuyển sang [${nextModel}] để xử lý ${batchNumDisplay}...`);
                     activeModel = nextModel;
                     await sleepAbortable(1000, session.abortCtrl ? session.abortCtrl.signal : undefined);
                     continue;
@@ -713,6 +715,225 @@
                 err.isDeadKey = true;
                 throw err;
             }
+        }
+    }
+
+    // =========================================================================
+    // HẬU KIỂM: TỰ GIẢI CHI TIẾT BÙ SONG SONG CHO MỌI CÂU THIẾU / BỊ CỤT LỜI GIẢI
+    // =========================================================================
+    function formatKnownCorrectAnswerHint(q, MC) {
+        if (!q) return "";
+        const p = MC.getQuestionPartNum(q);
+        const letters = ["A", "B", "C", "D"];
+        if (p === 1 && Array.isArray(q.options)) {
+            let idx = -1;
+            if (typeof q.correct === "number") idx = q.correct;
+            else if (typeof q.correct === "string") idx = letters.indexOf(q.correct.trim().toUpperCase());
+            if (idx >= 0 && idx < q.options.length) {
+                return `Đáp án đúng đã biết (ĐA gốc): ${letters[idx]} (${String(q.options[idx] || "")})`;
+            }
+        }
+        if (p === 2 && Array.isArray(q.statements)) {
+            const items = q.statements.map((st, sIdx) => {
+                const lbl = (st && st.id) || ["a", "b", "c", "d"][sIdx] || String(sIdx + 1);
+                const val = st ? (st.correct !== undefined ? st.correct : (st.answer !== undefined ? st.answer : st.dapan)) : false;
+                const isT = val === true || String(val).toLowerCase() === "true" || String(val).toLowerCase() === "đúng";
+                return `${lbl}: ${isT ? "Đúng" : "Sai"}`;
+            });
+            if (items.length) return `Đáp án đúng đã biết (ĐA gốc): ${items.join(", ")}`;
+        }
+        const ans = q.correctAnswer !== undefined ? q.correctAnswer : (q.correct_answer !== undefined ? q.correct_answer : (q.correct !== undefined ? q.correct : q.answer));
+        if (ans !== undefined && ans !== null && String(ans).trim() !== "") {
+            return `Đáp số đúng đã biết (ĐA gốc): ${String(ans)}`;
+        }
+        return "Chưa có đáp án gốc — AI tự giải chính xác rồi trình bày chi tiết từng bước.";
+    }
+
+    function collectRelevantPdfPageImagesForQuestions(qList, state, MC) {
+        const parts = [];
+        if (!state || !Array.isArray(state.pdfDocs) || !state.pdfDocs.length) return parts;
+        const added = new Set();
+
+        for (let i = 0; i < qList.length; i++) {
+            if (added.size >= 4) break;
+            const q = qList[i];
+            const rawQ = String(q.question || "");
+            const hasImg = q.needsImage === true || /\[câu này có ảnh|hình vẽ|đồ thị|bảng biến thiên|bảng xét dấu/i.test(rawQ);
+            if (!hasImg) continue;
+
+            const addr = MC.parseQuestionAddressInfo(q, q.imageKey);
+            if (!addr.trangNum) continue;
+
+            let doc = null;
+            if (addr.noLabel && Array.isArray(state.inputItems)) {
+                const noM = addr.noLabel.match(/(\d+)/);
+                if (noM) {
+                    const it = state.inputItems[parseInt(noM[1], 10) - 1];
+                    if (it && it.pdfId) doc = state.pdfDocs.find(d => d.pdfId === it.pdfId);
+                }
+            }
+            if (!doc) doc = state.pdfDocs[0];
+            if (!doc || !Array.isArray(doc.pages)) continue;
+
+            const rec = doc.pages.find(r => r.printedPage === addr.trangNum) || doc.pages.find(r => r.pageNum === addr.trangNum);
+            if (!rec || !rec.canvas) continue;
+
+            const key = `${doc.pdfId}_p${rec.pageNum}`;
+            if (added.has(key)) continue;
+            added.add(key);
+
+            const jpgUrl = rec.canvas.toDataURL("image/jpeg", 0.82);
+            parts.push({ text: `[ẢNH TRANG ĐỀ ${rec.pageNum} (${doc.fileName}) để quan sát hình vẽ/đồ thị]:` });
+            parts.push({ inline_data: { mime_type: "image/jpeg", data: jpgUrl.split(",")[1] } });
+        }
+        return parts;
+    }
+
+    async function fillMissingExplanationsForSingleExam(session, examObj, examLabel, callbacks) {
+        const AI = global.GoogleAiStudioEngine;
+        const MC = global.ExamMediaCropModule;
+        const log = callbacks.onLog || (() => {});
+        const onProgress = callbacks.onProgress || (() => {});
+        const onKeyStatus = callbacks.onKeyStatus || (() => {});
+
+        if (!examObj || !Array.isArray(examObj.questions) || !examObj.questions.length) return;
+        const isDetailed = MC.isDetailedExplanationText || ((s) => String(s || "").trim().length >= 35);
+
+        const missingList = examObj.questions.filter(q => !isDetailed(q.explanation));
+        if (!missingList.length) return;
+
+        log(`🧠 [${examLabel}] Phát hiện ${missingList.length} câu chưa có lời giải chi tiết (chỉ mới có đáp án ngắn). Đang tự giải chi tiết song song bằng ${session.primaryModel}...`);
+
+        const CHUNK_SIZE = 7;
+        const explainChunks = [];
+        for (let i = 0; i < missingList.length; i += CHUNK_SIZE) {
+            explainChunks.push(missingList.slice(i, i + CHUNK_SIZE));
+        }
+
+        const chunkQueue = explainChunks.map((qs, idx) => ({ idx, qs }));
+        const totalChunks = chunkQueue.length;
+        const healthyKeys = session.apiKeys.filter(k => !k._dead);
+        if (!healthyKeys.length) return;
+
+        let activeWorkers = 0;
+        const runExplainWorker = async (keyObj, wIdx) => {
+            activeWorkers++;
+            try {
+                if (wIdx > 0) await sleepAbortable(wIdx * 700, session.abortCtrl.signal);
+                while (chunkQueue.length > 0) {
+                    if (session.abortCtrl.signal.aborted || keyObj._dead) break;
+                    const job = chunkQueue.shift();
+                    if (!job) break;
+
+                    const qPayloadLines = job.qs.map((q) => {
+                        const p = MC.getQuestionPartNum(q);
+                        const hint = formatKnownCorrectAnswerHint(q, MC);
+                        let ansDetail = "";
+                        if (p === 1 && Array.isArray(q.options)) {
+                            const letters = ["A", "B", "C", "D"];
+                            ansDetail = q.options.map((o, oi) => `${letters[oi] || oi + 1}. ${o}`).join(" | ");
+                        } else if (p === 2 && Array.isArray(q.statements)) {
+                            ansDetail = q.statements.map((st, si) => `${st.id || ["a", "b", "c", "d"][si]}) ${st.statement || st.text || ""}`).join("\n");
+                        }
+                        return [
+                            `--- CÂU ID=${q.id} (Phần ${p}) ---`,
+                            `Đề bài: ${String(q.question || "").trim()}`,
+                            ansDetail ? `Các lựa chọn/ý:\n${ansDetail}` : "",
+                            `>>> ${hint}`
+                        ].filter(Boolean).join("\n");
+                    }).join("\n\n");
+
+                    const promptStr = [
+                        `NHIỆM VỤ: Hãy viết LỜI GIẢI CHI TIẾT TỪNG BƯỚC bằng LaTeX ($...$) cho ${job.qs.length} câu hỏi dưới đây.`,
+                        `QUY TẮC BẮT BUỘC:`,
+                        `1. Với mỗi câu đã ghi "Đáp án đúng đã biết (ĐA gốc)", hãy giải chi tiết từng bước dẫn tới đúng đáp án đó và bắt đầu bằng "(ĐA gốc - AI giải chi tiết) ...". Nếu chưa có đáp án gốc, tự giải chính xác và bắt đầu bằng "(Tự giải) ...".`,
+                        `2. Với câu Phần II (Đúng/Sai), PHẢI giải thích rõ từng ý a), b), c), d) vì sao Đúng hoặc Sai.`,
+                        `3. Trả về DUY NHẤT 1 JSON hợp lệ dạng:`,
+                        `{ "answerUpdates": [ { "id": 1, "explanation": "(ĐA gốc - AI giải chi tiết) Ta có ..." } ] }`,
+                        `\nDANH SÁCH CÂU CẦN GIẢI CHI TIẾT:\n${qPayloadLines}`
+                    ].join("\n");
+
+                    const pageImgParts = collectRelevantPdfPageImagesForQuestions(job.qs, callbacks.state, MC);
+                    const parts = [{ text: promptStr }, ...pageImgParts];
+                    const fakeBatch = {
+                        displayTag: `Giải bù ${job.idx + 1}/${totalChunks}`,
+                        label: `Giải chi tiết ${job.qs.length} câu (${examLabel})`
+                    };
+
+                    try {
+                        const genRes = await callSingleRequestWithFallback(
+                            session,
+                            keyObj,
+                            fakeBatch,
+                            parts,
+                            { level: String(session.thinkingLevel || "HIGH").toUpperCase(), note: "Tự giải bù chi tiết" },
+                            log,
+                            onProgress,
+                            onKeyStatus,
+                            () => activeWorkers
+                        );
+
+                        const parsed = AI.parseAiResponseWithSalvage(genRes.outText, genRes.finishReason);
+                        const upds = (parsed && Array.isArray(parsed.answerUpdates) && parsed.answerUpdates.length)
+                            ? parsed.answerUpdates
+                            : ((parsed && parsed.examObj && Array.isArray(parsed.examObj.answerUpdates)) ? parsed.examObj.answerUpdates : []);
+
+                        let filledHere = 0;
+                        upds.forEach((u) => {
+                            if (!u || !u.explanation) return;
+                            const uExp = String(u.explanation).trim();
+                            if (!isDetailed(uExp)) return;
+                            const targetId = parseInt(u.id !== undefined ? u.id : u.cau, 10);
+                            const qMatch = job.qs.find(x => parseInt(x.id, 10) === targetId);
+                            if (qMatch) {
+                                qMatch.explanation = uExp;
+                                filledHere++;
+                            }
+                        });
+
+                        log(`✅ [K${keyObj.slotIdx + 1}] Đã giải chi tiết xong +${filledHere}/${job.qs.length} câu (Nhóm ${job.idx + 1}/${totalChunks}).`);
+                        onProgress({
+                            status: "running",
+                            keySlotIdx: keyObj.slotIdx,
+                            laneText: `Giải chi tiết ${job.idx + 1}/${totalChunks} (+${filledHere})`,
+                            doneCount: session.plan.length,
+                            totalBatches: session.plan.length,
+                            questionCount: countTotalQuestionsInSession(session),
+                            label: `Đã giải chi tiết thêm ${filledHere} câu`,
+                            model: genRes.model || session.primaryModel,
+                            activeWorkers,
+                            hasNewData: true
+                        });
+                    } catch (errChunk) {
+                        if (errChunk && errChunk.name === "AbortError") {
+                            chunkQueue.unshift(job);
+                            break;
+                        }
+                        log(`⚠️ [K${keyObj.slotIdx + 1}] Nhóm giải bù ${job.idx + 1} lỗi: ${errChunk.message}`);
+                        if (errChunk.isDeadKey) keyObj._dead = true;
+                    }
+                }
+            } finally {
+                activeWorkers--;
+                if (!keyObj._dead && !session.abortCtrl.signal.aborted) {
+                    onKeyStatus(keyObj.slotIdx, "ok", "🟢 Hoàn tất");
+                }
+            }
+        };
+
+        await Promise.allSettled(healthyKeys.slice(0, Math.max(1, totalChunks)).map((k, i) => runExplainWorker(k, i)));
+    }
+
+    async function fillAllMissingExplanations(session, callbacks) {
+        if (session.outputMode === "separate") {
+            const entries = Object.entries(session.separateExamMap || {});
+            for (let i = 0; i < entries.length; i++) {
+                if (session.abortCtrl && session.abortCtrl.signal.aborted) break;
+                const [, ex] = entries[i];
+                if (ex) await fillMissingExplanationsForSingleExam(session, ex, ex.title || `Đề ${i + 1}`, callbacks);
+            }
+        } else if (session.masterExamObj) {
+            await fillMissingExplanationsForSingleExam(session, session.masterExamObj, session.masterExamObj.title || "Đề tổng hợp", callbacks);
         }
     }
 
@@ -791,6 +1012,7 @@
             masterExamObj: null,
             separateExamMap: {},
             pendingUpdatesByKey: {},
+            _needsExplanationPass: true,
             footerComment: "",
             lastErrorMsg: "",
             abortCtrl: null
@@ -1013,11 +1235,13 @@
         };
 
         try {
-            const workersToLaunch = session.apiKeys
-                .filter(k => !k._dead)
-                .slice(0, Math.max(1, pendingQueue.length));
+            if (pendingQueue.length > 0) {
+                const workersToLaunch = session.apiKeys
+                    .filter(k => !k._dead)
+                    .slice(0, Math.max(1, pendingQueue.length));
 
-            await Promise.allSettled(workersToLaunch.map((k, idx) => runWorker(k, idx)));
+                await Promise.allSettled(workersToLaunch.map((k, idx) => runWorker(k, idx)));
+            }
 
             if (session.outputMode === "separate") {
                 Object.keys(session.separateExamMap).forEach((fid) => {
@@ -1073,13 +1297,46 @@
                 throw new Error(errSummary);
             }
 
+            // HẬU KIỂM: TỰ GIẢI CHI TIẾT CHO MỌI CÂU CÒN THIẾU / BỊ CỤT LỜI GIẢI
+            if (session._needsExplanationPass !== false) {
+                await fillAllMissingExplanations(session, {
+                    state: callbacks.state,
+                    onLog: log,
+                    onProgress,
+                    onKeyStatus
+                });
+
+                if (session.masterExamObj) {
+                    saveDraftSnapshot(session.masterExamObj, {
+                        batchDone: session.plan.length,
+                        batchTotal: session.plan.length
+                    });
+                }
+
+                if (session.abortCtrl.signal.aborted) {
+                    session.status = "paused";
+                    onProgress({
+                        status: "paused",
+                        doneCount: session.plan.length,
+                        totalBatches: session.plan.length,
+                        questionCount: countTotalQuestionsInSession(session),
+                        label: "Đã tạm dừng ở bước giải chi tiết bù",
+                        model: session.primaryModel,
+                        activeWorkers: 0,
+                        hasNewData: true
+                    });
+                    return { completed: false, paused: true };
+                }
+                session._needsExplanationPass = false;
+            }
+
             session.status = "completed";
             onProgress({
                 status: "completed",
                 doneCount: session.plan.length,
                 totalBatches: session.plan.length,
                 questionCount: countTotalQuestionsInSession(session),
-                label: "Hoàn tất tất cả các lô",
+                label: "Hoàn tất toàn bộ (đủ lời giải chi tiết)",
                 model: session.primaryModel,
                 activeWorkers: 0,
                 hasNewData: true
@@ -1094,7 +1351,7 @@
         return Boolean(
             session &&
             Array.isArray(session.plan) &&
-            session.plan.some(b => b._status !== "done") &&
+            (session.plan.some(b => b._status !== "done") || Boolean(session._needsExplanationPass)) &&
             (session.status === "paused" || session.status === "error")
         );
     }
