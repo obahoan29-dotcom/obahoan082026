@@ -49,6 +49,7 @@
         '  "questions": [',
         "    {",
         '      "id": 1,',
+        '      "part": 1,',
         '      "type": "multiple_choice",',
         '      "question": "// No1 - TÊN ĐỀ (MĐ ...)/TRANG 1(tr1) - PHẦN I - CÂU 1\\n[CÂU NÀY CÓ ẢNH/ HÌNH VẼ MINH HỌA] Nội dung câu hỏi...",',
         '      "imageKey": "no1_p1_c1",',
@@ -60,16 +61,16 @@
         "    }",
         "  ]",
         "}",
-        "3. Quy ước 4 loại câu hỏi:",
-        '- Phần I (Trắc nghiệm 4 lựa chọn): "type": "multiple_choice", "options": [4 chuỗi], "correct": số nguyên 0..3 (A=0, B=1, C=2, D=3).',
-        '- Phần II (Đúng/Sai): "type": "true_false", "statements": [{"id":"a","statement":"...","correct":true},{"id":"b","statement":"...","correct":false},{"id":"c","statement":"...","correct":true},{"id":"d","statement":"...","correct":false}].',
-        '- Phần III (Trả lời ngắn): "type": "short_answer", "correctAnswer": "0,5" (dùng dấu phẩy hoặc dấu chấm nhất quán, không kèm đơn vị dài dòng).',
-        '- Phần IV (Tự luận): "type": "short_answer" (hoặc "essay"), "correctAnswer": "...".',
+        "3. Quy ước các loại câu hỏi (LUÔN GHI RÕ \"part\": 1 | 2 | 3):",
+        '- Phần I (Trắc nghiệm 4 lựa chọn A, B, C, D): "part": 1, "type": "multiple_choice", "options": [4 chuỗi], "correct": số nguyên 0..3 (A=0, B=1, C=2, D=3).',
+        '- Phần II (Đúng/Sai 4 mệnh đề a, b, c, d): "part": 2, "type": "true_false", "statements": [{"id":"a","statement":"...","correct":true},{"id":"b","statement":"...","correct":false},{"id":"c","statement":"...","correct":true},{"id":"d","statement":"...","correct":false}].',
+        '- Phần III (Trả lời ngắn / Tự luận chuyển chuẩn Phần III): "part": 3, "type": "short_answer", "correctAnswer": "16" (hoặc "86,41", "-6"; chỉ ghi kết quả ngắn gọn nhất quán, không kèm đơn vị dài dòng).',
+        '- Nếu gặp câu Tự luận / Dạng bài có đánh số "Câu X:" (không có A/B/C/D và không phải Đúng/Sai 4 ý a,b,c,d): chuyển thành Phần III ("part": 3, "type": "short_answer"); giữ đúng 1 Câu gốc = 1 phần tử (KHÔNG tách ý a, b, c của 1 câu tự luận thành nhiều câu).',
         "4. Quy ước ĐẶC BIỆT cho CẮT/LẤY ẢNH TỰ ĐỘNG và BẢNG ĐẸP:",
-        '- BẮT BUỘC giữ nguyên dòng địa chỉ nguồn ở dòng đầu mỗi câu: "// No1 - .../TRANG X(trX) - PHẦN ... - CÂU Y\\n".',
+        '- BẮT BUỘC giữ nguyên dòng địa chỉ nguồn ở dòng đầu mỗi câu: "// No1 - .../TRANG X(trX) - PHẦN I|II|III - CÂU Y\\n" (Y là đúng số thứ tự gốc của câu đó trong tài liệu).',
         '- Câu nào có hình vẽ, đồ thị, bảng biến thiên, bảng xét dấu hoặc hình không gian: BẮT BUỘC thêm "[CÂU NÀY CÓ ẢNH/ HÌNH VẼ MINH HỌA]" ngay trước thân câu, đặt "needsImage": true, gán "imageKey": "no{k}_p{trang}_c{cau}" duy nhất và liệt kê vào "images".',
         '- Nếu nguồn là file Word có đánh dấu [ẢNH_n: ...], hãy điền thêm "wordMediaRefs": [n] vào đúng câu đó để hệ thống lấy chính xác 100% ảnh gốc trong Word.',
-        '- Bảng số liệu ghép nhóm / bảng thống kê dạng chữ: xuất trực tiếp bằng HTML <div class="qb-table-scroll"><table class="qb-data-table"><tr><th class="qb-row-label">...</th>...</tr></table></div>.',
+        '- Bảng số liệu ghép nhóm / bảng thống kê dạng chữ: xuất trực tiếp bằng HTML <div class=\\"qb-table-scroll\\"><table class=\\"qb-data-table\\"><tr><th class=\\"qb-row-label\\">...</th>...</tr></table></div> (NHỚ ESCAPE DẤU NHÁY KÉP \\" TRONG CHUỖI JSON).',
         '- Toàn bộ công thức toán BẮT BUỘC viết bằng LaTeX chuẩn bọc trong $...$ hoặc $$...$$ (trong JSON escape dấu gạch chéo ngược thành \\\\, ví dụ "\\\\frac{x^2+1}{x-1}").',
         "5. QUY TẮC BẮT BUỘC VỀ LỜI GIẢI CHI TIẾT (ÁP DỤNG CHO 100% CÂU HỎI):",
         '- MỌI câu hỏi ĐỀU PHẢI có trường "explanation" là LỜI GIẢI CHI TIẾT TỪNG BƯỚC bằng LaTeX (giải thích rõ công thức, phép biến đổi; với câu Đúng/Sai phải giải thích từng ý a), b), c), d)).',
@@ -86,7 +87,7 @@
             content: [
                 "Hãy chuyển toàn bộ đề thi trong các tài liệu đính kèm thành 1 file JSON chuẩn của hệ thống thi trực tuyến Obahoan.",
                 "Yêu cầu chi tiết:",
-                "- Lấy đầy đủ không bỏ sót câu nào theo thứ tự: Phần I (Trắc nghiệm 4 phương án) -> Phần II (Trắc nghiệm Đúng/Sai) -> Phần III (Trả lời ngắn) -> Phần IV (Tự luận).",
+                "- Lấy đầy đủ không bỏ sót câu nào theo thứ tự: Phần I (Trắc nghiệm 4 phương án) -> Phần II (Trắc nghiệm Đúng/Sai) -> Phần III (Trả lời ngắn / Tự luận quy đổi chuẩn Phần III).",
                 "- Nếu nạp nhiều file đề thì đặt tên nguồn lần lượt là No1, No2, No3... và ghi rõ ở dòng đầu mỗi câu: // No1 - TÊN ĐỀ/TRANG X(trX) - PHẦN ... - CÂU Y.",
                 "- Với các câu có đồ thị, hình vẽ không gian, bảng biến thiên, bảng xét dấu: BẮT BUỘC ghi thêm [CÂU NÀY CÓ ẢNH/ HÌNH VẼ MINH HỌA], đặt needsImage: true và tạo imageKey riêng trong mục images để hệ thống tự cắt ảnh từ trang PDF/Word.",
                 "- Với các bảng số liệu thống kê ghép nhóm: dựng thành bảng HTML class=\"qb-table-scroll\" / \"qb-data-table\".",
@@ -896,9 +897,9 @@
             emitProgress(true);
         } catch (streamErr) {
             if (streamErr && streamErr.name === "AbortError") throw streamErr;
-            if (outText && outText.includes('"questions"')) {
+            if (outText && (outText.includes('"questions"') || outText.includes('"answerUpdates"'))) {
                 const salvaged = parseAiResponseWithSalvage(outText, "MAX_TOKENS");
-                if (salvaged && salvaged.examObj && salvaged.examObj.questions.length > 0) {
+                if (salvaged && salvaged.examObj && (salvaged.examObj.questions.length > 0 || salvaged.answerUpdates.length > 0)) {
                     return {
                         outText,
                         finishReason: "MAX_TOKENS",
@@ -926,7 +927,7 @@
         let out = "";
         let inString = false;
 
-        const latexCmdRe = /^(?:frac|forall|fbox|text|textbf|textit|textrm|times|tan|theta|tau|tfrac|tilde|triangle|to(?![a-z])|top(?![a-z])|right|rightarrow|Rightarrow|rho|rfloor|rceil|rangle|rm(?![a-z])|beta|begin|binom|boxed|bmatrix|bullet|big|bigcap|bigcup|bar(?![a-z])|bot(?![a-z])|neq|notin|nabla|natural|newline|nless|ngtr|nleq|ngeq|ne(?![a-z])|not(?![a-z])|nu(?![a-z]))/;
+        const latexCmdRe = /^(?:frac|forall|fbox|flat|frown|text|textcolor|textstyle|textbf|textit|textrm|therefore|thickapprox|times|tan|theta|tau|tfrac|tilde|triangle|triangleq|to(?![a-z])|top(?![a-z])|right|rightarrow|Rightarrow|rightarrowtail|rightharpoonup|rightleftharpoons|rhd|rho|rfloor|rceil|rangle|rm(?![a-z])|beta|begin|binom|boxed|bmatrix|bmod|bold|boldsymbol|bullet|big|bigcap|bigcup|bar(?![a-z])|bot(?![a-z])|backsim|because|backslash|neq|notin|nabla|natural|newline|nless|ngtr|nleq|ngeq|nparallel|nmid|nsubseteq|nsupseteq|nwarrow|nearrow|ne(?![a-z])|ni(?![a-z])|not(?![a-z])|nu(?![a-z]))/;
 
         for (let i = 0; i < s.length; i++) {
             const ch = s[i];
@@ -964,7 +965,7 @@
                     continue;
                 }
                 if (next === "f" || next === "t" || next === "r" || next === "b" || next === "n") {
-                    const lookahead = s.slice(i + 1, i + 18);
+                    const lookahead = s.slice(i + 1, i + 22);
                     if (latexCmdRe.test(lookahead)) {
                         out += "\\\\";
                     } else {
@@ -1075,7 +1076,17 @@
             if (inString) {
                 if (escaped) { escaped = false; continue; }
                 if (ch === "\\") { escaped = true; continue; }
-                if (ch === '"') inString = false;
+                if (ch === '"') {
+                    // Tránh ngắt chuỗi sớm nếu AI viết nhầm class="qb-..." không escape trong chuỗi JSON
+                    const prevCh = txt[i - 1] || "";
+                    const afterSlice = txt.slice(i + 1, i + 24);
+                    const looksLikeJsonStringClose = /^\s*(?:,|}|\]|:)/.test(afterSlice);
+                    const looksLikeHtmlAttrStart = prevCh === "=" && /^\s*[a-zA-Z0-9_-]/.test(afterSlice);
+                    if (looksLikeHtmlAttrStart && !looksLikeJsonStringClose) {
+                        continue;
+                    }
+                    inString = false;
+                }
                 continue;
             }
             if (ch === '"') { inString = true; continue; }
@@ -1089,6 +1100,9 @@
                     try {
                         items.push(safeJsonParseWithRepair(rawObj));
                     } catch (e2) {}
+                    objStart = -1;
+                } else if (depth < 0) {
+                    depth = 0;
                     objStart = -1;
                 }
             } else if (ch === "]" && depth === 0) {
