@@ -1,7 +1,7 @@
 // =============================================================================
 // FILE: bo-loc-va-cat-anh-de-thi.js
 // LÕI HIỂN THỊ FILE GỐC (PDF / WORD) + CẮT ẢNH TỰ ĐỘNG (PDF & WORD XML)
-// + CHUẨN HÓA STATEMENTS (CÂU ĐÚNG/SAI) & BẢO TOÀN NỘI DUNG KHI CẬP NHẬT ĐÁP ÁN
+// + CHUẨN HÓA STATEMENTS & BẢO TOÀN LỜI GIẢI CHI TIẾT (isDetailedExplanationText)
 // + KHOANH TAY / COPY ẢNH WORD / DÁN CTRL+V / XÓA ẢNH
 // + UP CLOUDINARY + GOOGLE DRIVE + XUẤT JSON/.JS + NẠP KHO / LỚP
 // =============================================================================
@@ -55,6 +55,22 @@
                 if (onStatus) onStatus(`☁️ Đã lưu cấu hình Cloudinary mới: ${cName} / ${uPreset}`);
             }
         } catch (e) {}
+    }
+
+    // =========================================================================
+    // KIỂM TRA LỜI GIẢI CHI TIẾT THẬT VS LỜI GIẢI CỤT ("Đáp án D.")
+    // =========================================================================
+    function isDetailedExplanationText(raw) {
+        const s = String(raw || "").trim();
+        if (!s) return false;
+        const stripped = s
+            .replace(/\([^)]*(?:ĐA\s*GỐC|Tự\s*giải|Lời\s*giải\s*gốc|TRANG|Mã\s*đề)[^)]*\)/gi, " ")
+            .replace(/Nguồn\s+TRANG\s*\d+[^\n.:;]*/gi, " ")
+            .replace(/(?:MÃ\s*ĐỀ|PHẦN|CÂU)\s*[A-Z0-9IVX]+/gi, " ")
+            .replace(/(?:Đáp\s*án(?:\s*đúng)?|Đáp\s*số|Chọn)\s*(?:là|:)?\s*(?:[A-D]|[0-9.,\-]+|(?:Đúng|Sai)[\s–\-,;]*){1,4}\.?/gi, " ")
+            .replace(/[\s\-–:;.,()]+/g, " ")
+            .trim();
+        return stripped.length >= 28;
     }
 
     // =========================================================================
@@ -265,7 +281,7 @@
     }
 
     // =========================================================================
-    // GHÉP NHIỀU LÔ JSON SONG SONG (GIỮ THỨ TỰ BATCH + BẢO TOÀN ĐÚNG/SAI KHI CẬP NHẬT ĐÁP ÁN)
+    // GHÉP NHIỀU LÔ JSON SONG SONG & BẢO TOÀN LỜI GIẢI CHI TIẾT KHI CẬP NHẬT ĐÁP ÁN
     // =========================================================================
     function buildQuestionFingerprint(q) {
         const addr = parseQuestionAddressInfo(q, q.imageKey);
@@ -287,17 +303,22 @@
             const updMaDe = upd.maDe !== undefined ? String(upd.maDe).trim() : (upd.made !== undefined ? String(upd.made).trim() : "");
             if (updMaDe && masterMaDe && updMaDe !== masterMaDe) return;
 
-            const targetCau = upd.cau !== undefined ? parseInt(upd.cau, 10) : (upd.id !== undefined ? parseInt(upd.id, 10) : null);
+            const targetId = upd.id !== undefined ? parseInt(upd.id, 10) : null;
+            const targetCau = upd.cau !== undefined ? parseInt(upd.cau, 10) : null;
             const targetPart = upd.part !== undefined ? parseInt(upd.part, 10) : null;
             const targetNo = upd.no ? String(upd.no).toLowerCase().replace(/\s+/g, "") : "";
 
             const matchQ = master.questions.find(q => {
+                if (targetId !== null && targetCau === null && parseInt(q.id, 10) === targetId) return true;
                 const addr = parseQuestionAddressInfo(q, q.imageKey);
                 const p = getQuestionPartNum(q);
                 if (targetPart !== null && p !== targetPart) return false;
                 if (targetNo && addr.noLabel && addr.noLabel.toLowerCase() !== targetNo) return false;
                 if (targetCau !== null) {
                     return addr.cauNum === targetCau || parseInt(q.id, 10) === targetCau;
+                }
+                if (targetId !== null) {
+                    return parseInt(q.id, 10) === targetId;
                 }
                 return false;
             });
@@ -309,8 +330,18 @@
                     normalizeQuestionStatements(matchQ);
                 }
                 if (upd.correctAnswer !== undefined) matchQ.correctAnswer = upd.correctAnswer;
-                if (upd.explanation && (!matchQ.explanation || String(upd.explanation).includes("ĐA GỐC"))) {
-                    matchQ.explanation = upd.explanation;
+
+                const newExp = String(upd.explanation || "").trim();
+                const oldExp = String(matchQ.explanation || "").trim();
+                if (newExp) {
+                    const newIsDetailed = isDetailedExplanationText(newExp);
+                    const oldIsDetailed = isDetailedExplanationText(oldExp);
+                    if (newIsDetailed || !oldExp) {
+                        // Chỉ ghi đè nếu lời giải mới THỰC SỰ CHI TIẾT, hoặc câu cũ chưa có gì
+                        if (newIsDetailed || !oldIsDetailed) {
+                            matchQ.explanation = newExp;
+                        }
+                    }
                 }
                 updated++;
             }
@@ -623,7 +654,6 @@
         let warningCount = 0;
         state.autoStatusNoteMap = {};
 
-        // 1. CẮT ẢNH TỰ ĐỘNG TỪ PDF
         if (pdfDocs && pdfDocs.length > 0 && global.AutoPdfSmartEngine) {
             document.querySelectorAll('.auto-rect:not([data-manual="1"])').forEach(el => el.remove());
 
@@ -679,7 +709,6 @@
             });
         }
 
-        // 2. BÓC ẢNH GỐC CHÍNH XÁC 3 TẦNG TỪ FILE WORD (.DOCX)
         if (wordPayloads && wordPayloads.length > 0) {
             const wordCursorByDoc = new Map();
             const usedMediaByDoc = new Map();
@@ -971,6 +1000,7 @@
         escJsArg,
         getCloudinaryConfig,
         configureCloudinarySettings,
+        isDetailedExplanationText,
         normalizeQuestionStatements,
         mergeStatementsPreserveText,
         normalizeExamQuestionTables,
