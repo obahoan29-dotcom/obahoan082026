@@ -1,6 +1,7 @@
 // =============================================================================
 // FILE: bo-loc-va-cat-anh-de-thi.js
 // LÕI HIỂN THỊ FILE GỐC (PDF / WORD) + CẮT ẢNH TỰ ĐỘNG (PDF & WORD XML)
+// + TỰ CO VỪA BỀ NGANG CỘT PHẢI & THU PHÓNG ĐỘC LẬP KHÔNG LỆCH TỌA ĐỘ CẮT
 // + CHUẨN HÓA STATEMENTS & BẢO TOÀN LỜI GIẢI CHI TIẾT (isDetailedExplanationText)
 // + KHOANH TAY / COPY ẢNH WORD / DÁN CTRL+V / XÓA ẢNH
 // + UP CLOUDINARY + GOOGLE DRIVE + XUẤT JSON/.JS + NẠP KHO / LỚP
@@ -308,20 +309,26 @@
             const targetPart = upd.part !== undefined ? parseInt(upd.part, 10) : null;
             const targetNo = upd.no ? String(upd.no).toLowerCase().replace(/\s+/g, "") : "";
 
-            const matchQ = master.questions.find(q => {
-                if (targetId !== null && targetCau === null && parseInt(q.id, 10) === targetId) return true;
+            // Lọc theo nguồn No và Phần trước để tránh khớp nhầm giữa các Phần I/II/III
+            const candidates = master.questions.filter(q => {
                 const addr = parseQuestionAddressInfo(q, q.imageKey);
                 const p = getQuestionPartNum(q);
                 if (targetPart !== null && p !== targetPart) return false;
                 if (targetNo && addr.noLabel && addr.noLabel.toLowerCase() !== targetNo) return false;
-                if (targetCau !== null) {
-                    return addr.cauNum === targetCau || parseInt(q.id, 10) === targetCau;
-                }
-                if (targetId !== null) {
-                    return parseInt(q.id, 10) === targetId;
-                }
-                return false;
+                return true;
             });
+
+            // Ưu tiên khớp đúng số câu gốc (addr.cauNum) trước khi fallback sang q.id
+            let matchQ = null;
+            if (targetCau !== null) {
+                matchQ = candidates.find(q => parseQuestionAddressInfo(q, q.imageKey).cauNum === targetCau) || null;
+            }
+            if (!matchQ && targetId !== null) {
+                matchQ = candidates.find(q => parseInt(q.id, 10) === targetId) || null;
+            }
+            if (!matchQ && targetCau !== null && targetPart === null) {
+                matchQ = candidates.find(q => parseInt(q.id, 10) === targetCau) || null;
+            }
 
             if (matchQ) {
                 if (upd.correct !== undefined) matchQ.correct = upd.correct;
@@ -337,7 +344,6 @@
                     const newIsDetailed = isDetailedExplanationText(newExp);
                     const oldIsDetailed = isDetailedExplanationText(oldExp);
                     if (newIsDetailed || !oldExp) {
-                        // Chỉ ghi đè nếu lời giải mới THỰC SỰ CHI TIẾT, hoặc câu cũ chưa có gì
                         if (newIsDetailed || !oldIsDetailed) {
                             matchQ.explanation = newExp;
                         }
@@ -453,6 +459,42 @@
     }
 
     // =========================================================================
+    // CO VỪA BỀ NGANG CỘT PHẢI & THU PHÓNG ĐỘC LẬP CHO PDF
+    // =========================================================================
+    function getViewerAvailablePdfWidth(viewerEl) {
+        if (!viewerEl) return 720;
+        const avail = (viewerEl.clientWidth || 760) - 48;
+        return Math.max(240, avail);
+    }
+
+    function applyPdfDisplaySizeToPage(wrap, canvas, docViewerEl, rightZoom, fitWidth) {
+        if (!wrap || !canvas || !canvas.width || !canvas.height) return;
+        const availW = getViewerAvailablePdfWidth(docViewerEl);
+        const factor = Math.max(0.4, Math.min(2.5, Number(rightZoom) || 1));
+        const targetW = Math.max(220, Math.round(fitWidth ? availW : availW * factor));
+        const targetH = Math.max(100, Math.round(targetW * (canvas.height / canvas.width)));
+        wrap.style.width = targetW + "px";
+        wrap.style.height = targetH + "px";
+        canvas.style.width = "100%";
+        canvas.style.height = "100%";
+    }
+
+    function applyAllPdfPagesDisplayScale(state, docViewerEl) {
+        if (!state || !Array.isArray(state.pdfDocs) || !state.pdfDocs.length) return;
+        const viewer = docViewerEl || document.getElementById("doc-viewer");
+        const rightZoom = state.rightZoom || 1;
+        const fitWidth = state.rightFitWidth !== false;
+        state.pdfDocs.forEach((doc) => {
+            if (!doc || !Array.isArray(doc.pages)) return;
+            doc.pages.forEach((pg) => {
+                if (pg && pg.wrap && pg.canvas) {
+                    applyPdfDisplaySizeToPage(pg.wrap, pg.canvas, viewer, rightZoom, fitWidth);
+                }
+            });
+        });
+    }
+
+    // =========================================================================
     // RENDER & QUẢN LÝ FILE GỐC (PDF / WORD) BÊN CỘT PHẢI
     // =========================================================================
     async function renderPdfFilesToViewer(files, state, callbacks) {
@@ -510,6 +552,7 @@
                 const canvas = document.createElement("canvas");
                 canvas.width = viewport.width;
                 canvas.height = viewport.height;
+                applyPdfDisplaySizeToPage(wrap, canvas, viewerEl, state.rightZoom || 1, state.rightFitWidth !== false);
 
                 const box = document.createElement("div");
                 box.className = "crop-box";
@@ -538,6 +581,7 @@
             if (global.AutoPdfSmartEngine && global.AutoPdfSmartEngine.analyzePdfDocument) {
                 global.AutoPdfSmartEngine.analyzePdfDocument(docEntry, RENDER_SCALE);
             }
+            applyAllPdfPagesDisplayScale(state, viewerEl);
         }
     }
 
@@ -565,6 +609,7 @@
             if (state.matchedPageMap[oldKey]) { state.matchedPageMap[candidate] = state.matchedPageMap[oldKey]; delete state.matchedPageMap[oldKey]; }
             if (state.autoStatusNoteMap[oldKey]) { state.autoStatusNoteMap[candidate] = state.autoStatusNoteMap[oldKey]; delete state.autoStatusNoteMap[oldKey]; }
             if (state.dismissedWarnKeys.has(oldKey)) { state.dismissedWarnKeys.delete(oldKey); state.dismissedWarnKeys.add(candidate); }
+            if (state.dismissedMismatchKeys && state.dismissedMismatchKeys.has(oldKey)) { state.dismissedMismatchKeys.delete(oldKey); state.dismissedMismatchKeys.add(candidate); }
             if (state.activeKey === oldKey) state.activeKey = candidate;
         }
         return candidate;
@@ -694,11 +739,15 @@
                         pageNum: r.pageNum, anchorPageNum: r.anchorPageNum, isCrossPage: r.isCrossPage, yTop: r.rect.y
                     }, false);
 
+                    const cW = r.rec.canvas.width || 1;
+                    const cH = r.rec.canvas.height || 1;
                     const rectDiv = document.createElement("div");
                     rectDiv.className = "auto-rect" + (realKey === state.activeKey ? " is-highlighted" : "");
                     rectDiv.dataset.key = realKey;
-                    rectDiv.style.left = r.rect.x + "px"; rectDiv.style.top = r.rect.y + "px";
-                    rectDiv.style.width = r.rect.w + "px"; rectDiv.style.height = r.rect.h + "px";
+                    rectDiv.style.left = ((r.rect.x / cW) * 100).toFixed(4) + "%";
+                    rectDiv.style.top = ((r.rect.y / cH) * 100).toFixed(4) + "%";
+                    rectDiv.style.width = ((r.rect.w / cW) * 100).toFixed(4) + "%";
+                    rectDiv.style.height = ((r.rect.h / cH) * 100).toFixed(4) + "%";
                     rectDiv.innerHTML = `<span class="auto-rect-lbl">${escHtml(realKey)}${r.isCrossPage ? " (vắt trang)" : ""}</span>`;
                     r.rec.wrap.appendChild(rectDiv);
                     matchedCount++;
@@ -1010,6 +1059,8 @@
         mergeBatchResultIntoMaster,
         sortAndRenumberMergedQuestions,
         renderPdfFilesToViewer,
+        applyPdfDisplaySizeToPage,
+        applyAllPdfPagesDisplayScale,
         getQuestionSlotKey,
         ensureQuestionRealImageKey,
         cropAndSaveSlot,
