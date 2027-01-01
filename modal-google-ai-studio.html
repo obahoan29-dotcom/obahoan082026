@@ -697,7 +697,6 @@
             currentVisiblePdfPage: 1,
             wordPayloads: [],
             wordCropModeEnabled: false,
-            // Dữ liệu đề đang soi hiện tại (cũng như mảng các đề khi ở chế độ Tách riêng từng file)
             examSlots: [],
             activeExamSlotIdx: 0,
             examObj: null,
@@ -995,8 +994,8 @@
             slot.activeKey = state.activeKey;
         }
 
-        function activateExamSlot(idx, skipUiRender = false) {
-            persistActiveSlotFromState();
+        function activateExamSlot(idx, skipUiRender = false, skipPersist = false) {
+            if (!skipPersist) persistActiveSlotFromState();
             if (!state.examSlots.length) {
                 state.examObj = null;
                 state.croppedBase64Map = {};
@@ -1124,10 +1123,11 @@
             });
             slot.examObj.questions.forEach((q, idx) => { MC.normalizeExamQuestionTables(q); MC.getQuestionSlotKey(q, idx); });
             state.examSlots = [slot];
-            activateExamSlot(0, true);
+            activateExamSlot(0, true, true);
             if (state.pdfDocs.length > 0 || state.wordPayloads.length > 0) {
                 MC.runAutoExtractImagesOnState(state);
             }
+            persistActiveSlotFromState();
             renderSeparateExamsBar();
             syncJsonEditorFromExamObj();
             renderSlots();
@@ -1463,7 +1463,7 @@
 
                 if (slots.length > 0) {
                     state.examSlots = slots;
-                    activateExamSlot(Math.min(state.activeExamSlotIdx, slots.length - 1), false);
+                    activateExamSlot(Math.min(state.activeExamSlotIdx, slots.length - 1), false, true);
                 }
             } else if (session.masterExamObj) {
                 const ex = session.masterExamObj;
@@ -1477,7 +1477,7 @@
                 slot.examObj = ex;
                 slot.rawFooterComment = session.footerComment || "";
                 state.examSlots = [slot];
-                activateExamSlot(0, true);
+                activateExamSlot(0, true, true);
 
                 if (runCrop) {
                     state.croppedBase64Map = {};
@@ -1485,6 +1485,7 @@
                     state.dismissedWarnKeys.clear();
                     state.activeKey = null;
                     const cutRes = MC.runAutoExtractImagesOnState(state);
+                    persistActiveSlotFromState();
                     appendAiLog(`✂️ Đã cắt/khớp tự động ${cutRes.matchedCount} ảnh (${cutRes.warningCount} câu cần kiểm tra thêm).`);
                 }
                 renderSeparateExamsBar();
@@ -1689,8 +1690,9 @@
                 });
                 slot.examObj.questions.forEach((q, idx) => { MC.normalizeExamQuestionTables(q); MC.getQuestionSlotKey(q, idx); });
                 state.examSlots = [slot];
-                activateExamSlot(0, true);
+                activateExamSlot(0, true, true);
                 MC.runAutoExtractImagesOnState(state);
+                persistActiveSlotFromState();
                 renderSeparateExamsBar();
                 syncJsonEditorFromExamObj(); renderRightViewerControls(); renderSlots(); checkReadyButtons();
                 setGlobalStatus(`✅ Đã nạp file JSON (${state.examObj.questions.length} câu)!`);
@@ -2335,7 +2337,7 @@
                 const r = await uploadSlotImages(slots[i], label);
                 totalOk += r.ok; totalFail += r.fail;
             }
-            activateExamSlot(state.activeExamSlotIdx, false);
+            activateExamSlot(state.activeExamSlotIdx, false, true);
             state.isBusy = false; checkReadyButtons();
             setGlobalStatus(totalFail === 0 ? `🎉 Đã upload xong ${totalOk} ảnh lên Cloudinary + Drive!` : `⚠️ Thành công ${totalOk} ảnh (${totalFail} lỗi).`);
         }
@@ -2366,7 +2368,7 @@
                     const r = await uploadSlotImages(sl, label);
                     failSum += r.fail;
                 }
-                activateExamSlot(state.activeExamSlotIdx, false);
+                activateExamSlot(state.activeExamSlotIdx, false, true);
                 state.isBusy = false; checkReadyButtons();
                 if (failSum > 0) return confirm(`⚠️ Có ${failSum} ảnh chưa upload được. Vẫn tiếp tục?`);
             }
