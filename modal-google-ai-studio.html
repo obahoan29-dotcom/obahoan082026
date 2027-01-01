@@ -16,10 +16,10 @@
     <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="app-config.js" onerror="console.log('Dùng cấu hình nhúng sẵn')"></script>
-    <script src="auto-pdf-smart-engine.js?v=20270101_1" onerror="__onGaisScriptErr('auto-pdf-smart-engine.js')"></script>
-    <script src="xu-ly-google-ai-studio.js?v=20270101_1" onerror="__onGaisScriptErr('xu-ly-google-ai-studio.js')"></script>
-    <script src="bo-loc-va-cat-anh-de-thi.js?v=20270101_1" onerror="__onGaisScriptErr('bo-loc-va-cat-anh-de-thi.js')"></script>
-    <script src="chay-ai-chia-lo-va-tiep-tuc.js?v=20270101_1" onerror="__onGaisScriptErr('chay-ai-chia-lo-va-tiep-tuc.js')"></script>
+    <script src="auto-pdf-smart-engine.js?v=20270101_2" onerror="__onGaisScriptErr('auto-pdf-smart-engine.js')"></script>
+    <script src="xu-ly-google-ai-studio.js?v=20270101_2" onerror="__onGaisScriptErr('xu-ly-google-ai-studio.js')"></script>
+    <script src="bo-loc-va-cat-anh-de-thi.js?v=20270101_2" onerror="__onGaisScriptErr('bo-loc-va-cat-anh-de-thi.js')"></script>
+    <script src="chay-ai-chia-lo-va-tiep-tuc.js?v=20270101_2" onerror="__onGaisScriptErr('chay-ai-chia-lo-va-tiep-tuc.js')"></script>
     <script>
         window.MathJax = {
             tex: {
@@ -2161,14 +2161,23 @@
                 else if (typeof q.correct === "string") cIdx = letters.indexOf(q.correct.trim().toUpperCase());
                 return `<div class="qbank-options-preview">${q.options.map((opt, oIdx) => {
                     const isR = oIdx === cIdx;
-                    return `<div class="qbank-opt-item ${isR ? "is-correct" : ""}"><span class="qbank-opt-circle">${letters[oIdx] || (oIdx + 1)}</span><span>${safeEscHtml(String(opt || ""))} ${isR ? "<b>✓</b>" : ""}</span></div>`;
+                    const optTxt = (typeof opt === "object" && opt !== null)
+                        ? (opt.text || opt.content || opt.label || JSON.stringify(opt))
+                        : String(opt || "");
+                    return `<div class="qbank-opt-item ${isR ? "is-correct" : ""}"><span class="qbank-opt-circle">${letters[oIdx] || (oIdx + 1)}</span><span>${safeEscHtml(optTxt)} ${isR ? "<b>✓</b>" : ""}</span></div>`;
                 }).join("")}</div>`;
             }
             if (p === 2 && Array.isArray(q.statements) && q.statements.length > 0) {
                 return `<div class="qbank-tf-box">${q.statements.map((st, sIdx) => {
-                    const idL = st.id || ["a", "b", "c", "d"][sIdx] || String(sIdx + 1);
-                    const isT = st.correct === true || String(st.correct).toLowerCase() === "true";
-                    return `<div class="qbank-tf-row"><span><b>${safeEscHtml(idL)})</b> ${safeEscHtml(st.statement || "")}</span><b style="color:${isT ? "#16a34a" : "#dc2626"}; white-space:nowrap;">${isT ? "🟢 Đúng" : "🔴 Sai"}</b></div>`;
+                    const idL = (st && st.id) || ["a", "b", "c", "d"][sIdx] || String(sIdx + 1);
+                    const stText = (typeof st === "string")
+                        ? st
+                        : ((st && (st.statement ?? st.text ?? st.content ?? st.desc ?? st.label)) || "");
+                    const val = (st && typeof st === "object")
+                        ? (st.correct !== undefined ? st.correct : (st.answer !== undefined ? st.answer : st.dapan))
+                        : false;
+                    const isT = val === true || String(val).toLowerCase() === "true" || String(val).toLowerCase() === "đúng";
+                    return `<div class="qbank-tf-row"><span><b>${safeEscHtml(idL)})</b> ${safeEscHtml(stText)}</span><b style="color:${isT ? "#16a34a" : "#dc2626"}; white-space:nowrap;">${isT ? "🟢 Đúng" : "🔴 Sai"}</b></div>`;
                 }).join("")}</div>`;
             }
             const ans = q.correctAnswer !== undefined ? q.correctAnswer : (q.correct_answer !== undefined ? q.correct_answer : (q.correct !== undefined ? q.correct : q.answer));
@@ -2226,7 +2235,13 @@
                 if (state.sidebarFilterMode === "cropped" && !item.crop) return false;
                 if (state.sidebarFilterMode === "warning" && !item.hasWarnMsg) return false;
                 if (state.sidebarSearchQuery) {
-                    const hay = [`câu ${item.idx + 1}`, item.q.question, item.q.explanation, Array.isArray(item.q.options) ? item.q.options.join(" ") : ""].join(" ").toLowerCase();
+                    const hay = [
+                        `câu ${item.idx + 1}`,
+                        item.q.question,
+                        item.q.explanation,
+                        Array.isArray(item.q.options) ? item.q.options.join(" ") : "",
+                        Array.isArray(item.q.statements) ? item.q.statements.map(s => (s && (s.statement || s.text || s.content || s.desc)) || "").join(" ") : ""
+                    ].join(" ").toLowerCase();
                     if (!hay.includes(state.sidebarSearchQuery)) return false;
                 }
                 return true;
