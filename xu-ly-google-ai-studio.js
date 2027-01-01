@@ -530,7 +530,6 @@
                         }
                     });
                     if (!matchedAnyRaster) {
-                        // Shape / Textbox / Vẽ vector bằng Word Shapes không phải bitmap
                         const hasShape = n.getElementsByTagNameNS("*", "wsp").length > 0
                             || n.getElementsByTagNameNS("*", "shape").length > 0
                             || n.getElementsByTagNameNS("*", "group").length > 0;
