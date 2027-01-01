@@ -1,13 +1,25 @@
+
+viết tiếp
+9:30 AM
+Em gửi tiếp đầy đủ **3 file còn lại (File 2/4, File 3/4, File 4/4)** để thầy copy thay thế trọn vẹn (File 2/4 được viết lại từ đầu đến cuối 100% để thầy dán trực tiếp không cần ghép nối):
+
+---
+
+### FILE 2/4: `xu-ly-google-ai-studio.js`
+
+```javascript
 // =============================================================================
 // FILE: xu-ly-google-ai-studio.js
-// LÕI KẾT NỐI GOOGLE AI STUDIO (GEMINI API - SSE STREAMING) + THINKING LEVEL
-// + QUẢN LÝ PROMPT WORD (.DOCX) + ĐỌC ĐỀ PDF/WORD + PARSE & CỨU JSON CẮT CỤT
+// LÕI KẾT NỐI GOOGLE AI STUDIO (GEMINI API - SSE STREAMING) + 5 API KEYS
+// + THINKING LEVEL + PROMPT WORD (.DOCX) + BÓC ẢNH GỐC TRONG WORD XML
+// + PARSE & VÁ LỖI DẤU "\" LATEX TRONG JSON + CỨU JSON CẮT CỤT
 // =============================================================================
 
 (function (global) {
     "use strict";
 
     const LS_API_KEY = "gais_api_key_v1";
+    const LS_API_KEYS_MULTI = "gais_api_keys_v2";
     const LS_MODEL_KEY = "gais_model_v1";
     const LS_THINKING_LEVEL_KEY = "gais_thinking_level_v1";
     const LS_PROMPT_LIB_KEY = "gais_prompt_library_v1";
@@ -51,6 +63,7 @@
         '      "question": "// No1 - TÊN ĐỀ (MĐ ...)/TRANG 1(tr1) - PHẦN I - CÂU 1\\n[CÂU NÀY CÓ ẢNH/ HÌNH VẼ MINH HỌA] Nội dung câu hỏi...",',
         '      "imageKey": "no1_p1_c1",',
         '      "needsImage": true,',
+        '      "wordMediaRefs": [1],',
         '      "options": ["Phương án A", "Phương án B", "Phương án C", "Phương án D"],',
         '      "correct": 0,',
         '      "explanation": "(ĐA GỐC hoặc Tự giải) Lời giải chi tiết..."',
@@ -62,9 +75,10 @@
         '- Phần II (Đúng/Sai): "type": "true_false", "statements": [{"id":"a","statement":"...","correct":true},{"id":"b","statement":"...","correct":false},{"id":"c","statement":"...","correct":true},{"id":"d","statement":"...","correct":false}].',
         '- Phần III (Trả lời ngắn): "type": "short_answer", "correctAnswer": "0,5" (dùng dấu phẩy hoặc dấu chấm nhất quán, không kèm đơn vị dài dòng).',
         '- Phần IV (Tự luận): "type": "short_answer" (hoặc "essay"), "correctAnswer": "...".',
-        "4. Quy ước ĐẶC BIỆT cho CẮT ẢNH TỰ ĐỘNG và BẢNG ĐẸP:",
+        "4. Quy ước ĐẶC BIỆT cho CẮT/LẤY ẢNH TỰ ĐỘNG và BẢNG ĐẸP:",
         '- BẮT BUỘC giữ nguyên dòng địa chỉ nguồn ở dòng đầu mỗi câu: "// No1 - .../TRANG X(trX) - PHẦN ... - CÂU Y\\n".',
         '- Câu nào có hình vẽ, đồ thị, bảng biến thiên, bảng xét dấu hoặc hình không gian: BẮT BUỘC thêm "[CÂU NÀY CÓ ẢNH/ HÌNH VẼ MINH HỌA]" ngay trước thân câu, đặt "needsImage": true, gán "imageKey": "no{k}_p{trang}_c{cau}" duy nhất và liệt kê vào "images".',
+        '- Nếu nguồn là file Word có đánh dấu [ẢNH_n: ...], hãy điền thêm "wordMediaRefs": [n] vào đúng câu đó để hệ thống lấy chính xác 100% ảnh gốc trong Word.',
         '- Bảng số liệu ghép nhóm / bảng thống kê dạng chữ: xuất trực tiếp bằng HTML <div class="qb-table-scroll"><table class="qb-data-table"><tr><th class="qb-row-label">...</th>...</tr></table></div>.',
         '- Toàn bộ công thức toán BẮT BUỘC viết bằng LaTeX chuẩn bọc trong $...$ hoặc $$...$$ (trong JSON escape dấu gạch chéo ngược thành \\\\, ví dụ "\\\\frac{x^2+1}{x-1}").',
         '- Nếu đề có BẢNG ĐÁP ÁN / LỜI GIẢI ở các trang sau thì đối chiếu để lấy đúng đáp án và ghi "(ĐA GỐC)"; nếu đề trắng chưa có đáp án thì AI tự giải chi tiết từng bước và ghi "(Tự giải)".'
@@ -80,7 +94,7 @@
                 "Yêu cầu chi tiết:",
                 "- Lấy đầy đủ không bỏ sót câu nào theo thứ tự: Phần I (Trắc nghiệm 4 phương án) -> Phần II (Trắc nghiệm Đúng/Sai) -> Phần III (Trả lời ngắn) -> Phần IV (Tự luận).",
                 "- Nếu nạp nhiều file đề thì đặt tên nguồn lần lượt là No1, No2, No3... và ghi rõ ở dòng đầu mỗi câu: // No1 - TÊN ĐỀ/TRANG X(trX) - PHẦN ... - CÂU Y.",
-                "- Với các câu có đồ thị, hình vẽ không gian, bảng biến thiên, bảng xét dấu: BẮT BUỘC ghi thêm [CÂU NÀY CÓ ẢNH/ HÌNH VẼ MINH HỌA], đặt needsImage: true và tạo imageKey riêng trong mục images để hệ thống tự cắt ảnh từ trang PDF.",
+                "- Với các câu có đồ thị, hình vẽ không gian, bảng biến thiên, bảng xét dấu: BẮT BUỘC ghi thêm [CÂU NÀY CÓ ẢNH/ HÌNH VẼ MINH HỌA], đặt needsImage: true và tạo imageKey riêng trong mục images để hệ thống tự cắt ảnh từ trang PDF/Word.",
                 "- Với các bảng số liệu thống kê ghép nhóm: dựng thành bảng HTML class=\"qb-table-scroll\" / \"qb-data-table\".",
                 "- Kiểm tra đáp án ở trang Bảng đáp án / Lời giải (nếu có trong file) và ghi chú (ĐA GỐC); nếu câu nào chưa có đáp án hoặc là đề trắng, hãy tự giải chi tiết, rà soát kỹ phép tính 2 lần rồi điền đáp án chính xác và ghi (Tự giải)."
             ].join("\n")
@@ -93,11 +107,61 @@
         }
     ];
 
+    // =========================================================================
+    // QUẢN LÝ 5 API KEYS (HỖ TRỢ ĐỂ TRỐNG BẤT KỲ Ô NÀO)
+    // =========================================================================
+    function getSavedApiKeys() {
+        try {
+            const raw = localStorage.getItem(LS_API_KEYS_MULTI);
+            if (raw) {
+                const arr = JSON.parse(raw);
+                if (Array.isArray(arr)) {
+                    const out = [];
+                    for (let i = 0; i < 5; i++) out.push(String(arr[i] || "").trim());
+                    return out;
+                }
+            }
+            const legacy = (localStorage.getItem(LS_API_KEY) || "").trim();
+            return [legacy, "", "", "", ""];
+        } catch (e) {
+            return ["", "", "", "", ""];
+        }
+    }
+
+    function saveApiKeys(arr) {
+        const clean = [];
+        for (let i = 0; i < 5; i++) {
+            clean.push(String((arr && arr[i]) || "").trim());
+        }
+        try {
+            localStorage.setItem(LS_API_KEYS_MULTI, JSON.stringify(clean));
+            const firstNonEmpty = clean.find(Boolean) || "";
+            localStorage.setItem(LS_API_KEY, firstNonEmpty);
+        } catch (e) {}
+        return clean;
+    }
+
+    function getActiveApiKeys() {
+        const keys = getSavedApiKeys();
+        const out = [];
+        const seen = new Set();
+        keys.forEach((k, idx) => {
+            if (k && !seen.has(k)) {
+                seen.add(k);
+                out.push({ slotIdx: idx, label: `Key ${idx + 1}`, key: k });
+            }
+        });
+        return out;
+    }
+
     function getSavedApiKey() {
-        try { return localStorage.getItem(LS_API_KEY) || ""; } catch (e) { return ""; }
+        const active = getActiveApiKeys();
+        return active.length ? active[0].key : "";
     }
     function saveApiKey(key) {
-        try { localStorage.setItem(LS_API_KEY, String(key || "").trim()); } catch (e) {}
+        const cur = getSavedApiKeys();
+        cur[0] = String(key || "").trim();
+        saveApiKeys(cur);
     }
 
     function getSavedModel() {
@@ -273,6 +337,26 @@
     function escH(s) { return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
     function escA(s) { return escH(s).replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
 
+    function measureImageDimensions(dataUrl) {
+        return new Promise((resolve) => {
+            if (!dataUrl || typeof Image === "undefined") { resolve({ width: 480, height: 300 }); return; }
+            let done = false;
+            const timer = setTimeout(() => { if (!done) { done = true; resolve({ width: 480, height: 300 }); } }, 1500);
+            const img = new Image();
+            img.onload = () => {
+                if (done) return;
+                done = true; clearTimeout(timer);
+                resolve({ width: img.naturalWidth || img.width || 480, height: img.naturalHeight || img.height || 300 });
+            };
+            img.onerror = () => {
+                if (done) return;
+                done = true; clearTimeout(timer);
+                resolve({ width: 480, height: 300 });
+            };
+            img.src = dataUrl;
+        });
+    }
+
     async function extractPromptTextFromDocx(file) {
         if (typeof window.JSZip === "undefined") throw new Error("Thiếu thư viện JSZip để đọc file .docx");
         const zip = await window.JSZip.loadAsync(await file.arrayBuffer());
@@ -311,10 +395,26 @@
         return lines.join("\n").trim();
     }
 
+    function parsePartNumberFromHeader(line) {
+        const m = String(line || "").match(/^\s*(?:PHẦN|PART)\s*([IVX1-4]+)/i);
+        if (!m) return null;
+        const tok = m[1].toUpperCase();
+        if (tok === "I" || tok === "1") return 1;
+        if (tok === "II" || tok === "2") return 2;
+        if (tok === "III" || tok === "3") return 3;
+        if (tok === "IV" || tok === "4") return 4;
+        return null;
+    }
+
+    // =========================================================================
+    // BÓC TÁCH WORD .DOCX + LẬP BẢN ĐỒ ẢNH THEO TỪNG CÂU HỎI TRONG XML
+    // =========================================================================
     async function extractDocxExamPayloadForAi(file) {
         if (typeof window.JSZip === "undefined") throw new Error("Thiếu thư viện JSZip để đọc file .docx");
         const zip = await window.JSZip.loadAsync(await file.arrayBuffer());
-        const docXmlStr = await zip.file("word/document.xml").async("string");
+        const docXmlFile = zip.file("word/document.xml");
+        if (!docXmlFile) throw new Error(`File "${file.name}" không phải .docx chuẩn (không có word/document.xml).`);
+        const docXmlStr = await docXmlFile.async("string");
         const relsStr = zip.file("word/_rels/document.xml.rels") ? await zip.file("word/_rels/document.xml.rels").async("string") : "";
 
         const parser = new DOMParser();
@@ -331,18 +431,36 @@
 
         const mediaMap = {};
         const mediaList = [];
-        for (const path of Object.keys(zip.files)) {
+        const unsupportedMediaPaths = new Set();
+        const sortedPaths = Object.keys(zip.files).sort();
+
+        for (const path of sortedPaths) {
             if (/^word\/media\//i.test(path)) {
-                const ext = (path.split(".").pop() || "png").toLowerCase();
-                if (["png", "jpg", "jpeg", "gif", "webp"].includes(ext)) {
+                const ext = (path.split(".").pop() || "").toLowerCase();
+                if (["png", "jpg", "jpeg", "gif", "webp", "bmp"].includes(ext)) {
                     const b64 = await zip.file(path).async("base64");
-                    const mime = ext === "jpg" ? "image/jpeg" : `image/${ext}`;
+                    const mime = (ext === "jpg" || ext === "jpeg") ? "image/jpeg" : `image/${ext}`;
                     const filename = path.split("/").pop();
                     const idx = mediaList.length + 1;
-                    const item = { id: `m_${idx}`, index: idx, tag: `[ẢNH_${idx}: ${filename}]`, path, filename, mime, base64: b64, dataUrl: `data:${mime};base64,${b64}` };
+                    const dataUrl = `data:${mime};base64,${b64}`;
+                    const dims = await measureImageDimensions(dataUrl);
+                    const item = {
+                        id: `m_${idx}`,
+                        index: idx,
+                        tag: `[ẢNH_${idx}: ${filename}]`,
+                        path,
+                        filename,
+                        mime,
+                        base64: b64,
+                        dataUrl,
+                        width: dims.width,
+                        height: dims.height
+                    };
                     mediaMap[path] = item;
                     mediaMap[item.id] = item;
                     mediaList.push(item);
+                } else if (["wmf", "emf"].includes(ext)) {
+                    unsupportedMediaPaths.add(path);
                 }
             }
         }
@@ -350,9 +468,46 @@
         const body = docXml.getElementsByTagNameNS("*", "body")[0];
         const aiTextLines = [];
         const previewBlocks = [];
+        const questionMediaBuckets = [];
+
+        let currentPart = 1;
+        let currentCau = null;
+        let currentBucket = null;
+
+        const ensureBucket = (part, cau) => {
+            let found = questionMediaBuckets.find(b => b.part === part && b.cau === cau);
+            if (!found) {
+                found = { part, cau, mediaIndices: [], hasUnsupportedShape: false, previewSnippet: "" };
+                questionMediaBuckets.push(found);
+            }
+            return found;
+        };
+
+        const updateCurrentQuestionContext = (plainLine) => {
+            const line = String(plainLine || "").trim();
+            if (!line) return;
+            const pNum = parsePartNumberFromHeader(line);
+            if (pNum !== null) {
+                currentPart = pNum;
+                currentCau = null;
+                currentBucket = null;
+                return;
+            }
+            const cM = line.match(/^(?:Câu|Bài)\s*(\d+)\s*[.:)]/i);
+            if (cM) {
+                currentCau = parseInt(cM[1], 10);
+                currentBucket = ensureBucket(currentPart, currentCau);
+                if (!currentBucket.previewSnippet) {
+                    currentBucket.previewSnippet = line.slice(0, 120);
+                }
+            }
+        };
 
         const readP = (pNode) => {
             let txt = "", html = "";
+            const foundMediaHere = [];
+            let unsupportedHere = false;
+
             const walk = (n) => {
                 if (!n || n.nodeType !== 1) return;
                 const ln = n.localName;
@@ -366,16 +521,31 @@
                     const ids = [];
                     for (let i = 0; i < blips.length; i++) ids.push(blips[i].getAttribute("r:embed") || blips[i].getAttribute("embed"));
                     for (let i = 0; i < imgDatas.length; i++) ids.push(imgDatas[i].getAttribute("r:id") || imgDatas[i].getAttribute("id"));
+
+                    let matchedAnyRaster = false;
                     ids.filter(Boolean).forEach(rId => {
                         const target = relsMap[rId];
                         if (!target) return;
                         const fullPath = target.startsWith("word/") ? target : `word/${target}`;
+                        if (unsupportedMediaPaths.has(fullPath)) {
+                            unsupportedHere = true;
+                            return;
+                        }
                         const m = mediaMap[fullPath];
                         if (m) {
+                            matchedAnyRaster = true;
+                            foundMediaHere.push(m);
                             txt += ` ${m.tag} `;
-                            html += `<div class="word-media-figure"><img src="${escA(m.dataUrl)}" alt="${escA(m.filename)}"><button type="button" class="word-copy-img-btn" onclick="copyWordImageToSelectedQuestion('${escA(m.id)}')">📥 Lấy ảnh #${m.index} vào Câu đang chọn</button></div>`;
+                            html += `<div class="word-media-figure"><img src="${escA(m.dataUrl)}" alt="${escA(m.filename)}"><button type="button" class="word-copy-img-btn" onclick="copyWordImageToSelectedQuestion('${escA(m.id)}', '${escA(file.name)}')">📥 Lấy ảnh #${m.index} vào Câu đang chọn</button></div>`;
                         }
                     });
+                    if (!matchedAnyRaster) {
+                        // Shape / Textbox / Vẽ vector bằng Word Shapes không phải bitmap
+                        const hasShape = n.getElementsByTagNameNS("*", "wsp").length > 0
+                            || n.getElementsByTagNameNS("*", "shape").length > 0
+                            || n.getElementsByTagNameNS("*", "group").length > 0;
+                        if (hasShape) unsupportedHere = true;
+                    }
                     return;
                 }
                 if (ln === "r") {
@@ -408,6 +578,16 @@
                 for (let i = 0; i < n.childNodes.length; i++) walk(n.childNodes[i]);
             };
             walk(pNode);
+
+            const cleanTxt = txt.replace(/\[ĐÁP ÁN ĐÁNH DẤU:\s*([^\]]+)\]/g, "$1").trim();
+            updateCurrentQuestionContext(cleanTxt);
+
+            if (currentBucket) {
+                foundMediaHere.forEach(m => {
+                    if (!currentBucket.mediaIndices.includes(m.index)) currentBucket.mediaIndices.push(m.index);
+                });
+                if (unsupportedHere) currentBucket.hasUnsupportedShape = true;
+            }
             return { txt: txt.trim(), html: `<div class="word-p">${html}</div>` };
         };
 
@@ -448,6 +628,7 @@
             aiText: aiTextLines.join("\n"),
             mediaList,
             mediaMap,
+            questionMediaBuckets,
             wordPreviewHtml: previewBlocks.join("")
         };
     }
@@ -579,6 +760,16 @@
         return /(high demand|spikes in demand|overloaded|temporarily unavailable|try again later|rate limit|resource_exhausted|resource exhausted|quota|too many requests|http 429|http 503|http 500|http 502|http 504|failed to fetch|networkerror|timeout)/i.test(msg);
     }
 
+    function isFatalKeyError(err) {
+        if (!err) return false;
+        const msg = String(err.message || err || "").toLowerCase();
+        const status = Number(err.httpStatus || 0);
+        if (status === 400 || status === 401 || status === 403) {
+            if (/api key|permission|unauthenticated|invalid|suspended|blocked/i.test(msg)) return true;
+        }
+        return /(api key not valid|api_key_invalid|permission_denied|billing|expired)/i.test(msg);
+    }
+
     // =========================================================================
     // GỌI GEMINI BẰNG STREAMING SSE (?alt=sse) GIỐNG HỆT Ô CHAT AI STUDIO
     // =========================================================================
@@ -625,7 +816,6 @@
             throw err;
         }
 
-        // Fallback nếu trình duyệt/proxy không trả ReadableStream
         if (!res.body || typeof res.body.getReader !== "function") {
             const fallbackUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent`;
             const fbRes = await fetch(fallbackUrl, {
@@ -721,7 +911,6 @@
             emitProgress(true);
         } catch (streamErr) {
             if (streamErr && streamErr.name === "AbortError") throw streamErr;
-            // Nếu stream bị ngắt sau khi đã nhận được ít nhất 1 câu hoàn chỉnh -> cứu dữ liệu thay vì mất trắng
             if (outText && outText.includes('"questions"')) {
                 const salvaged = parseAiResponseWithSalvage(outText, "MAX_TOKENS");
                 if (salvaged && salvaged.examObj && salvaged.examObj.questions.length > 0) {
@@ -747,6 +936,79 @@
         return { outText, finishReason, rawResponse: lastChunkData, model: cleanModel, thinkingLevel: resolvedThinkingLevel };
     }
 
+    // =========================================================================
+    // VÁ DẤU "\" LATEX TRONG CHUỖI JSON TRƯỚC KHI JSON.parse()
+    // =========================================================================
+    function repairInvalidJsonBackslashes(str) {
+        const s = String(str || "");
+        let out = "";
+        let inString = false;
+
+        const latexCmdRe = /^(?:frac|forall|fbox|text|textbf|textit|textrm|times|tan|theta|tau|tfrac|tilde|triangle|to(?![a-z])|top(?![a-z])|right|rightarrow|Rightarrow|rho|rfloor|rceil|rangle|rm(?![a-z])|beta|begin|binom|boxed|bmatrix|bullet|big|bigcap|bigcup|bar(?![a-z])|bot(?![a-z])|neq|notin|nabla|natural|newline|nless|ngtr|nleq|ngeq|ne(?![a-z])|not(?![a-z])|nu(?![a-z]))/;
+
+        for (let i = 0; i < s.length; i++) {
+            const ch = s[i];
+            if (!inString) {
+                if (ch === '"') inString = true;
+                out += ch;
+                continue;
+            }
+
+            if (ch === '"') {
+                inString = false;
+                out += '"';
+                continue;
+            }
+
+            if (ch === "\\") {
+                const next = s[i + 1];
+                if (next === undefined) {
+                    out += "\\\\";
+                    continue;
+                }
+                if (next === '"' || next === "\\" || next === "/") {
+                    out += "\\" + next;
+                    i++;
+                    continue;
+                }
+                if (next === "u") {
+                    const hex = s.slice(i + 2, i + 6);
+                    if (/^[0-9a-fA-F]{4}$/.test(hex)) {
+                        out += s.slice(i, i + 6);
+                        i += 5;
+                    } else {
+                        out += "\\\\";
+                    }
+                    continue;
+                }
+                if (next === "f" || next === "t" || next === "r" || next === "b" || next === "n") {
+                    const lookahead = s.slice(i + 1, i + 18);
+                    if (latexCmdRe.test(lookahead)) {
+                        out += "\\\\";
+                    } else {
+                        out += "\\" + next;
+                        i++;
+                    }
+                    continue;
+                }
+                out += "\\\\";
+                continue;
+            }
+
+            const code = ch.charCodeAt(0);
+            if (code < 0x20) {
+                if (ch === "\n") out += "\\n";
+                else if (ch === "\r") out += "\\r";
+                else if (ch === "\t") out += "\\t";
+                else out += " ";
+                continue;
+            }
+
+            out += ch;
+        }
+        return out;
+    }
+
     function unwrapFenceAndFooter(rawText) {
         let txt = String(rawText || "").replace(/^\uFEFF/, "").trim();
         const fenceMatch = txt.match(/```(?:json|javascript|js)?\s*([\s\S]*?)```/i);
@@ -765,6 +1027,28 @@
         return { txt, footerComment };
     }
 
+    function safeJsonParseWithRepair(jsonCandidate) {
+        try {
+            return JSON.parse(jsonCandidate);
+        } catch (e1) {
+            const cleanedTrailing = jsonCandidate.replace(/,\s*([}\]])/g, "$1");
+            try {
+                return JSON.parse(cleanedTrailing);
+            } catch (e2) {
+                const latexFixed = repairInvalidJsonBackslashes(cleanedTrailing);
+                try {
+                    return JSON.parse(latexFixed);
+                } catch (e3) {
+                    try {
+                        return new Function("return (\n" + latexFixed + "\n);")();
+                    } catch (e4) {
+                        throw e1;
+                    }
+                }
+            }
+        }
+    }
+
     function parseAiResponseToExamObject(rawText) {
         const { txt, footerComment } = unwrapFenceAndFooter(rawText);
         if (!txt) throw new Error("AI trả về nội dung rỗng.");
@@ -778,18 +1062,9 @@
 
         let parsed = null;
         try {
-            parsed = JSON.parse(bodyPart);
-        } catch (e1) {
-            try {
-                parsed = new Function("return (\n" + bodyPart + "\n);")();
-            } catch (e2) {
-                const cleaned = bodyPart.replace(/,\s*([}\]])/g, "$1");
-                try {
-                    parsed = JSON.parse(cleaned);
-                } catch (e3) {
-                    throw new Error("AI xuất JSON bị lỗi cú pháp (có thể do đề quá dài bị cắt cụt giữa chừng).");
-                }
-            }
+            parsed = safeJsonParseWithRepair(bodyPart);
+        } catch (err) {
+            throw new Error("AI xuất JSON bị lỗi cú pháp (có thể do đề quá dài bị cắt cụt giữa chừng).");
         }
 
         if (!parsed || (!Array.isArray(parsed.questions) && !Array.isArray(parsed.answerUpdates))) {
@@ -830,12 +1105,8 @@
                 if (depth === 0 && objStart !== -1) {
                     const rawObj = txt.slice(objStart, i + 1);
                     try {
-                        items.push(JSON.parse(rawObj));
-                    } catch (e1) {
-                        try {
-                            items.push(JSON.parse(rawObj.replace(/,\s*([}\]])/g, "$1")));
-                        } catch (e2) {}
-                    }
+                        items.push(safeJsonParseWithRepair(rawObj));
+                    } catch (e2) {}
                     objStart = -1;
                 }
             } else if (ch === "]" && depth === 0) {
@@ -981,6 +1252,9 @@
         DEFAULT_MODELS,
         THINKING_LEVEL_OPTIONS,
         SYSTEM_JSON_CONTRACT,
+        getSavedApiKeys,
+        saveApiKeys,
+        getActiveApiKeys,
         getSavedApiKey,
         saveApiKey,
         getSavedModel,
@@ -1000,7 +1274,9 @@
         testApiKey,
         uploadFileToGeminiFilesApi,
         isTransientOverloadError,
+        isFatalKeyError,
         callGeminiGenerateContent,
+        repairInvalidJsonBackslashes,
         parseAiResponseToExamObject,
         parseAiResponseWithSalvage,
         runGeminiOnExamFiles
