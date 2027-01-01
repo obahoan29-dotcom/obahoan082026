@@ -1,18 +1,20 @@
 // =============================================================================
 // FILE: auto-pdf-smart-engine.js
-// LÕI THÔNG MINH ĐA PDF CHO AUTO PDF IMAGE UPLOADER:
-// 1. Phân tích toàn bộ từng file PDF: tự động loại Header/Footer lặp lại.
-// 2. Dòng chảy liên trang (Continuous Page Flow): xử lý chuẩn câu hỏi vắt qua 2 trang.
-// 3. Khớp chuỗi đa PDF (Monotonic Chain Alignment): chống nhầm trang, nhầm đề.
-// 4. Nhận diện khuôn bao hình vẽ (2-Pass Claim Lock + Prose Guard + Anti-Formula Crop).
+// LÕI THÔNG MINH ĐA PDF CHO AUTO PDF & GOOGLE AI STUDIO:
+// 1. Phân tích toàn bộ từng file PDF: tự loại Header/Footer lặp lại & nhận diện trang Đáp án/Biểu điểm.
+// 2. Dòng chảy liên trang (Continuous Page Flow): dừng chuẩn trước PHẦN II/III/IV và trang Lời giải.
+// 3. Khớp chuỗi đa PDF (Monotonic Chain Alignment): ưu tiên đúng Trang, không cắt nhầm sang Lời giải.
+// 4. Chỉ cắt ảnh cho câu thực sự cần ảnh (needsImg === true) + Gộp nhiều ảnh cạnh nhau trong cùng 1 câu.
 // =============================================================================
 
 (function (global) {
     "use strict";
 
     const Q_HEADER_RE = /^(?:(?:[^\wÀ-ỹ]{1,12}|[A-Za-z]{1,2})\s+)?(?:C\s*(?:[aâàáảãạ\?\^\uFFFD]|[^\w\s]{1,2}|a[\u0300-\u036f\^]?)\s*u|B\s*(?:[aàáảãạ\?\^\uFFFD]|[^\w\s]{1,2}|a[\u0300-\u036f]?)\s*i)\s*(\d{1,4})\s*(?:[:\.\)\-]|(?=\s+\S)|$)/i;
-    const PART_STOP_RE = /^(?:PHẦN\s*(?:I|II|III|IV)\b|BÀI\s*TẬP\s*TỰ\s*LUẬN|Chương\s*\d+)/i;
-    const GUIDE_RE = /^(?:[^A-Za-zÀ-ỹ0-9]{0,8}\s*)?(?:Hướng\s*dẫn\s*giải|Lời\s*giải|Giải\s*chi\s*tiết|BẢNG\s*ĐÁP\s*ÁN)\b/i;
+    const PART_STOP_RE = /^(?:PHẦN\s*(?:I|II|III|IV|TỰ\s*LUẬN|TRẮC\s*NGHIỆM)\b|BÀI\s*TẬP\s*TỰ\s*LUẬN|Chương\s*\d+)/i;
+    const GUIDE_RE = /^(?:[^A-Za-zÀ-ỹ0-9]{0,8}\s*)?(?:Hướng\s*dẫn\s*giải|Lời\s*giải|Giải\s*chi\s*tiết|BẢNG\s*ĐÁP\s*ÁN|ĐÁP\s*ÁN\s*(?:KIỂM\s*TRA|ĐỀ|MÃ\s*ĐỀ|CHÍNH\s*THỨC)|HƯỚNG\s*DẪN\s*CHẤM|BIỂU\s*ĐIỂM)\b/i;
+    const SOLUTION_PAGE_HEADER_RE = /(?:^|\s)(?:HƯỚNG\s*DẪN\s*GIẢI|LỜI\s*GIẢI\s*CHI\s*TIẾT|BẢNG\s*ĐÁP\s*ÁN|ĐÁP\s*ÁN\s*KIỂM\s*TRA|ĐÁP\s*ÁN\s*(?:VÀ|&)\s*(?:THANG|BIỂU)\s*ĐIỂM|HƯỚNG\s*DẪN\s*CHẤM|PHẦN\s*TỰ\s*LUẬN\s*MÃ\s*ĐỀ)\b/i;
+    const NEW_EXAM_PAGE_RE = /(?:KIỂM\s*TRA\s*(?:GIỮA|CUỐI|ĐỊNH|THƯỜNG)|ĐỀ\s*CHÍNH\s*THỨC|ĐỀ\s*THAM\s*KHẢO|PHẦN\s*I\s*\.\s*Câu\s*trắc\s*nghiệm)/i;
 
     function cleanPdfLineText(str) {
         return String(str || "")
@@ -224,7 +226,6 @@
             } else if (paintOps.has(fn) && pendingBox) {
                 const bw = pendingBox.maxX - pendingBox.minX;
                 const bh = pendingBox.maxY - pendingBox.minY;
-                // Loại bỏ nét gạch ngang/dọc đơn lẻ quá mảnh (dấu phân số, gạch chân, dấu trị tuyệt đối)
                 const isTinyInlineRule = (bh < 5 && bw < 78) || (bw < 5 && bh < 42);
                 if (!isHeaderOrFooterBox(pendingBox, pageW, pageH) && !isTinyInlineRule && (bw >= 4 || bh >= 4)) {
                     rawBoxes.push({ ...pendingBox, isRaster: false });
@@ -342,10 +343,28 @@
         let printedPage = null;
         const edgeLines = [...lines.slice(0, 2), ...lines.slice(-2)];
         for (let i = 0; i < edgeLines.length; i++) {
-            const pm = edgeLines[i].text.match(/^(?:Trang\s*)?(\d{1,4})(?:\s*\/\s*\d{1,4})?$/i);
+            const pm = edgeLines[i].text.match(/^(?:Trang\s*)?(\d{1,4})(?:\s*\/\s*\d{1,4})?/i);
             if (pm) { printedPage = parseInt(pm[1], 10); break; }
         }
         rec.printedPage = printedPage;
+    }
+
+    function detectIsRubricOrAnswerKeyPage(rec) {
+        const lines = rec.lines || [];
+        const fullText = lines.map(l => l.text).join(" ");
+        const topText = lines.slice(0, 5).map(l => l.text).join(" ");
+
+        if (SOLUTION_PAGE_HEADER_RE.test(topText) || SOLUTION_PAGE_HEADER_RE.test(fullText)) return true;
+
+        const maDeMatches = fullText.match(/\bMÃ\s*ĐỀ\s*\d+\b/gi) || [];
+        if (maDeMatches.length >= 2 && /\bĐÁP\s*ÁN\b/i.test(fullText)) return true;
+
+        const hasRubricTableHeader = /\bCâu\s+Nội\s+dung\s+Điểm\b/i.test(fullText);
+        const pointMarkers = fullText.match(/\b(?:0,25|0,5|0,75|1,0|1,5)\b/g) || [];
+        if (hasRubricTableHeader || (pointMarkers.length >= 3 && /\b(?:Cách\s*1|Cách\s*2|Vậy|Thử\s*lại|Suy\s*ra)\b/i.test(fullText))) {
+            return true;
+        }
+        return false;
     }
 
     // Phân tích Header/Footer lặp lại toàn tài liệu & Xây dựng Anchor liên trang
@@ -400,17 +419,47 @@
             });
             rec.safeMinTop = safeMinTop;
             rec.safeMaxBottom = Math.max(safeMinTop + 120, safeMaxBottom);
-
-            const pageFullText = (rec.lines || []).map(l => l.text).join(" ");
-            rec.isSolutionPage = /(?:^|\s)(?:HƯỚNG\s*DẪN\s*GIẢI|LỜI\s*GIẢI\s*CHI\s*TIẾT|BẢNG\s*ĐÁP\s*ÁN)\b/i.test(pageFullText);
+            rec.isSolutionPage = detectIsRubricOrAnswerKeyPage(rec);
         });
 
         const rawMarkers = [];
-        let seenGlobalGuide = false;
+        let seenSolutionSection = false;
 
         pages.forEach((rec, pArrayIdx) => {
             const pageW = rec.canvas.width;
             const lines = rec.lines || [];
+            const pageText = lines.map(l => l.text).join(" ");
+
+            if (rec.isSolutionPage) {
+                seenSolutionSection = true;
+                rawMarkers.push({
+                    kind: "guide",
+                    rec,
+                    pArrayIdx,
+                    yTop: rec.safeMinTop,
+                    xMin: 0,
+                    xMax: pageW,
+                    colSide: "full"
+                });
+                return;
+            }
+
+            if (seenSolutionSection) {
+                if (NEW_EXAM_PAGE_RE.test(pageText)) {
+                    seenSolutionSection = false;
+                } else {
+                    rawMarkers.push({
+                        kind: "guide",
+                        rec,
+                        pArrayIdx,
+                        yTop: rec.safeMinTop,
+                        xMin: 0,
+                        xMax: pageW,
+                        colSide: "full"
+                    });
+                    return;
+                }
+            }
 
             const qLinesOnPage = lines.filter(l => !l.isHeaderFooterNoise && Q_HEADER_RE.test(l.text));
             const leftCols = qLinesOnPage.filter(l => l.minX < pageW * 0.42);
@@ -428,15 +477,19 @@
             orderedLines.forEach(l => {
                 if (l.isHeaderFooterNoise) return;
                 const txt = l.text;
+                const lineColSide = isTwoCol ? (l.minX >= pageW * 0.48 ? "right" : "left") : "full";
+                const lineXMin = isTwoCol ? (lineColSide === "right" ? Math.floor(pageW * 0.48) : 0) : 0;
+                const lineXMax = isTwoCol ? (lineColSide === "right" ? pageW : Math.ceil(pageW * 0.50)) : pageW;
+
                 if (GUIDE_RE.test(txt)) {
-                    seenGlobalGuide = true;
                     rawMarkers.push({
                         kind: "guide",
                         rec,
                         pArrayIdx,
                         yTop: Math.max(rec.safeMinTop, l.y - (l.maxFontH || 18) - 6),
-                        xMin: isTwoCol ? (l.minX >= pageW * 0.48 ? Math.floor(pageW * 0.48) : 0) : 0,
-                        xMax: isTwoCol ? (l.minX >= pageW * 0.48 ? pageW : Math.ceil(pageW * 0.50)) : pageW
+                        xMin: lineXMin,
+                        xMax: lineXMax,
+                        colSide: lineColSide
                     });
                     return;
                 }
@@ -447,7 +500,8 @@
                         pArrayIdx,
                         yTop: Math.max(rec.safeMinTop, l.y - (l.maxFontH || 18) - 6),
                         xMin: 0,
-                        xMax: pageW
+                        xMax: pageW,
+                        colSide: "full"
                     });
                     return;
                 }
@@ -456,17 +510,16 @@
 
                 const mQ = txt.match(Q_HEADER_RE);
                 if (mQ) {
-                    const colSide = isTwoCol ? (l.minX >= pageW * 0.48 ? "right" : "left") : "full";
                     rawMarkers.push({
                         kind: "question",
                         qNum: parseInt(mQ[1], 10),
                         rec,
                         pArrayIdx,
                         yTop: Math.max(rec.safeMinTop, l.y - (l.maxFontH || 20) - 6),
-                        xMin: colSide === "right" ? Math.floor(pageW * 0.48) : 0,
-                        xMax: colSide === "left" ? Math.ceil(pageW * 0.50) : pageW,
-                        colSide,
-                        isSolutionLike: seenGlobalGuide || rec.isSolutionPage
+                        xMin: lineXMin,
+                        xMax: lineXMax,
+                        colSide: lineColSide,
+                        isSolutionLike: false
                     });
                 }
             });
@@ -520,7 +573,7 @@
                 printedPage: cur.rec.printedPage,
                 qNum: cur.qNum,
                 yTop: cur.yTop,
-                isSolutionLike: Boolean(cur.isSolutionLike || /^\s*(?:Hướng\s*dẫn\s*giải|Lời\s*giải|Trả\s*lời\s*:)/i.test(stemJoined)),
+                isSolutionLike: Boolean(cur.isSolutionLike || cur.rec.isSolutionPage || /^\s*(?:Hướng\s*dẫn\s*giải|Lời\s*giải|Trả\s*lời\s*:)/i.test(stemJoined)),
                 segments,
                 fallbackSegments,
                 textNorm: stemWords,
@@ -537,34 +590,40 @@
         const segs = [];
         const startIdx = startMarker.pArrayIdx;
         const endIdx = endMarker ? endMarker.pArrayIdx : Math.min(pages.length - 1, startIdx + 1);
+        const firstRec = pages[startIdx];
 
-        if (endMarker && startIdx === endIdx && startMarker.colSide === endMarker.colSide && endMarker.yTop > startMarker.yTop + 8) {
-            const rec = pages[startIdx];
+        if (endMarker && startIdx === endIdx) {
+            const stopsSameColumn = (
+                endMarker.kind === "part" ||
+                endMarker.colSide === "full" ||
+                startMarker.colSide === endMarker.colSide
+            );
+            if (stopsSameColumn) {
+                if (endMarker.yTop > startMarker.yTop + 8) {
+                    segs.push({
+                        rec: firstRec,
+                        pageNum: firstRec.pageNum,
+                        yTop: startMarker.yTop,
+                        yBottom: Math.min(firstRec.safeMaxBottom, Math.max(startMarker.yTop + 20, endMarker.yTop)),
+                        xMin: startMarker.xMin,
+                        xMax: startMarker.xMax,
+                        isContinuation: false
+                    });
+                }
+                return segs;
+            }
+
+            // Vắt từ cột trái sang cột phải trên cùng 1 trang
             segs.push({
-                rec,
-                pageNum: rec.pageNum,
+                rec: firstRec,
+                pageNum: firstRec.pageNum,
                 yTop: startMarker.yTop,
-                yBottom: Math.min(rec.safeMaxBottom, Math.max(startMarker.yTop + 20, endMarker.yTop)),
+                yBottom: firstRec.safeMaxBottom,
                 xMin: startMarker.xMin,
                 xMax: startMarker.xMax,
                 isContinuation: false
             });
-            return segs;
-        }
-
-        const firstRec = pages[startIdx];
-        segs.push({
-            rec: firstRec,
-            pageNum: firstRec.pageNum,
-            yTop: startMarker.yTop,
-            yBottom: firstRec.safeMaxBottom,
-            xMin: startMarker.xMin,
-            xMax: startMarker.xMax,
-            isContinuation: false
-        });
-
-        if (endMarker && startIdx === endIdx && startMarker.colSide === "left" && endMarker.colSide === "right") {
-            if (endMarker.yTop > firstRec.safeMinTop + 18) {
+            if (startMarker.colSide === "left" && endMarker.colSide === "right" && endMarker.yTop > firstRec.safeMinTop + 18) {
                 segs.push({
                     rec: firstRec,
                     pageNum: firstRec.pageNum,
@@ -578,9 +637,23 @@
             return segs;
         }
 
+        // Đoạn trên trang bắt đầu
+        segs.push({
+            rec: firstRec,
+            pageNum: firstRec.pageNum,
+            yTop: startMarker.yTop,
+            yBottom: firstRec.safeMaxBottom,
+            xMin: startMarker.xMin,
+            xMax: startMarker.xMax,
+            isContinuation: false
+        });
+
         const maxJumpIdx = Math.min(pages.length - 1, startIdx + 1);
         for (let pIdx = startIdx + 1; pIdx <= maxJumpIdx; pIdx++) {
             const nextRec = pages[pIdx];
+            // Tuyệt đối không tràn từ trang đề sang trang Đáp án / Lời giải
+            if (nextRec.isSolutionPage) break;
+
             const isEndOnThisPage = Boolean(endMarker && endMarker.pArrayIdx === pIdx);
             const yBot = isEndOnThisPage
                 ? Math.min(nextRec.safeMaxBottom, endMarker.yTop)
@@ -605,34 +678,38 @@
 
     // =========================================================================
     // PHÁT HIỆN CÂU HỎI CÓ CẦN HÌNH VẼ HAY KHÔNG
-    // (Cẩn trọng: tuyệt đối không nhận nhầm "đồ thị hàm số y = ..." thành câu có ảnh)
     // =========================================================================
+    function getStatementDisplayText(st) {
+        if (!st) return "";
+        if (typeof st === "string") return st;
+        return String(st.statement ?? st.text ?? st.content ?? st.desc ?? st.label ?? "");
+    }
+
     function detectQuestionNeedsImage(q, addr) {
         if (!q) return false;
         const url = String(q.imageUrl || "").trim();
         const hasKey = Boolean(q.imageKey && String(q.imageKey).trim() !== "" && !q._wasAutoGeneratedKey);
         const rawQ = String(q.question || "");
         const opts = Array.isArray(q.options) ? q.options.join(" ") : "";
-        const stmts = Array.isArray(q.statements) ? q.statements.map(s => s && s.statement).join(" ") : "";
+        const stmts = Array.isArray(q.statements) ? q.statements.map(getStatementDisplayText).join(" ") : "";
         const combined = `${rawQ} ${opts} ${stmts}`.toLowerCase();
 
-        if (/\[câu này có ảnh/i.test(rawQ) || q.needsImage === true) return true;
+        if (/\[câu này có ảnh|\[hình\s*vẽ\s*minh\s*họa\]/i.test(rawQ) || q.needsImage === true) return true;
 
-        // Nếu câu đã tự dựng bảng số liệu HTML đẹp thì chỉ cần ảnh nếu đề nhắc rõ đồ thị/hình vẽ/biểu đồ
         if (q._hasAutoTable) {
             return /(hình bên|hình vẽ|tham khảo hình|đồ thị\s*(?:hàm số\s*)?(?:dưới đây|nào dưới đây|như hình|bên|sau)|bảng biến thiên|bảng xét dấu|biểu đồ|như hình|quan sát hình)/i.test(combined);
         }
 
         if (hasKey && (!url || url.includes("placeholder"))) return true;
 
-        if (/(hình bên|như hình bên|hình vẽ bên|cho hình vẽ|như hình vẽ|tham khảo hình vẽ|tham khảo hình|biểu diễn như hình|trong hình vẽ|ở hình bên|hình vẽ dưới đây|hình vẽ sau|hình dưới đây|đồ thị hàm số dưới đây|đồ thị nào dưới đây|đồ thị như hình|đồ thị bên|đồ thị sau|từ đồ thị|bảng biến thiên như sau|bảng biến thiên sau|bảng biến thiên dưới đây|cho bảng biến thiên|bảng xét dấu dưới đây|quan sát hình|mô tả như hình|được cho ở hình|hình \d+|hình minh họa|bảng số liệu|bảng thống kê|bảng tần số|bảng giá trị|biểu đồ)/i.test(combined)) {
+        if (/(hình bên|như hình bên|hình vẽ bên|cho hình vẽ|như hình vẽ|tham khảo hình vẽ|tham khảo hình|biểu diễn như hình|trong hình vẽ|ở hình bên|hình vẽ dưới đây|hình vẽ sau|hình dưới đây|đồ thị hàm số dưới đây|đồ thị nào dưới đây|đồ thị như hình|đồ thị bên|đồ thị sau|từ đồ thị|bảng biến thiên như sau|bảng biến thiên sau|bảng biến thiên dưới đây|cho bảng biến thiên|bảng xét dấu dưới đây|bảng xét dấu như sau|quan sát hình|mô tả như hình|được cho ở hình|hình minh họa|bảng giá cước.*như hình|biểu đồ)/i.test(combined)) {
             return true;
         }
         return false;
     }
 
     // =========================================================================
-    // KHỚP CHUỖI ĐA PDF + RÀNG BUỘC ĐƠN ĐIỆU (CHAIN ALIGNMENT)
+    // KHỚP CHUỖI ĐA PDF + ƯU TIÊN ĐÚNG TRANG ĐỀ + RÀNG BUỘC ĐƠN ĐIỆU
     // =========================================================================
     function scoreAnchorForQuestion(anchor, qMeta) {
         const { qStemWords, qAllWords, qMathTokens, cauHint, pageHint, pdfNameHint } = qMeta;
@@ -651,12 +728,14 @@
         }
 
         const sameCau = Boolean(cauHint && anchor.qNum === cauHint);
-        const samePage = Boolean(pageHint && (anchor.pageNum === pageHint || anchor.printedPage === pageHint));
+        const exactPhysicalPage = Boolean(pageHint && anchor.pageNum === pageHint);
+        const exactPrintedPage = Boolean(pageHint && anchor.printedPage === pageHint);
 
         let score = textSim + mathBonus;
         if (sameCau) score += 0.52;
-        if (samePage) score += 0.28;
-        else if (pageHint && Math.abs(anchor.pageNum - pageHint) <= 3) score += 0.1;
+        if (exactPhysicalPage) score += 0.85;
+        else if (exactPrintedPage) score += 0.42;
+        else if (pageHint && Math.abs(anchor.pageNum - pageHint) > 2) score -= 0.28;
 
         if (pdfNameHint && anchor.pdfName) {
             const pNorm = normalizeWords(anchor.pdfName).join(" ");
@@ -666,7 +745,7 @@
             }
         }
 
-        if (anchor.isSolutionLike) score -= 0.75;
+        if (anchor.isSolutionLike) score -= 1.5;
         return { score, textSim, sameCau };
     }
 
@@ -678,7 +757,7 @@
             const addr = parseQuestionAddressInfo(q, q.imageKey || `q_${idx + 1}`);
             const stemText = addr.cleanMatchText || "";
             const optText = Array.isArray(q.options) ? q.options.join(" ") : "";
-            const stmtsText = Array.isArray(q.statements) ? q.statements.map(s => s && s.statement).join(" ") : "";
+            const stmtsText = Array.isArray(q.statements) ? q.statements.map(getStatementDisplayText).join(" ") : "";
             const qStemWords = normalizeWords(stemText);
             const qAllWords = normalizeWords(`${stemText} ${optText} ${stmtsText}`);
             const qMathTokens = extractMathAndNumberTokens(`${stemText} ${optText}`);
@@ -694,6 +773,7 @@
             const scored = [];
             for (let i = 0; i < allAnchors.length; i++) {
                 const a = allAnchors[i];
+                if (a.isSolutionLike) continue;
                 const { score, textSim, sameCau } = scoreAnchorForQuestion(a, qMeta);
                 if (qStemWords.length >= 4 && textSim < 0.22 && !(sameCau && textSim >= 0.12)) continue;
                 if (score >= 0.42) {
@@ -763,7 +843,7 @@
     }
 
     // =========================================================================
-    // KIỂM TRA CHỒNG LẤN VÙNG ĐÃ CẮT (CHỐNG CẮT NHẦM ĐUÔI HÌNH CÂU TRÊN)
+    // KIỂM TRA CHỒNG LẤN VÙNG ĐÃ CẮT
     // =========================================================================
     function boxOverlapWithClaimed(box, claimedBoxes) {
         if (!box || !claimedBoxes || !claimedBoxes.length) return false;
@@ -831,7 +911,6 @@
 
         const imgData = ctx.getImageData(sx1, sy1, bandW, bandH).data;
 
-        // Mặt nạ loại trừ các đoạn chữ đề bài / đáp án / câu dẫn (kể cả phần đuôi phân thức đứng liền chữ)
         const proseMasks = [];
         (rec.segments || []).forEach(s => {
             if (s.maxY < sy1 - 8 || s.minY > sy2 + 8 || s.maxX < sx1 - 8 || s.minX > sx2 + 8) return;
@@ -957,8 +1036,6 @@
 
         let guardMinX = Math.max(0, seg.xMin);
         let guardMaxX = Math.min(pageW, seg.xMax);
-        // Nếu hình vẽ thực (như Oxyz bên cột phải) thò nhẹ qua biên Y câu kế tiếp mà không đè chữ bên trái,
-        // cho phép giữ trọn khung hình theo box.minY / box.maxY (chỉ bị chặn bởi chữ chồng lấn theo trục X).
         let guardMinY = Math.max(safeTop, Math.min(seg.yTop - 12, Math.max(seg.yTop - 120, Math.floor(box.minY - 12))));
         let guardMaxY = Math.min(safeBottom, Math.max(seg.yBottom + 10, Math.min(seg.yBottom + 160, Math.ceil(box.maxY + 14))));
 
@@ -1123,13 +1200,62 @@
         const uMaxY = Math.max(...boxes.map(b => b.maxY));
         if ((uMaxX - uMinX) > seg.rec.canvas.width * 0.92 || (uMaxY - uMinY) > 560) return false;
 
-        // Xác nhận có ít nhất 2 nhãn đáp án A./B./C./D. gần nhóm đồ thị
         const optMarkers = (seg.rec.segments || []).filter(s =>
             s.isOptionMarker &&
             s.maxY >= uMinY - 35 && s.minY <= uMaxY + 35 &&
             s.maxX >= uMinX - 45 && s.minX <= uMaxX + 45
         );
         return optMarkers.length >= 2;
+    }
+
+    // Gộp các ảnh raster đứng cạnh nhau trong cùng 1 câu (VD: bảng Giá cước bên trái + ảnh Xe Taxi bên phải)
+    function mergeCompanionRasters(rasters, seg) {
+        if (!rasters || rasters.length === 0) return null;
+        if (rasters.length === 1) return rasters[0];
+        const sorted = [...rasters].sort((a, b) => ((b.maxX - b.minX) * (b.maxY - b.minY)) - ((a.maxX - a.minX) * (a.maxY - a.minY)));
+        const merged = { ...sorted[0] };
+        const rec = seg.rec;
+        let changed = true;
+
+        while (changed) {
+            changed = false;
+            for (let i = 1; i < sorted.length; i++) {
+                const b = sorted[i];
+                if (b._mergedUsed) continue;
+
+                const vOverlap = Math.max(0, Math.min(merged.maxY, b.maxY) - Math.max(merged.minY, b.minY));
+                const minH = Math.max(1, Math.min(merged.maxY - merged.minY, b.maxY - b.minY));
+                const hGap = Math.max(0, Math.max(merged.minX, b.minX) - Math.min(merged.maxX, b.maxX));
+
+                const hOverlap = Math.max(0, Math.min(merged.maxX, b.maxX) - Math.max(merged.minX, b.minX));
+                const minW = Math.max(1, Math.min(merged.maxX - merged.minX, b.maxX - b.minX));
+                const vGap = Math.max(0, Math.max(merged.minY, b.minY) - Math.min(merged.maxY, b.maxY));
+
+                const sideBySide = (vOverlap >= minH * 0.35) && hGap <= 115;
+                const stackedClose = (hOverlap >= minW * 0.35) && vGap <= 48;
+                if (!sideBySide && !stackedClose) continue;
+
+                const candMinX = Math.min(merged.minX, b.minX);
+                const candMinY = Math.min(merged.minY, b.minY);
+                const candMaxX = Math.max(merged.maxX, b.maxX);
+                const candMaxY = Math.max(merged.maxY, b.maxY);
+
+                const proseBlocking = stackedClose && (rec.segments || []).some(s =>
+                    s.isProse && s.text.length >= 16 &&
+                    s.maxX > candMinX + 8 && s.minX < candMaxX - 8 &&
+                    s.minY > Math.min(merged.maxY, b.maxY) - 4 && s.maxY < Math.max(merged.minY, b.minY) + 4
+                );
+                if (proseBlocking) continue;
+
+                b._mergedUsed = true;
+                merged.minX = candMinX;
+                merged.minY = candMinY;
+                merged.maxX = candMaxX;
+                merged.maxY = candMaxY;
+                changed = true;
+            }
+        }
+        return merged;
     }
 
     function mergeNearbySatellites(mainBox, allBoxes, rec) {
@@ -1150,7 +1276,6 @@
                 const candMaxX = Math.max(merged.maxX, b.maxX);
                 const candMaxY = Math.max(merged.maxY, b.maxY);
 
-                // Không gộp nếu chen giữa 2 khối có dòng văn xuôi dài chắn ngang
                 const proseBlocking = (rec.segments || []).some(s =>
                     s.isProse && s.text.length >= 16 &&
                     s.maxX > candMinX + 8 && s.minX < candMaxX - 8 &&
@@ -1176,6 +1301,8 @@
             hasAutoTable = false,
             claimedBoxes = []
         } = options;
+        if (!needsImg) return null;
+
         const rec = seg.rec;
         const isTextPdf = (rec.textItems || []).length >= 10;
 
@@ -1193,30 +1320,16 @@
         let boxes = vecBoxes;
         let usedPixel = false;
 
-        // CHẶN CẮT NHẦM CÔNG THỨC / PHÂN SỐ / ĐUÔI HÌNH CÂU TRÊN:
-        // Trên PDF có text chọn được, chỉ chạy quét pixel khi câu thực sự có dấu hiệu cần hình!
         if (boxes.length === 0 && (needsImg || !isTextPdf)) {
             boxes = detectPixelConnectedComponentsInSegment(seg, claimedBoxes);
             usedPixel = true;
         }
         if (!boxes || boxes.length === 0) return null;
 
-        // Nếu câu KHÔNG có từ khóa hình ảnh (needsImg === false), chỉ chấp nhận ảnh raster hoặc hình vector/bảng lớn thực sự rõ ràng
-        if (!needsImg) {
-            boxes = boxes.filter(b => {
-                const bw = b.maxX - b.minX;
-                const bh = b.maxY - b.minY;
-                if (b.isRaster) return bw >= 68 && bh >= 64;
-                if (isBoundedTableBox(b, rec)) return bw >= 135 && bh >= 48;
-                return bw >= 105 && bh >= 78;
-            });
-            if (boxes.length === 0) return null;
-        }
-
         const rasters = boxes.filter(b => b.isRaster);
         if (rasters.length > 0) {
-            rasters.sort((a, b) => ((b.maxX - b.minX) * (b.maxY - b.minY)) - ((a.maxX - a.minX) * (a.maxY - a.minY)));
-            return { seg, box: rasters[0], isMultiOption: false, usedPixel: false, score: 200 };
+            const combinedRaster = mergeCompanionRasters(rasters, seg);
+            return { seg, box: combinedRaster, isMultiOption: false, usedPixel: false, score: 200 };
         }
 
         if (looksLikeMultiOptionGraphs(boxes, seg)) {
@@ -1253,11 +1366,13 @@
             hasAutoTable = false,
             claimedByPageMap = {}
         } = options;
+        if (!needsImg || anchor.isSolutionLike) return null;
 
         const trySegmentList = (segList) => {
             let bestPick = null;
             for (let i = 0; i < segList.length; i++) {
                 const seg = segList[i];
+                if (seg.rec && seg.rec.isSolutionPage) continue;
                 const pageKey = `${anchor.pdfId}__p${seg.pageNum}`;
                 const claimedBoxes = claimedByPageMap[pageKey] || [];
                 const picked = chooseBestDiagramInSegment(seg, {
@@ -1291,7 +1406,7 @@
     }
 
     // =========================================================================
-    // ĐIỂM VÀO CHÍNH: CHẠY CẮT ẢNH TỰ ĐỘNG ĐA PDF (2 LƯỢT + KHÓA VÙNG ĐÃ CẮT)
+    // ĐIỂM VÀO CHÍNH: CHỈ CẮT ẢNH CHO CÂU THỰC SỰ CẦN ẢNH (KHÔNG CẮT NHẦM CÂU CHỮ)
     // =========================================================================
     function runSmartMultiPdfAutoExtract(params) {
         const { pdfDocs, examObj, parseQuestionAddressInfo, renderScale = 2.0 } = params;
@@ -1333,67 +1448,79 @@
             };
         });
 
-        // Lượt 1: Các câu thực sự cần hình ảnh (needsImg === true) ưu tiên nhận diện & khóa vùng trước
-        // Lượt 2: Các câu còn lại chỉ cắt nếu có hình/bảng lớn độc lập chưa bị câu nào sở hữu
-        [true, false].forEach(passNeedFlag => {
-            qInfos.forEach(info => {
-                if (info.needsImg !== passNeedFlag) return;
-                const { idx, addr, needsImg, hasAutoTable, match } = info;
+        qInfos.forEach(info => {
+            const { idx, addr, needsImg, hasAutoTable, match } = info;
 
-                if (!match || !match.anchor) {
-                    resultsByQIdx[idx] = { matched: false, needsImg };
-                    if (needsImg) {
-                        warningsByQIdx[idx] = `Không tìm thấy câu khớp nội dung trên ${pdfDocs.length} file PDF (Câu ${addr.cauNum || (idx + 1)}). Bấm "✂️ Khoanh tay" để chọn vùng thủ công.`;
-                    }
-                    return;
-                }
-
-                const anchor = match.anchor;
-                const cropRes = cropBestDiagramFromAnchor(anchor, {
-                    needsImg,
-                    hasAutoTable,
-                    claimedByPageMap
-                });
-
-                if (!cropRes) {
+            // Câu KHÔNG có hình: chỉ ghi vị trí trang PDF (nếu khớp) để tiện đối chiếu, tuyệt đối KHÔNG cắt ảnh
+            if (!needsImg) {
+                if (match && match.anchor) {
                     resultsByQIdx[idx] = {
                         matched: true,
                         cropped: false,
-                        needsImg,
-                        pdfId: anchor.pdfId,
-                        pdfIndex: anchor.pdfIndex,
-                        pdfName: anchor.pdfName,
-                        pageNum: anchor.pageNum,
-                        yTop: anchor.yTop,
-                        qNum: anchor.qNum,
+                        needsImg: false,
+                        pdfId: match.anchor.pdfId,
+                        pdfIndex: match.anchor.pdfIndex,
+                        pdfName: match.anchor.pdfName,
+                        pageNum: match.anchor.pageNum,
+                        yTop: match.anchor.yTop,
+                        qNum: match.anchor.qNum,
                         score: match.score
                     };
-                    if (needsImg) {
-                        warningsByQIdx[idx] = `Đã khớp [${anchor.pdfName} - Trang ${anchor.pageNum}] nhưng không phát hiện được khung hình vẽ (kể cả trang tiếp theo). Bấm vào để kiểm tra và khoanh tay.`;
-                    }
-                    return;
+                } else {
+                    resultsByQIdx[idx] = { matched: false, cropped: false, needsImg: false };
                 }
+                return;
+            }
 
-                registerClaim(anchor.pdfId, cropRes.pageNum, cropRes.rect, idx);
+            if (!match || !match.anchor) {
+                resultsByQIdx[idx] = { matched: false, needsImg: true };
+                warningsByQIdx[idx] = `Không tìm thấy câu khớp nội dung trên ${pdfDocs.length} file PDF (Câu ${addr.cauNum || (idx + 1)}). Bấm "✂️ Khoanh tay" để chọn vùng thủ công.`;
+                return;
+            }
 
+            const anchor = match.anchor;
+            const cropRes = cropBestDiagramFromAnchor(anchor, {
+                needsImg: true,
+                hasAutoTable,
+                claimedByPageMap
+            });
+
+            if (!cropRes) {
                 resultsByQIdx[idx] = {
                     matched: true,
-                    cropped: true,
-                    needsImg,
+                    cropped: false,
+                    needsImg: true,
                     pdfId: anchor.pdfId,
                     pdfIndex: anchor.pdfIndex,
                     pdfName: anchor.pdfName,
-                    anchorPageNum: anchor.pageNum,
-                    pageNum: cropRes.pageNum,
-                    isCrossPage: cropRes.isCrossPage,
-                    yTop: cropRes.rect.y,
-                    anchorYTop: anchor.yTop,
+                    pageNum: anchor.pageNum,
+                    yTop: anchor.yTop,
                     qNum: anchor.qNum,
-                    rect: cropRes.rect,
-                    rec: cropRes.rec,
                     score: match.score
                 };
-            });
+                warningsByQIdx[idx] = `Đã khớp [${anchor.pdfName} - Trang ${anchor.pageNum}] nhưng không phát hiện được khung hình vẽ. Bấm vào để kiểm tra và khoanh tay.`;
+                return;
+            }
+
+            registerClaim(anchor.pdfId, cropRes.pageNum, cropRes.rect, idx);
+
+            resultsByQIdx[idx] = {
+                matched: true,
+                cropped: true,
+                needsImg: true,
+                pdfId: anchor.pdfId,
+                pdfIndex: anchor.pdfIndex,
+                pdfName: anchor.pdfName,
+                anchorPageNum: anchor.pageNum,
+                pageNum: cropRes.pageNum,
+                isCrossPage: cropRes.isCrossPage,
+                yTop: cropRes.rect.y,
+                anchorYTop: anchor.yTop,
+                qNum: anchor.qNum,
+                rect: cropRes.rect,
+                rec: cropRes.rec,
+                score: match.score
+            };
         });
 
         return { resultsByQIdx, warningsByQIdx };
