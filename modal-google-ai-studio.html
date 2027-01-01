@@ -16,10 +16,10 @@
     <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="app-config.js" onerror="console.log('Dùng cấu hình nhúng sẵn')"></script>
-    <script src="auto-pdf-smart-engine.js?v=20270101_2" onerror="__onGaisScriptErr('auto-pdf-smart-engine.js')"></script>
-    <script src="xu-ly-google-ai-studio.js?v=20270101_2" onerror="__onGaisScriptErr('xu-ly-google-ai-studio.js')"></script>
-    <script src="bo-loc-va-cat-anh-de-thi.js?v=20270101_2" onerror="__onGaisScriptErr('bo-loc-va-cat-anh-de-thi.js')"></script>
-    <script src="chay-ai-chia-lo-va-tiep-tuc.js?v=20270101_2" onerror="__onGaisScriptErr('chay-ai-chia-lo-va-tiep-tuc.js')"></script>
+    <script src="auto-pdf-smart-engine.js?v=20270101_3" onerror="__onGaisScriptErr('auto-pdf-smart-engine.js')"></script>
+    <script src="xu-ly-google-ai-studio.js?v=20270101_3" onerror="__onGaisScriptErr('xu-ly-google-ai-studio.js')"></script>
+    <script src="bo-loc-va-cat-anh-de-thi.js?v=20270101_3" onerror="__onGaisScriptErr('bo-loc-va-cat-anh-de-thi.js')"></script>
+    <script src="chay-ai-chia-lo-va-tiep-tuc.js?v=20270101_3" onerror="__onGaisScriptErr('chay-ai-chia-lo-va-tiep-tuc.js')"></script>
     <script>
         window.MathJax = {
             tex: {
@@ -89,7 +89,7 @@
         .key-row.is-error-key { border-color: #fca5a5; background: #fef2f2; }
         .key-slot-tag { font-size: 11px; font-weight: 900; color: #0f172a; background: #e2e8f0; border-radius: 6px; padding: 3px 7px; min-width: 44px; text-align: center; }
         .key-slot-input { flex: 1; border: none; background: transparent; font-size: 12px; font-weight: 700; color: #0f172a; outline: none; min-width: 120px; padding: 3px 4px; }
-        .key-status-pill { font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: #e2e8f0; color: #475569; white-space: nowrap; max-width: 165px; overflow: hidden; text-overflow: ellipsis; }
+        .key-status-pill { font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: #e2e8f0; color: #475569; white-space: nowrap; max-width: 175px; overflow: hidden; text-overflow: ellipsis; }
         .key-status-pill.ok { background: #dcfce7; color: #15803d; }
         .key-status-pill.run { background: #dbeafe; color: #1d4ed8; }
         .key-status-pill.warn { background: #fef3c7; color: #b45309; }
@@ -296,7 +296,7 @@
 
     <div class="status-strip">
         <span id="status-global">⏳ Nhập 1–5 API Key (có thể để trống ô không dùng) ➔ Chọn file đề PDF/Word ➔ Bấm [⚡ Chạy AI song song &amp; Cắt ảnh]</span>
-        <span style="color:#94a3b8; font-size:11px;">Chạy xong dừng tại Soi 2 cột để thầy kiểm tra ảnh rồi mới Nạp Kho • File ngắn tự chia đều cho các Key!</span>
+        <span style="color:#94a3b8; font-size:11px;">Ưu tiên: 1. Hydrogen ➔ 2. Helium ➔ 3. 3.8 Flash • Tách Thinking: Đề trắng HIGH / Có giải LOW</span>
     </div>
 
     <div class="result-banner" id="result-banner"></div>
@@ -355,7 +355,7 @@
                     <input type="text" id="inp-custom-model" class="ai-input" style="max-width:190px;" placeholder="Hoặc gõ ID model..." onchange="onCustomModelChange(this.value)">
                 </div>
                 <div class="ai-field-row">
-                    <span class="ai-field-label">🧠 Thinking level:</span>
+                    <span class="ai-field-label">🧠 Thinking mặc định:</span>
                     <select id="sel-thinking-level" class="ai-select" onchange="onThinkingLevelChange(this.value)"></select>
                 </div>
                 <div id="api-key-status" style="font-size:11.5px; font-weight:700; color:#475569;">
@@ -391,7 +391,7 @@
         <div style="display:flex; flex-direction:column; gap:14px;">
             <div class="ai-card">
                 <div class="ai-card-title">
-                    <span>📂 3. Danh sách file đề, Chia luồng &amp; Chế độ gộp/tách</span>
+                    <span>📂 3. Danh sách file đề, Chia luồng &amp; Tách Thinking</span>
                     <div style="display:flex; gap:6px;">
                         <label class="btn btn-blue" style="padding:5px 10px; font-size:11.5px;">
                             ➕ Thêm PDF/Word <input type="file" id="in-add-exam-files" accept=".pdf,.docx" multiple hidden>
@@ -409,7 +409,7 @@
                 </div>
 
                 <div class="ai-file-list" id="ai-input-file-list">
-                    <div style="color:#64748b; font-size:12px; font-style:italic; padding:8px;">
+                    <div style="color:#64748b;font-size:12px;font-style:italic;padding:8px;">
                         Chưa chọn file đề nào. Bấm <b>[📄 Chọn file đề (PDF/Word)]</b> hoặc <b>[➕ Thêm PDF/Word]</b> (có thể nạp 1 hoặc nhiều đề cùng lúc).
                     </div>
                 </div>
@@ -452,12 +452,20 @@
                         </label>
                     </div>
                     <div class="ai-field-row">
-                        <label class="batch-chk-lbl" title="Nếu Model chính báo High demand / 429 / 503 sẽ tự chờ vài giây thử lại, vẫn lỗi thì tự đổi sang Model dự phòng hoặc chuyển lô sang Key khác còn khỏe">
+                        <span class="ai-field-label">🎯 Tách Thinking:</span>
+                        <select id="sel-thinking-strategy" class="ai-select" style="padding:4px 8px; font-size:11.5px;" onchange="saveBatchRunnerUiCfg()">
+                            <option value="auto">🤖 Tự động nhận diện từng lô (Đề trắng ➔ HIGH | Có lời giải ➔ LOW)</option>
+                            <option value="solve_high">🧠 File chỉ có đề trắng (AI tự giải ➔ giữ HIGH)</option>
+                            <option value="extract_low">⚡ File đã có sẵn lời giải chi tiết (chỉ bóc JSON ➔ hạ LOW siêu nhanh)</option>
+                        </select>
+                    </div>
+                    <div class="ai-field-row">
+                        <label class="batch-chk-lbl" title="Retry từ 5s trở lên giữ vững Hydrogen trước, chỉ khi quá tải lâu mới đổi sang Helium rồi 3.8 Flash">
                             <input type="checkbox" id="chk-auto-fallback" checked onchange="saveBatchRunnerUiCfg()">
-                            🛡️ Tự chờ, đổi Model dự phòng &amp; nhường Key khỏe khi quá tải
+                            🛡️ Chờ ≥5s giữ Model chính &amp; đổi dự phòng khi quá tải
                         </label>
                         <select id="sel-fallback-model" class="ai-select" style="min-width:170px; padding:4px 8px; font-size:11.5px;" onchange="saveBatchRunnerUiCfg()">
-                            <option value="auto">🔁 Tự xoay vòng thông minh (3.8 Flash ➔ Helium ➔ 4 Neon ➔ 3.5 Flash)</option>
+                            <option value="auto">🔁 Ưu tiên Toán: Hydrogen ➔ Helium ➔ 3.8 Flash</option>
                         </select>
                     </div>
                 </div>
@@ -600,10 +608,10 @@
 
         const FALLBACK_MODELS = [
             { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen (gemini-4-hydrogen — Nhanh, Chuẩn mới)" },
-            { id: "gemini-4-neon", label: "Gemini 4 Neon (gemini-4-neon — Giải Toán khó mạnh)" },
-            { id: "gemini-4-carbon", label: "Gemini 4 Carbon (gemini-4-carbon — Suy luận sâu)" },
             { id: "gemini-helium", label: "Gemini Helium (gemini-helium — Đa năng Free/Paid)" },
             { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash (gemini-3.8-flash — Nhanh)" },
+            { id: "gemini-4-neon", label: "Gemini 4 Neon (gemini-4-neon — Giải Toán khó mạnh)" },
+            { id: "gemini-4-carbon", label: "Gemini 4 Carbon (gemini-4-carbon — Suy luận sâu)" },
             { id: "gemini-3.5-flash", label: "Gemini 3.5 Flash (gemini-3.5-flash — Đọc đề ổn định)" },
             { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite (gemini-3.5-flash-lite — Tiết kiệm)" }
         ];
@@ -670,7 +678,7 @@
             buildOutputExamObj: (st) => st.examObj
         };
         const BR = window.AiStudioBatchRunner || {
-            getDefaultConfig: () => ({ enableChunking: true, evenSplitAcrossKeys: true, enablePageOverlap: true, outputMode: "merge", pdfPagesPerBatch: 5, wordQuestionsPerBatch: 20, autoRetryOnOverload: true, autoFallbackModel: true, preferredFallbackModel: "auto" }),
+            getDefaultConfig: () => ({ enableChunking: true, evenSplitAcrossKeys: true, enablePageOverlap: true, outputMode: "merge", thinkingStrategy: "auto", pdfPagesPerBatch: 5, wordQuestionsPerBatch: 20, autoRetryOnOverload: true, autoFallbackModel: true, preferredFallbackModel: "auto" }),
             saveConfig: () => {},
             loadDraftSnapshot: () => null,
             clearDraftSnapshot: () => {},
@@ -1048,7 +1056,7 @@
         }
 
         // =====================================================================
-        // CẤU HÌNH CHIA LÔ, CHẾ ĐỘ GỘP/TÁCH, FALLBACK MODEL & BẢN NHÁP
+        // CẤU HÌNH CHIA LÔ, TÁCH THINKING, GỘP/TÁCH, FALLBACK MODEL & BẢN NHÁP
         // =====================================================================
         function onOutputModeChange(mode) {
             const isSep = mode === "separate";
@@ -1065,6 +1073,8 @@
             document.getElementById("inp-pdf-chunk-pages").value = String(cfg.pdfPagesPerBatch || 5);
             document.getElementById("inp-word-chunk-qs").value = String(cfg.wordQuestionsPerBatch || 20);
             document.getElementById("chk-auto-fallback").checked = cfg.autoRetryOnOverload || cfg.autoFallbackModel;
+            const stratSel = document.getElementById("sel-thinking-strategy");
+            if (stratSel) stratSel.value = cfg.thinkingStrategy || "auto";
             const outMode = cfg.outputMode === "separate" ? "separate" : "merge";
             document.querySelectorAll('input[name="gais_output_mode"]').forEach(r => { r.checked = (r.value === outMode); });
             onOutputModeChange(outMode);
@@ -1074,8 +1084,10 @@
         function readBatchRunnerUiCfg() {
             const autoProt = document.getElementById("chk-auto-fallback").checked;
             const checkedRadio = document.querySelector('input[name="gais_output_mode"]:checked');
+            const stratEl = document.getElementById("sel-thinking-strategy");
             return {
                 outputMode: (checkedRadio && checkedRadio.value === "separate") ? "separate" : "merge",
+                thinkingStrategy: (stratEl && stratEl.value) ? stratEl.value : "auto",
                 evenSplitAcrossKeys: document.getElementById("chk-even-split-keys").checked,
                 enablePageOverlap: document.getElementById("chk-page-overlap").checked,
                 enableChunking: document.getElementById("chk-enable-chunking").checked,
@@ -1095,7 +1107,7 @@
             const sel = document.getElementById("sel-fallback-model");
             if (!sel) return;
             const cur = preferredVal || sel.value || "auto";
-            const opts = [`<option value="auto">🔁 Tự xoay vòng thông minh (3.8 Flash ➔ Helium ➔ 4 Neon ➔ 3.5 Flash)</option>`];
+            const opts = [`<option value="auto">🔁 Ưu tiên Toán: Hydrogen ➔ Helium ➔ 3.8 Flash</option>`];
             (list || []).forEach(m => {
                 opts.push(`<option value="${safeEscAttr(m.id)}">Ưu tiên đổi sang: ${safeEscHtml(m.label || m.id)}</option>`);
             });
@@ -1202,7 +1214,7 @@
             AI.saveThinkingLevel(val);
             const m = getCurrentModelId();
             const resolved = AI.normalizeThinkingLevelForModel(m, val);
-            setGlobalStatus(`🧠 Đã chọn Thinking level: ${val} (áp dụng cho ${m}: ${resolved || "Mặc định"})`);
+            setGlobalStatus(`🧠 Đã chọn Thinking mặc định: ${val} (áp dụng cho ${m}: ${resolved || "Mặc định"})`);
         }
         function onModelSelectChange(val) {
             AI.saveModel(val);
@@ -1606,7 +1618,7 @@
             });
             state.batchSession = session;
 
-            appendAiLog(`=== BẮT ĐẦU CHẠY SONG SONG (${activeKeys.length} Key • ${state.inputItems.length} file ➔ ${session.plan.length} lô • Chế độ: ${cfg.outputMode === "separate" ? "Tách riêng từng file" : "Gộp chung 1 đề"} • Model=${model} • Thinking=${thinkingLevel}) ===`);
+            appendAiLog(`=== BẮT ĐẦU CHẠY SONG SONG (${activeKeys.length} Key • ${state.inputItems.length} file ➔ ${session.plan.length} lô • Chế độ: ${cfg.outputMode === "separate" ? "Tách riêng từng file" : "Gộp chung 1 đề"} • Tách Thinking: ${cfg.thinkingStrategy} • Model=${model}) ===`);
             await runBatchSessionLoop(session);
         }
 
@@ -1630,6 +1642,7 @@
             session.currentModel = latestModel;
             session.primaryModel = latestModel;
             session.thinkingLevel = latestThinking;
+            session.thinkingStrategy = cfg.thinkingStrategy;
             session.promptText = document.getElementById("ta-prompt-content").value;
             session.extraNote = document.getElementById("inp-extra-note").value;
             session.autoRetryOnOverload = cfg.autoRetryOnOverload;
