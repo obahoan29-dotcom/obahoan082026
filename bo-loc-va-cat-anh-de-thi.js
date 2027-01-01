@@ -3,8 +3,8 @@
 // LÕI HIỂN THỊ FILE GỐC (PDF / WORD) + CẮT ẢNH TỰ ĐỘNG (PDF & WORD XML)
 // + LAZY RENDER PDF CHO FILE DÀI 100–300 TRANG (MỞ NHANH 1–2s, KHÔNG TRÀN RAM)
 // + TỰ CO VỪA BỀ NGANG CỘT PHẢI & THU PHÓNG ĐỘC LẬP KHÔNG LỆCH TỌA ĐỘ CẮT
-// + CHUẨN HÓA STATEMENTS & BẢO TOÀN LỜI GIẢI CHI TIẾT (isDetailedExplanationText)
-// + KHOANH TAY / COPY ẢNH WORD / DÁN CTRL+V / XÓA ẢNH
+// + ĐỐI CHIẾU SỐ CÂU PDF CỤC BỘ (PHÁT HIỆN THIẾU CÂU / CHẠY BÙ CHÍNH XÁC)
+// + GHÉP TRÙNG THÔNG MINH (KHÔNG BỎ SÓT LỜI GIẢI GỐC TỪ CÁC TRANG GIẢI)
 // + UP CLOUDINARY + GOOGLE DRIVE + XUẤT JSON/.JS + NẠP KHO / LỚP
 // =============================================================================
 
@@ -73,6 +73,14 @@
             .replace(/[\s\-–:;.,()]+/g, " ")
             .trim();
         return stripped.length >= 28;
+    }
+
+    function isSelfSolvedPrefix(raw) {
+        return /^\s*\(\s*Tự\s*giải/i.test(String(raw || ""));
+    }
+
+    function isOriginalSolutionPrefix(raw) {
+        return /^\s*\(\s*(?:Lời\s*giải\s*gốc|ĐA\s*gốc)/i.test(String(raw || ""));
     }
 
     // =========================================================================
@@ -283,34 +291,354 @@
     }
 
     // =========================================================================
+    // BỘ QUÉT PDF CỤC BỘ (0ms, ZERO TOKEN): LẬP DANH MỤC CÂU & ĐỐI CHIẾU THIẾU CÂU
+    // =========================================================================
+    function buildPdfTextLinesSimple(textItems) {
+        if (!Array.isArray(textItems) || !textItems.length) return [];
+        const items = textItems
+            .filter(it => it && String(it.str || "").trim() !== "" && Array.isArray(it.transform) && it.transform.length >= 6)
+            .map(it => ({
+                str: String(it.str),
+                x: Number(it.transform[4]) || 0,
+                y: Number(it.transform[5]) || 0
+            }));
+        items.sort((a, b) => {
+            if (Math.abs(b.y - a.y) > 4.5) return b.y - a.y;
+            return a.x - b.x;
+        });
+
+        const lines = [];
+        let curY = null;
+        let curArr = [];
+        items.forEach(it => {
+            if (curY === null || Math.abs(it.y - curY) <= 4.5) {
+                if (curY === null) curY = it.y;
+                curArr.push(it);
+            } else {
+                curArr.sort((a, b) => a.x - b.x);
+                const txt = curArr.map(t => t.str).join(" ").replace(/\s+/g, " ").trim();
+                if (txt) lines.push(txt);
+                curY = it.y;
+                curArr = [it];
+            }
+        });
+        if (curArr.length) {
+            curArr.sort((a, b) => a.x - b.x);
+            const txt = curArr.map(t => t.str).join(" ").replace(/\s+/g, " ").trim();
+            if (txt) lines.push(txt);
+        }
+        return lines;
+    }
+
+    function scanPdfQuestionInventory(pdfDoc, options = {}) {
+        const convertEssayToPart3 = options.convertEssayToPart3 !== false;
+        if (!pdfDoc || !Array.isArray(pdfDoc.pages) || !pdfDoc.pages.length) {
+            return { primaryItems: [], solutionRepeatPages: new Set(), pageMeta: {} };
+        }
+
+        const rawBlocks = [];
+        let sectionTypeHint = "essay"; // 'essay' | 'mc' | 'tf' | 'short'
+        let activeBlock = null;
+        const pageMeta = {};
+
+        for (let pIdx = 0; pIdx < pdfDoc.pages.length; pIdx++) {
+            const rec = pdfDoc.pages[pIdx];
+            if (!rec) continue;
+            const pNum = rec.pageNum;
+            const lines = (Array.isArray(rec.lines) && rec.lines.length)
+                ? rec.lines.map(l => String(l.text || "").trim()).filter(Boolean)
+                : buildPdfTextLinesSimple(rec.textItems);
+
+            const pageTxt = lines.join("\n");
+            const hasSolHeading = /(?:^|\n)\s*(?:@?\s*Lời\s*giải|Hướng\s*dẫn\s*giải)\b/i.test(pageTxt) || Boolean(rec.isSolutionPage);
+
+            pageMeta[pNum] = {
+                pageNum: pNum,
+                hasSolHeading,
+                cauStarts: [],
+                blockRefs: []
+            };
+
+            for (let lIdx = 0; lIdx < lines.length; lIdx++) {
+                const ln = lines[lIdx];
+                if (/(?:TRẮC NGHIỆM|PHẦN\s*I\b)/i.test(ln) && !/ĐÚNG\s*\/\s*SAI|ĐÚNG\s+SAI|MỆNH ĐỀ/i.test(ln)) {
+                    sectionTypeHint = "mc";
+                } else if (/(?:ĐÚNG\s*\/\s*SAI|MỆNH ĐỀ.*ĐÚNG|PHẦN\s*II\b|TRẮC NGHIỆM ĐÚNG SAI)/i.test(ln)) {
+                    sectionTypeHint = "tf";
+                } else if (/(?:PHẦN\s*III\b|TRẢ LỜI NGẮN)/i.test(ln)) {
+                    sectionTypeHint = "short";
+                } else if (/(?:DẠNG\s*\d+|TỰ LUẬN|PHẦN\s*IV\b)/i.test(ln)) {
+                    sectionTypeHint = "essay";
+                }
+
+                const qM = ln.match(/^\s*(?:Câu|Bài)\s*(\d+)\s*[:.)]/i);
+                if (qM) {
+                    const cauNum = parseInt(qM[1], 10);
+                    if (isFinite(cauNum) && cauNum > 0 && cauNum < 1000) {
+                        activeBlock = {
+                            pageNum: pNum,
+                            cauNum,
+                            sectionHint: sectionTypeHint,
+                            hasAbcdOpts: false,
+                            tfLetters: new Set(),
+                            hasSol: false,
+                            lines: [ln]
+                        };
+                        rawBlocks.push(activeBlock);
+                        pageMeta[pNum].cauStarts.push(cauNum);
+                        pageMeta[pNum].blockRefs.push(activeBlock);
+                    }
+                    continue;
+                }
+
+                if (activeBlock) {
+                    activeBlock.lines.push(ln);
+                    if (/^\s*Lời\s*giải\s*:?\s*$/i.test(ln) || /\bLời\s*giải\b/i.test(ln)) {
+                        activeBlock.hasSol = true;
+                    }
+                }
+            }
+        }
+
+        // Phân loại part cho từng block
+        rawBlocks.forEach(b => {
+            const joined = b.lines.join("\n");
+            const hasA = /(?:^|\s)A\./.test(joined);
+            const hasB = /(?:^|\s)B\./.test(joined);
+            const hasC = /(?:^|\s)C\./.test(joined);
+            const hasD = /(?:^|\s)D\./.test(joined);
+            const hasTfA = /(?:^|\s)a\)/.test(joined);
+            const hasTfB = /(?:^|\s)b\)/.test(joined);
+            const hasTfC = /(?:^|\s)c\)/.test(joined);
+            const hasTfD = /(?:^|\s)d\)/.test(joined);
+            const hasTfBox = /a\)\s*(?:Đúng|Sai)[\s\S]{0,60}b\)\s*(?:Đúng|Sai)/i.test(joined);
+
+            if ((hasTfA && hasTfB && hasTfC && hasTfD) || hasTfBox || b.sectionHint === "tf") {
+                b.part = 2;
+            } else if ((hasA && hasB && (hasC || hasD)) || b.sectionHint === "mc") {
+                b.part = 1;
+            } else if (b.sectionHint === "short") {
+                b.part = 3;
+            } else {
+                b.part = convertEssayToPart3 ? 3 : 4;
+            }
+        });
+
+        // Phân biệt Primary Question vs Solution-Repeat (bản giải lặp lại của cùng phần)
+        const seenWithoutSol = new Set();
+        const primaryKeySet = new Set();
+        const primaryItems = [];
+        const solutionRepeatPages = new Set();
+
+        rawBlocks.forEach(b => {
+            const key = `p${b.part}|c${b.cauNum}`;
+            if (!b.hasSol) {
+                seenWithoutSol.add(key);
+            }
+        });
+
+        rawBlocks.forEach(b => {
+            const key = `p${b.part}|c${b.cauNum}`;
+            // Nếu block có "Lời giải" VÀ cùng (part, cauNum) đã xuất hiện ở dạng đề trắng không lời giải trước đó -> đây là trang giải lặp lại
+            if (b.hasSol && seenWithoutSol.has(key) && primaryKeySet.has(key)) {
+                b.isSolutionRepeat = true;
+                solutionRepeatPages.add(b.pageNum);
+                return;
+            }
+            if (!primaryKeySet.has(key)) {
+                primaryKeySet.add(key);
+                b.isSolutionRepeat = false;
+                primaryItems.push({
+                    part: b.part,
+                    cauNum: b.cauNum,
+                    pageNum: b.pageNum,
+                    hasSol: b.hasSol
+                });
+            }
+        });
+
+        return { primaryItems, solutionRepeatPages, pageMeta, rawBlocks };
+    }
+
+    function detectMissingQuestionsInState(state, options = {}) {
+        const convertEssayToPart3 = options.convertEssayToPart3 !== false;
+        const pdfDocs = Array.isArray(state && state.pdfDocs) ? state.pdfDocs : [];
+        const examObj = state && state.examObj;
+        if (!pdfDocs.length || !examObj || !Array.isArray(examObj.questions)) {
+            return { totalExpected: 0, foundCount: 0, missingItems: [], missingRanges: [], isComplete: true };
+        }
+
+        const extractedByDoc = new Map();
+        const extractedGlobalKeys = new Set();
+
+        examObj.questions.forEach(q => {
+            const addr = parseQuestionAddressInfo(q, q.imageKey);
+            let p = getQuestionPartNum(q);
+            if (convertEssayToPart3 && p === 4) p = 3;
+            const cau = addr.cauNum !== null ? addr.cauNum : (q._cauNum !== undefined ? Number(q._cauNum) : null);
+            if (cau === null || !isFinite(cau)) return;
+
+            const noM = String(addr.noLabel || "").match(/(\d+)/);
+            const docIdx = noM ? (parseInt(noM[1], 10) - 1) : 0;
+            const k = `p${p}|c${cau}`;
+            extractedGlobalKeys.add(k);
+            if (!extractedByDoc.has(docIdx)) extractedByDoc.set(docIdx, new Set());
+            extractedByDoc.get(docIdx).add(k);
+        });
+
+        let totalExpected = 0;
+        let foundCount = 0;
+        const missingItems = [];
+
+        pdfDocs.forEach((doc, dIdx) => {
+            const inv = scanPdfQuestionInventory(doc, { convertEssayToPart3 });
+            const docSet = extractedByDoc.get(dIdx) || (pdfDocs.length === 1 ? extractedGlobalKeys : new Set());
+
+            inv.primaryItems.forEach(it => {
+                totalExpected++;
+                const k = `p${it.part}|c${it.cauNum}`;
+                if (docSet.has(k) || (pdfDocs.length === 1 && extractedGlobalKeys.has(k))) {
+                    foundCount++;
+                } else {
+                    missingItems.push({
+                        pdfId: doc.pdfId,
+                        pdfIndex: dIdx,
+                        sourceNo: dIdx + 1,
+                        fileName: doc.fileName,
+                        part: it.part,
+                        cauNum: it.cauNum,
+                        pageNum: it.pageNum
+                    });
+                }
+            });
+        });
+
+        // Gom các trang thiếu liền kề thành từng khoảng gọn (mỗi lô tối đa 2 trang)
+        const pagesByDoc = new Map();
+        missingItems.forEach(m => {
+            if (!pagesByDoc.has(m.pdfIndex)) pagesByDoc.set(m.pdfIndex, { doc: pdfDocs[m.pdfIndex], pages: new Set(), items: [] });
+            const bucket = pagesByDoc.get(m.pdfIndex);
+            bucket.pages.add(m.pageNum);
+            bucket.items.push(m);
+        });
+
+        const missingRanges = [];
+        pagesByDoc.forEach((bucket, dIdx) => {
+            const sortedPages = Array.from(bucket.pages).sort((a, b) => a - b);
+            let i = 0;
+            while (i < sortedPages.length) {
+                const startP = sortedPages[i];
+                let endP = startP;
+                // Gom tối đa 2 trang liên tiếp (hoặc cách nhau 1 trang) để AI xử lý cực chắc
+                while (i + 1 < sortedPages.length && sortedPages[i + 1] - startP <= 1) {
+                    i++;
+                    endP = sortedPages[i];
+                }
+                const causHere = bucket.items.filter(x => x.pageNum >= startP && x.pageNum <= endP).map(x => x.cauNum);
+                missingRanges.push({
+                    pdfId: bucket.doc.pdfId,
+                    pdfIndex: dIdx,
+                    sourceNo: dIdx + 1,
+                    fileName: bucket.doc.fileName,
+                    numPages: bucket.doc.numPages,
+                    coreStart: startP,
+                    coreEnd: endP,
+                    caus: causHere
+                });
+                i++;
+            }
+        });
+
+        return {
+            totalExpected,
+            foundCount,
+            missingItems,
+            missingRanges,
+            isComplete: totalExpected > 0 ? missingItems.length === 0 : true
+        };
+    }
+
+    // =========================================================================
     // GHÉP NHIỀU LÔ JSON SONG SONG & BẢO TOÀN LỜI GIẢI CHI TIẾT KHI CẬP NHẬT ĐÁP ÁN
     // =========================================================================
+    function stripExamCodeTagsForFingerprint(text) {
+        return String(text || "")
+            .replace(/\(\s*(?:MĐ|Mã(?:\s*đề)?|Đề)?\s*\d{2,4}(?:\s*[-–]\s*\d{4})?(?:\s*[-–]\s*Lần\s*\d+)?(?:\s*[-–]\s*Đợt\s*\d+)?\s*\)/gi, " ")
+            .replace(/^\s*(?:Câu|Bài)\s*\d+\s*[:.)]\s*/i, " ")
+            .trim();
+    }
+
     function buildQuestionFingerprint(q) {
         const addr = parseQuestionAddressInfo(q, q.imageKey);
         const p = getQuestionPartNum(q);
-        const normBody = stripEditorTags(addr.bodyText || "").toLowerCase().replace(/[^a-z0-9\u00c0-\u1ef9]/g, "").slice(0, 95);
+        const cleanedBody = stripExamCodeTagsForFingerprint(stripEditorTags(addr.bodyText || ""));
+        const normBody = cleanedBody.toLowerCase().replace(/[^a-z0-9\u00c0-\u1ef9]/g, "").slice(0, 95);
         const srcKey = (addr.noLabel && addr.cauNum !== null)
             ? `${addr.noLabel.toLowerCase()}|p${p}|c${addr.cauNum}|${normBody.slice(0, 32)}`
             : "";
-        return { srcKey, bodyKey: `p${p}|${normBody}` };
+        return { srcKey, bodyKey: `p${p}|${normBody}`, partCauKey: (addr.cauNum !== null) ? `${(addr.noLabel || "no1").toLowerCase()}|p${p}|c${addr.cauNum}` : "" };
+    }
+
+    function mergeDuplicateQuestionData(existingQ, incomingQ) {
+        if (!existingQ || !incomingQ) return false;
+        let changed = false;
+
+        // 1. Nâng cấp lời giải (ưu tiên lời giải gốc / lời giải chi tiết hơn tự giải hoặc rỗng)
+        const oldExp = String(existingQ.explanation || "").trim();
+        const newExp = String(incomingQ.explanation || "").trim();
+        if (newExp) {
+            const oldDet = isDetailedExplanationText(oldExp);
+            const newDet = isDetailedExplanationText(newExp);
+            const oldSelf = isSelfSolvedPrefix(oldExp);
+            const newOrig = isOriginalSolutionPrefix(newExp) || !isSelfSolvedPrefix(newExp);
+            if ((!oldExp) || (!oldDet && newDet) || (oldSelf && newDet && newOrig)) {
+                existingQ.explanation = newExp;
+                changed = true;
+            }
+        }
+
+        // 2. Bổ sung đáp án chuẩn từ bản giải (ưu tiên giữ nguyên văn câu từ bản đề)
+        const p = getQuestionPartNum(existingQ);
+        if (p === 1 && incomingQ.correct !== undefined && (existingQ.correct === undefined || existingQ.correct === null || isOriginalSolutionPrefix(newExp))) {
+            existingQ.correct = incomingQ.correct;
+            changed = true;
+        } else if (p === 2 && Array.isArray(incomingQ.statements) && incomingQ.statements.length > 0) {
+            const shouldUpgradeTf = !Array.isArray(existingQ.statements) || existingQ.statements.length === 0
+                || isOriginalSolutionPrefix(newExp) || (isDetailedExplanationText(newExp) && !isDetailedExplanationText(oldExp));
+            if (shouldUpgradeTf) {
+                existingQ.statements = mergeStatementsPreserveText(existingQ.statements, incomingQ.statements);
+                normalizeQuestionStatements(existingQ);
+                changed = true;
+            }
+        } else if ((p === 3 || p === 4) && incomingQ.correctAnswer !== undefined && String(incomingQ.correctAnswer).trim() !== "") {
+            if (!existingQ.correctAnswer || String(existingQ.correctAnswer).trim() === "" || isOriginalSolutionPrefix(newExp)) {
+                existingQ.correctAnswer = incomingQ.correctAnswer;
+                changed = true;
+            }
+        }
+
+        // 3. Nếu existingQ được lấy từ trang Lời giải trước, mà incomingQ đến từ trang Đề gốc (có needsImage / imageKey đẹp hơn), cập nhật metadata ảnh
+        if (!existingQ.needsImage && incomingQ.needsImage) {
+            existingQ.needsImage = true;
+            if (incomingQ.imageKey && !existingQ.imageKey) existingQ.imageKey = incomingQ.imageKey;
+            changed = true;
+        }
+
+        return changed;
     }
 
     function applyAnswerUpdatesToMaster(master, updates) {
         if (!master || !Array.isArray(master.questions) || !Array.isArray(updates) || updates.length === 0) return 0;
         let updated = 0;
-        const masterMaDe = String(master.maDe || "").trim();
 
         updates.forEach(upd => {
             if (!upd || typeof upd !== "object") return;
-            const updMaDe = upd.maDe !== undefined ? String(upd.maDe).trim() : (upd.made !== undefined ? String(upd.made).trim() : "");
-            if (updMaDe && masterMaDe && updMaDe !== masterMaDe) return;
 
             const targetId = upd.id !== undefined ? parseInt(upd.id, 10) : null;
             const targetCau = upd.cau !== undefined ? parseInt(upd.cau, 10) : null;
             const targetPart = upd.part !== undefined ? parseInt(upd.part, 10) : null;
             const targetNo = upd.no ? String(upd.no).toLowerCase().replace(/\s+/g, "") : "";
 
-            // Lọc theo nguồn No và Phần trước để tránh khớp nhầm giữa các Phần I/II/III
             const candidates = master.questions.filter(q => {
                 const addr = parseQuestionAddressInfo(q, q.imageKey);
                 const p = getQuestionPartNum(q);
@@ -319,7 +647,6 @@
                 return true;
             });
 
-            // Ưu tiên khớp đúng số câu gốc (addr.cauNum) trước khi fallback sang q.id
             let matchQ = null;
             if (targetCau !== null) {
                 matchQ = candidates.find(q => parseQuestionAddressInfo(q, q.imageKey).cauNum === targetCau) || null;
@@ -344,10 +671,11 @@
                 if (newExp) {
                     const newIsDetailed = isDetailedExplanationText(newExp);
                     const oldIsDetailed = isDetailedExplanationText(oldExp);
-                    if (newIsDetailed || !oldExp) {
-                        if (newIsDetailed || !oldIsDetailed) {
-                            matchQ.explanation = newExp;
-                        }
+                    const oldIsSelf = isSelfSolvedPrefix(oldExp);
+                    if (newIsDetailed && (!oldIsDetailed || oldIsSelf || isOriginalSolutionPrefix(newExp))) {
+                        matchQ.explanation = newExp;
+                    } else if (!oldExp && !oldIsDetailed) {
+                        matchQ.explanation = newExp;
                     }
                 }
                 updated++;
@@ -368,15 +696,16 @@
             if (chunkObj.title) master.title = chunkObj.title;
         }
 
-        const existingSrcSet = new Set();
-        const existingBodySet = new Set();
+        const existingSrcMap = new Map();
+        const existingBodyMap = new Map();
         master.questions.forEach(eq => {
             const fp = buildQuestionFingerprint(eq);
-            if (fp.srcKey) existingSrcSet.add(fp.srcKey);
-            if (fp.bodyKey.length >= 10) existingBodySet.add(fp.bodyKey);
+            if (fp.srcKey) existingSrcMap.set(fp.srcKey, eq);
+            if (fp.bodyKey.length >= 10) existingBodyMap.set(fp.bodyKey, eq);
         });
 
         let addedCount = 0;
+        let mergedDupCount = 0;
         const incomingQuestions = Array.isArray(chunkObj.questions) ? chunkObj.questions : [];
         const chunkImages = chunkObj.images && typeof chunkObj.images === "object" ? chunkObj.images : {};
 
@@ -389,10 +718,21 @@
                 if (batchMeta.sourceNo !== undefined) copy._sourceNo = batchMeta.sourceNo;
                 if (batchMeta.fileId) copy._sourceFileId = batchMeta.fileId;
             }
+            if (batchMeta && batchMeta.convertEssayToPart3 && getQuestionPartNum(copy) === 4) {
+                copy.part = 3;
+                copy.type = "short_answer";
+            }
             normalizeExamQuestionTables(copy);
 
             const fp = buildQuestionFingerprint(copy);
-            if ((fp.srcKey && existingSrcSet.has(fp.srcKey)) || (fp.bodyKey.length >= 10 && existingBodySet.has(fp.bodyKey))) {
+            const dupTarget = (fp.srcKey && existingSrcMap.get(fp.srcKey))
+                || (fp.bodyKey.length >= 10 && existingBodyMap.get(fp.bodyKey))
+                || null;
+
+            if (dupTarget) {
+                if (mergeDuplicateQuestionData(dupTarget, copy)) {
+                    mergedDupCount++;
+                }
                 return;
             }
 
@@ -417,8 +757,8 @@
 
             copy.id = master.questions.length + 1;
             master.questions.push(copy);
-            if (fp.srcKey) existingSrcSet.add(fp.srcKey);
-            if (fp.bodyKey.length >= 10) existingBodySet.add(fp.bodyKey);
+            if (fp.srcKey) existingSrcMap.set(fp.srcKey, copy);
+            if (fp.bodyKey.length >= 10) existingBodyMap.set(fp.bodyKey, copy);
             addedCount++;
         });
 
@@ -432,26 +772,43 @@
             ...(Array.isArray(chunkObj.answerUpdates) ? chunkObj.answerUpdates : []),
             ...(Array.isArray(extraAnswerUpdates) ? extraAnswerUpdates : [])
         ];
-        const updatedAnswers = applyAnswerUpdatesToMaster(master, combinedUpdates);
+        const updatedAnswers = applyAnswerUpdatesToMaster(master, combinedUpdates) + mergedDupCount;
 
         return { addedCount, updatedAnswers };
     }
 
-    function sortAndRenumberMergedQuestions(examObj) {
+    function sortAndRenumberMergedQuestions(examObj, options = {}) {
         if (!examObj || !Array.isArray(examObj.questions)) return examObj;
-        const indexed = examObj.questions.map((q, origIdx) => ({
-            q,
-            origIdx,
-            part: getQuestionPartNum(q),
-            batchOrder: (q._batchOrder !== undefined) ? Number(q._batchOrder) : origIdx,
-            inBatchOrder: (q._inBatchOrder !== undefined) ? Number(q._inBatchOrder) : origIdx
-        }));
+        const convertEssayToPart3 = options.convertEssayToPart3 !== false;
+
+        const indexed = examObj.questions.map((q, origIdx) => {
+            let p = getQuestionPartNum(q);
+            if (convertEssayToPart3 && p === 4) {
+                p = 3;
+                q.part = 3;
+                q.type = "short_answer";
+            }
+            const addr = parseQuestionAddressInfo(q, q.imageKey);
+            return {
+                q,
+                origIdx,
+                part: p,
+                sourceNo: (q._sourceNo !== undefined) ? Number(q._sourceNo) : 1,
+                cauNum: addr.cauNum !== null ? addr.cauNum : Number.MAX_SAFE_INTEGER,
+                batchOrder: (q._batchOrder !== undefined) ? Number(q._batchOrder) : origIdx,
+                inBatchOrder: (q._inBatchOrder !== undefined) ? Number(q._inBatchOrder) : origIdx
+            };
+        });
+
         indexed.sort((a, b) => {
             if (a.part !== b.part) return a.part - b.part;
+            if (a.sourceNo !== b.sourceNo) return a.sourceNo - b.sourceNo;
+            if (a.cauNum !== b.cauNum) return a.cauNum - b.cauNum;
             if (a.batchOrder !== b.batchOrder) return a.batchOrder - b.batchOrder;
             if (a.inBatchOrder !== b.inBatchOrder) return a.inBatchOrder - b.inBatchOrder;
             return a.origIdx - b.origIdx;
         });
+
         examObj.questions = indexed.map((item, idx) => {
             item.q.id = idx + 1;
             return item.q;
@@ -1120,6 +1477,8 @@
             delete copy._inBatchOrder;
             delete copy._sourceNo;
             delete copy._sourceFileId;
+            delete copy._cauNum;
+            delete copy._sourcePage;
             delete copy.wordMediaRefs;
             normalizeExamQuestionTables(copy);
             delete copy._hasAutoTable;
@@ -1200,6 +1559,8 @@
         normalizeExamQuestionTables,
         parseQuestionAddressInfo,
         getQuestionPartNum,
+        scanPdfQuestionInventory,
+        detectMissingQuestionsInState,
         applyAnswerUpdatesToMaster,
         mergeBatchResultIntoMaster,
         sortAndRenumberMergedQuestions,
