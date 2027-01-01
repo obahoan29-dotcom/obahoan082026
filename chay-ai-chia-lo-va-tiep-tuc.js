@@ -1,8 +1,9 @@
 // =============================================================================
 // FILE: chay-ai-chia-lo-va-tiep-tuc.js
 // BỘ CHẠY SONG SONG ĐA API KEY (1–5 KEY) CHO CẢ FILE DÀI & FILE NGẮN (6 TRANG)
-// + GỐI ĐẦU 1 TRANG PDF CHỐNG ĐỨT CÂU + CHẾ ĐỘ GỘP CHUNG HOẶC TÁCH RIÊNG TỪNG FILE
-// + PROMISE.ALLSETTLED WORKER POOL + NHƯỜNG LÔ CHO KEY KHỎE + TẠM DỪNG / TIẾP TỤC
+// + ƯU TIÊN CHỜ LÂU CHO MODEL CHÍNH (HYDROGEN / HIGH) ~83s (8s-15s-25s-35s)
+// + DỰ PHÒNG ƯU TIÊN MODEL GIẢI TOÁN MẠNH (NEON -> CARBON -> HELIUM -> FLASH)
+// + GỐI ĐẦU 1 TRANG PDF + CHẾ ĐỘ GỘP CHUNG HOẶC TÁCH RIÊNG + TẠM DỪNG / TIẾP TỤC
 // =============================================================================
 
 (function (global) {
@@ -10,15 +11,22 @@
 
     const LS_BATCH_CFG_KEY = "gais_batch_runner_cfg_v2";
     const LS_LAST_DRAFT_KEY = "gais_last_draft_exam_v1";
+
+    // Thứ tự dự phòng ưu tiên Model suy luận Toán mạnh trước rồi mới tới Flash
     const DEFAULT_FALLBACK_ORDER = [
-        "gemini-3.8-flash",
-        "gemini-helium",
         "gemini-4-neon",
-        "gemini-3.5-flash",
         "gemini-4-carbon",
+        "gemini-helium",
+        "gemini-3.8-flash",
+        "gemini-3.5-flash",
         "gemini-4-hydrogen",
         "gemini-3.5-flash-lite"
     ];
+
+    // Lịch chờ tăng dần cho Model chính (8s -> 15s -> 25s -> 35s = tổng ~83s kiên trì giữ Hydrogen/HIGH)
+    const PRIMARY_RETRY_DELAYS_MS = [8000, 15000, 25000, 35000];
+    // Lịch chờ cho Model dự phòng (5s -> 10s)
+    const FALLBACK_RETRY_DELAYS_MS = [5000, 10000];
 
     function getDefaultConfig() {
         try {
@@ -103,6 +111,7 @@
 
     function sleepAbortable(ms, signal) {
         return new Promise((resolve, reject) => {
+            if (ms <= 0) { resolve(); return; }
             if (signal && signal.aborted) {
                 const err = new Error("Aborted");
                 err.name = "AbortError";
@@ -121,6 +130,17 @@
             }
             if (signal) signal.addEventListener("abort", onAbort, { once: true });
         });
+    }
+
+    async function sleepWithCountdownAbortable(totalMs, signal, onTick) {
+        let remainingSec = Math.max(1, Math.ceil(totalMs / 1000));
+        while (remainingSec > 0) {
+            if (typeof onTick === "function") {
+                try { onTick(remainingSec); } catch (e) {}
+            }
+            await sleepAbortable(1000, signal);
+            remainingSec--;
+        }
     }
 
     function uint8ArrayToBase64(bytes) {
@@ -512,16 +532,22 @@
         return queue;
     }
 
+    // =========================================================================
+    // ƯU TIÊN TUYỆT ĐỐI MODEL CHÍNH (HYDROGEN + HIGH): CHỜ TỚI ~83s (4 NHỊP)
+    // CHỈ KHI QUÁ LÂU VẪN QUÁ TẢI MỚI CHUYỂN MODEL DỰ PHÒNG
+    // =========================================================================
     async function callSingleRequestWithFallback(session, keyObj, batch, parts, log, onProgress, onKeyStatus, activeWorkersGetter) {
         const AI = global.GoogleAiStudioEngine;
-        let activeModel = String(keyObj._currentModel || session.currentModel || session.primaryModel).replace(/^models\//, "");
+        const primaryModel = String(session.primaryModel || session.currentModel).replace(/^models\//, "");
+        let activeModel = primaryModel;
+        let isUsingPrimary = true;
+
         const fallbackQueue = session.autoFallbackModel
-            ? buildFallbackModelQueue(activeModel, session.preferredFallbackModel, session.availableModelIds)
+            ? buildFallbackModelQueue(primaryModel, session.preferredFallbackModel, session.availableModelIds)
             : [];
 
         let fallbackCursor = 0;
-        const maxSameModelRetries = session.autoRetryOnOverload ? 1 : 0;
-        let sameModelRetries = 0;
+        let retryIdxInCurrentModel = 0;
 
         while (true) {
             if (session.abortCtrl && session.abortCtrl.signal.aborted) {
@@ -531,7 +557,8 @@
             }
 
             const resolvedThinking = AI.normalizeThinkingLevelForModel(activeModel, session.thinkingLevel);
-            onKeyStatus(keyObj.slotIdx, "running", `⚡ Lô ${batch.batchIndex + 1} (${activeModel.replace("gemini-", "")})`);
+            const shortModel = activeModel.replace("gemini-", "");
+            onKeyStatus(keyObj.slotIdx, "running", `⚡ Lô ${batch.batchIndex + 1} (${shortModel})`);
             log(`🚀 [K${keyObj.slotIdx + 1} • Lô ${batch.batchIndex + 1}/${session.plan.length}] Gọi ${activeModel} (Thinking: ${resolvedThinking || "Mặc định"})...`);
 
             let announcedWriting = false;
@@ -546,11 +573,11 @@
                     onStreamChunk: (st) => {
                         if (st.phase === "writing" && !announcedWriting) {
                             announcedWriting = true;
-                            log(`📡 [K${keyObj.slotIdx + 1} • Lô ${batch.batchIndex + 1}] Đang nhận JSON...`);
+                            log(`📡 [K${keyObj.slotIdx + 1} • Lô ${batch.batchIndex + 1}] Đang nhận JSON từ ${activeModel}...`);
                         }
                         const laneText = st.phase === "writing"
                             ? `Lô ${batch.batchIndex + 1}: +${st.estQuestions} câu (${st.outTextLength.toLocaleString("vi-VN")} kt)`
-                            : `Lô ${batch.batchIndex + 1}: Đang nghĩ...`;
+                            : `Lô ${batch.batchIndex + 1} (${shortModel}): Đang suy nghĩ...`;
 
                         onKeyStatus(keyObj.slotIdx, "running", `⚡ Lô ${batch.batchIndex + 1} (~${st.estQuestions} câu)`);
                         onProgress({
@@ -567,7 +594,6 @@
                         });
                     }
                 });
-                keyObj._currentModel = activeModel;
                 return res;
             } catch (err) {
                 if (err && err.name === "AbortError") throw err;
@@ -579,22 +605,44 @@
                 const isOverload = AI.isTransientOverloadError(err);
                 if (!isOverload) throw err;
 
-                if (sameModelRetries < maxSameModelRetries) {
-                    sameModelRetries++;
-                    onKeyStatus(keyObj.slotIdx, "warn", "🟡 Đợi 2.5s...");
-                    log(`⚠️ [K${keyObj.slotIdx + 1} • Lô ${batch.batchIndex + 1}] ${activeModel} quá tải (${err.message}). Chờ 2.5s thử lại...`);
-                    await sleepAbortable(2500, session.abortCtrl ? session.abortCtrl.signal : undefined);
+                const schedule = session.autoRetryOnOverload
+                    ? (isUsingPrimary ? PRIMARY_RETRY_DELAYS_MS : FALLBACK_RETRY_DELAYS_MS)
+                    : [];
+
+                if (retryIdxInCurrentModel < schedule.length) {
+                    const waitMs = schedule[retryIdxInCurrentModel];
+                    const attemptNo = retryIdxInCurrentModel + 1;
+                    const maxAttempts = schedule.length;
+                    retryIdxInCurrentModel++;
+
+                    log(`⏳ [K${keyObj.slotIdx + 1} • Lô ${batch.batchIndex + 1}] ${activeModel} đang bận (${err.message}). Kiên nhẫn chờ ${Math.round(waitMs / 1000)}s để giữ độ chính xác giải Toán (lần ${attemptNo}/${maxAttempts})...`);
+
+                    await sleepWithCountdownAbortable(waitMs, session.abortCtrl ? session.abortCtrl.signal : undefined, (secLeft) => {
+                        onKeyStatus(keyObj.slotIdx, "warn", `⏳ ${shortModel} (${secLeft}s • ${attemptNo}/${maxAttempts})`);
+                        onProgress({
+                            status: "running",
+                            keySlotIdx: keyObj.slotIdx,
+                            laneText: `Lô ${batch.batchIndex + 1}: Chờ ${shortModel} ${secLeft}s (${attemptNo}/${maxAttempts})`,
+                            doneCount: session.plan.filter(b => b._status === "done").length,
+                            totalBatches: session.plan.length,
+                            questionCount: countTotalQuestionsInSession(session),
+                            label: batch.label,
+                            model: activeModel,
+                            activeWorkers: activeWorkersGetter(),
+                            hasNewData: false
+                        });
+                    });
                     continue;
                 }
 
                 if (session.autoFallbackModel && fallbackCursor < fallbackQueue.length) {
                     const nextModel = fallbackQueue[fallbackCursor++];
-                    sameModelRetries = 0;
+                    isUsingPrimary = (nextModel === primaryModel);
+                    retryIdxInCurrentModel = 0;
                     onKeyStatus(keyObj.slotIdx, "warn", `🔁 Đổi ${nextModel.replace("gemini-", "")}`);
-                    log(`🔁 [K${keyObj.slotIdx + 1}] Đổi sang Model dự phòng [${nextModel}] để xử lý tiếp Lô ${batch.batchIndex + 1}...`);
+                    log(`🔁 [K${keyObj.slotIdx + 1}] Đã kiên nhẫn chờ ${activeModel} hết 4 nhịp nhưng vẫn quá tải! Chuyển sang Model dự phòng [${nextModel}] để giải tiếp Lô ${batch.batchIndex + 1}...`);
                     activeModel = nextModel;
-                    keyObj._currentModel = nextModel;
-                    await sleepAbortable(600, session.abortCtrl ? session.abortCtrl.signal : undefined);
+                    await sleepAbortable(1000, session.abortCtrl ? session.abortCtrl.signal : undefined);
                     continue;
                 }
 
@@ -716,9 +764,14 @@
         let activeWorkersCount = 0;
         let fatalErrorMessages = [];
 
-        const runWorker = async (keyObj) => {
+        const runWorker = async (keyObj, workerOrderIdx) => {
             activeWorkersCount++;
             try {
+                // Giãn nhẹ 0.9s giữa các Key lúc khởi động để tránh dồn request cùng mili-giây
+                if (workerOrderIdx > 0) {
+                    await sleepAbortable(workerOrderIdx * 900, session.abortCtrl.signal);
+                }
+
                 while (pendingQueue.length > 0) {
                     if (session.abortCtrl.signal.aborted) break;
                     if (keyObj._dead) break;
@@ -749,6 +802,7 @@
                         const localBatchExam = { images: {}, questions: [] };
                         let contAttempt = 0;
                         let batchCompleted = false;
+                        let modelUsedForBatch = session.primaryModel;
 
                         while (!batchCompleted) {
                             const instruction = buildBatchInstructionText({
@@ -773,6 +827,7 @@
                                 onKeyStatus,
                                 () => activeWorkersCount
                             );
+                            modelUsedForBatch = genRes.model || session.primaryModel;
 
                             const parsed = AI.parseAiResponseWithSalvage(genRes.outText, genRes.finishReason);
                             if (!parsed.examObj) {
@@ -783,14 +838,12 @@
                                 session.footerComment = parsed.footerComment;
                             }
 
-                            // Lưu tạm để phục vụ continuation trong chính lô này
                             MC.mergeBatchResultIntoMaster(localBatchExam, parsed.examObj, [], {
                                 batchIndex: batch.batchIndex,
                                 sourceNo: batch.sourceNo,
                                 fileId: batch.fileId
                             });
 
-                            // Gom thẳng vào đề đích (gộp chung hoặc tách riêng)
                             const targetExam = getTargetExamObjForBatch(session, batch, parsed.examObj);
                             const updatesList = [
                                 ...(Array.isArray(parsed.examObj.answerUpdates) ? parsed.examObj.answerUpdates : []),
@@ -825,7 +878,7 @@
                                 }
                                 batchCompleted = true;
                             } else {
-                                log(`✅ [K${keyObj.slotIdx + 1}] Xong Lô ${bIdx + 1}/${session.plan.length}: +${mergeStats.addedCount} câu mới${mergeStats.updatedAnswers ? `, +${mergeStats.updatedAnswers} đáp án` : ""}.`);
+                                log(`✅ [K${keyObj.slotIdx + 1} • ${modelUsedForBatch}] Xong Lô ${bIdx + 1}/${session.plan.length}: +${mergeStats.addedCount} câu mới${mergeStats.updatedAnswers ? `, +${mergeStats.updatedAnswers} đáp án` : ""}.`);
                                 batchCompleted = true;
                             }
                         }
@@ -841,13 +894,13 @@
                             totalBatches: session.plan.length,
                             questionCount: countTotalQuestionsInSession(session),
                             label: batch.label,
-                            model: keyObj._currentModel || session.currentModel,
+                            model: modelUsedForBatch,
                             activeWorkers: activeWorkersCount,
                             hasNewData: true
                         });
 
                         if (pendingQueue.length > 0) {
-                            await sleepAbortable(800, session.abortCtrl.signal);
+                            await sleepAbortable(1000, session.abortCtrl.signal);
                         }
                     } catch (batchErr) {
                         if (batchErr && batchErr.name === "AbortError") {
@@ -873,7 +926,6 @@
                             break;
                         }
 
-                        // Lỗi parse hoặc lỗi khác: nhường cho Key khác thử 1 lần nữa nếu chưa vượt 2 lần
                         if (batch._retryFailCount < 2 && session.apiKeys.filter(k => !k._dead).length > 1) {
                             batch._status = "pending";
                             pendingQueue.push(bIdx);
@@ -898,10 +950,8 @@
                 .filter(k => !k._dead)
                 .slice(0, Math.max(1, pendingQueue.length));
 
-            await Promise.allSettled(workersToLaunch.map(k => runWorker(k)));
+            await Promise.allSettled(workersToLaunch.map((k, idx) => runWorker(k, idx)));
 
-            // Áp dụng lại toàn bộ answerUpdates sau khi tất cả các luồng đã gộp câu hỏi xong
-            // (tránh trường hợp lô Bảng đáp án ở cuối file chạy xong trước các lô Câu hỏi ở đầu file)
             if (session.outputMode === "separate") {
                 Object.keys(session.separateExamMap).forEach((fid) => {
                     const ex = session.separateExamMap[fid];
@@ -931,7 +981,7 @@
                     totalBatches: session.plan.length,
                     questionCount: countTotalQuestionsInSession(session),
                     label: "Đã tạm dừng an toàn",
-                    model: session.currentModel,
+                    model: session.primaryModel,
                     activeWorkers: 0,
                     hasNewData: true
                 });
@@ -949,7 +999,7 @@
                     totalBatches: session.plan.length,
                     questionCount: countTotalQuestionsInSession(session),
                     label: `Dừng lỗi (${unfinished.length} lô còn lại)`,
-                    model: session.currentModel,
+                    model: session.primaryModel,
                     activeWorkers: 0,
                     hasNewData: true
                 });
@@ -963,7 +1013,7 @@
                 totalBatches: session.plan.length,
                 questionCount: countTotalQuestionsInSession(session),
                 label: "Hoàn tất tất cả các lô",
-                model: session.currentModel,
+                model: session.primaryModel,
                 activeWorkers: 0,
                 hasNewData: true
             });
