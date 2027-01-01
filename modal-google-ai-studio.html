@@ -17,9 +17,9 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="app-config.js" onerror="console.log('Dùng cấu hình nhúng sẵn')"></script>
     <script src="auto-pdf-smart-engine.js?v=20270101_3" onerror="__onGaisScriptErr('auto-pdf-smart-engine.js')"></script>
-    <script src="xu-ly-google-ai-studio.js?v=20270101_3" onerror="__onGaisScriptErr('xu-ly-google-ai-studio.js')"></script>
-    <script src="bo-loc-va-cat-anh-de-thi.js?v=20270101_5" onerror="__onGaisScriptErr('bo-loc-va-cat-anh-de-thi.js')"></script>
-    <script src="chay-ai-chia-lo-va-tiep-tuc.js?v=20270101_3" onerror="__onGaisScriptErr('chay-ai-chia-lo-va-tiep-tuc.js')"></script>
+    <script src="xu-ly-google-ai-studio.js?v=20270102_1" onerror="__onGaisScriptErr('xu-ly-google-ai-studio.js')"></script>
+    <script src="bo-loc-va-cat-anh-de-thi.js?v=20270102_1" onerror="__onGaisScriptErr('bo-loc-va-cat-anh-de-thi.js')"></script>
+    <script src="chay-ai-chia-lo-va-tiep-tuc.js?v=20270102_1" onerror="__onGaisScriptErr('chay-ai-chia-lo-va-tiep-tuc.js')"></script>
     <script>
         window.MathJax = {
             tex: {
@@ -179,7 +179,7 @@
         .qbank-opt-circle { width: 18px; height: 18px; border-radius: 50%; background: #e2e8f0; color: #334155; font-size: 10px; font-weight: 900; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
         .qbank-opt-item.is-correct .qbank-opt-circle { background: #16a34a; color: #fff; }
         .qbank-tf-box { margin: 5px 0; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 5px 7px; display: flex; flex-direction: column; gap: 3px; }
-        .qbank-tf-row { font-size: 11.5px; display: flex; justify-content: space-between; gap: 8px; }
+        .qbank-tf-row { font-size: 11.5px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
         .qbank-short-box { margin: 5px 0; font-size: 11.5px; font-weight: 800; color: #0d9488; background: #f0fdfa; padding: 4px 7px; border-radius: 6px; border: 1px solid #99f6e4; }
         .qbank-explain-box { font-size: 11px; color: #78350f; background: #fffbeb; padding: 4px 7px; border-radius: 6px; border-left: 3px solid #f59e0b; margin-top: 5px; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
         .slot-missing-alert { margin-top: 6px; padding: 7px 9px; border-radius: 8px; background: #fee2e2; border: 1.5px solid #ef4444; color: #991b1b; font-size: 11.5px; font-weight: 800; display: flex; flex-direction: column; gap: 5px; }
@@ -196,6 +196,9 @@
         .mini-btn.is-fix { background: #ffedd5; color: #c2410c; border-color: #fb923c; }
         .mini-btn.is-del { background: #fef2f2; color: #dc2626; border-color: #fca5a5; }
         .mini-btn.is-del-muted { background: #f8fafc; color: #64748b; border-color: #cbd5e1; }
+        .pdf-gap-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; flex-wrap: wrap; }
+        .pdf-gap-pill.ok { background: #dcfce7; color: #15803d; border: 1px solid #86efac; }
+        .pdf-gap-pill.warn { background: #fef3c7; color: #b45309; border: 1px solid #f59e0b; }
 
         .qb-table-scroll { width: 100%; overflow-x: auto; margin: 6px 0; text-align: center; white-space: normal; }
         table.qb-data-table { border-collapse: collapse; margin: 0 auto; background: #ffffff; font-size: 11px; line-height: 1.3; max-width: 100%; white-space: normal; }
@@ -265,6 +268,9 @@
         </button>
         <button type="button" class="btn btn-ai-resume" id="btn-resume-ai" onclick="handleResumeAiGenerate()" disabled title="Chạy tiếp tục các lô còn lại (khi tạm dừng, đổi model hoặc có key gặp lỗi)">
             ▶️ Tiếp tục
+        </button>
+        <button type="button" class="btn btn-orange" id="btn-catchup-missing" onclick="handleRunMissingCatchUp()" style="display:none;" title="Chạy bù riêng các trang bị thiếu câu so với file PDF gốc">
+            🔁 Chạy bù câu thiếu
         </button>
         <button type="button" class="btn btn-red" id="btn-stop-ai" onclick="handleStopAiGenerate()" style="display:none;" title="Tạm dừng an toàn, giữ nguyên các lô đã xong để ấn Tiếp tục sau">
             ⏸️ Tạm dừng AI
@@ -448,6 +454,12 @@
                 </div>
 
                 <div class="batch-cfg-box">
+                    <div class="ai-field-row" style="justify-content:space-between;">
+                        <label class="batch-chk-lbl" title="Mọi câu Tự luận / Dạng bài (ngoài A/B/C/D và Đúng/Sai) được tự động quy đổi sang Phần III điền đáp án ngắn chuẩn">
+                            <input type="checkbox" id="chk-convert-essay-p3" checked onchange="saveBatchRunnerUiCfg()">
+                            🔢 Tự luận / Dạng bài ➔ chuyển chuẩn Phần III (Trả lời ngắn)
+                        </label>
+                    </div>
                     <div class="ai-field-row" style="justify-content:space-between;">
                         <label class="batch-chk-lbl" title="Ví dụ đề ngắn chỉ 6 trang ~30 câu nhưng thầy nhập 5 Key thì hệ thống tự chia thành 5 phần chạy đồng loạt trên 5 Key!">
                             <input type="checkbox" id="chk-even-split-keys" checked onchange="saveBatchRunnerUiCfg()">
@@ -730,6 +742,7 @@
             getQuestionSlotKey: (q, idx) => (q && q.imageKey) || ("slot_q_" + (idx + 1)),
             getQuestionPartNum: (q) => (q && q.part) || 1,
             parseQuestionAddressInfo: (q) => ({ addressText: "", bodyText: (q && q.question) || "" }),
+            detectMissingQuestionsInState: () => ({ totalExpected: 0, foundCount: 0, missingItems: [], missingRanges: [], isComplete: true }),
             runAutoExtractImagesOnState: () => ({ matchedCount: 0, warningCount: 0 }),
             buildOutputExamObj: (st) => st.examObj,
             applyAllPdfPagesDisplayScale: () => {},
@@ -737,10 +750,11 @@
             preparePdfPagesForAutoCrop: async () => {}
         };
         const BR = window.AiStudioBatchRunner || {
-            getDefaultConfig: () => ({ enableChunking: true, evenSplitAcrossKeys: true, enablePageOverlap: true, outputMode: "merge", thinkingStrategy: "auto", pdfPagesPerBatch: 5, wordQuestionsPerBatch: 20, autoRetryOnOverload: true, autoFallbackModel: true, preferredFallbackModel: "auto" }),
+            getDefaultConfig: () => ({ enableChunking: true, convertEssayToPart3: true, evenSplitAcrossKeys: true, enablePageOverlap: true, outputMode: "merge", thinkingStrategy: "auto", pdfPagesPerBatch: 5, wordQuestionsPerBatch: 20, autoRetryOnOverload: true, autoFallbackModel: true, preferredFallbackModel: "auto" }),
             saveConfig: () => {},
             loadDraftSnapshot: () => null,
             clearDraftSnapshot: () => {},
+            createCatchUpBatchesForSession: () => 0,
             canResumeSession: () => false,
             createSession: async () => { throw new Error("Thiếu module chay-ai-chia-lo-va-tiep-tuc.js!"); },
             executeSession: async () => { throw new Error("Thiếu module chay-ai-chia-lo-va-tiep-tuc.js!"); }
@@ -782,7 +796,8 @@
             rightFitWidth: loadSavedFitBool(),
             _slotsRenderToken: 0,
             _laneStatusMap: {},
-            _syncingPdfPromise: null
+            _syncingPdfPromise: null,
+            _lastGapReport: null
         };
 
         let activeCropDrag = null;
@@ -1417,6 +1432,8 @@
 
         function loadBatchRunnerUiCfg() {
             const cfg = BR.getDefaultConfig();
+            const essayChk = document.getElementById("chk-convert-essay-p3");
+            if (essayChk) essayChk.checked = cfg.convertEssayToPart3 !== false;
             document.getElementById("chk-even-split-keys").checked = cfg.evenSplitAcrossKeys !== false;
             document.getElementById("chk-enable-chunking").checked = cfg.enableChunking !== false;
             document.getElementById("chk-page-overlap").checked = cfg.enablePageOverlap !== false;
@@ -1435,9 +1452,11 @@
             const autoProt = document.getElementById("chk-auto-fallback").checked;
             const checkedRadio = document.querySelector('input[name="gais_output_mode"]:checked');
             const stratEl = document.getElementById("sel-thinking-strategy");
+            const essayEl = document.getElementById("chk-convert-essay-p3");
             return {
                 outputMode: (checkedRadio && checkedRadio.value === "separate") ? "separate" : "merge",
                 thinkingStrategy: (stratEl && stratEl.value) ? stratEl.value : "auto",
+                convertEssayToPart3: essayEl ? essayEl.checked : true,
                 evenSplitAcrossKeys: document.getElementById("chk-even-split-keys").checked,
                 enablePageOverlap: document.getElementById("chk-page-overlap").checked,
                 enableChunking: document.getElementById("chk-enable-chunking").checked,
@@ -1692,6 +1711,7 @@
                     }
                 }
                 state.batchSession = null;
+                state._lastGapReport = null;
                 renderInputFilesList();
                 renderRightViewerControls();
                 applyRightZoom();
@@ -1730,7 +1750,12 @@
                 let metaTag = "";
                 if (it.kind === "pdf") {
                     const doc = state.pdfDocs.find(d => d.pdfId === it.pdfId || (d.fileName === it.file.name && d.fileSize === it.file.size));
-                    if (doc) metaTag = ` • ${doc.numPages} trang`;
+                    if (doc) {
+                        const cfg = readBatchRunnerUiCfg();
+                        const inv = MC.scanPdfQuestionInventory ? MC.scanPdfQuestionInventory(doc, { convertEssayToPart3: cfg.convertEssayToPart3 }) : null;
+                        const cntTxt = (inv && inv.primaryItems.length) ? ` • ~${inv.primaryItems.length} câu độc lập` : "";
+                        metaTag = ` • ${doc.numPages} trang${cntTxt}`;
+                    }
                 } else if (it.docxPayload) {
                     const mCnt = (it.docxPayload.mediaList || []).length;
                     metaTag = ` • ${mCnt} ảnh nhúng`;
@@ -1759,6 +1784,7 @@
                 document.querySelectorAll(`.word-paper-wrap[data-docx-name="${CSS.escape(item.file.name)}"]`).forEach(el => el.remove());
             }
             state.batchSession = null;
+            state._lastGapReport = null;
             if (!state.inputItems.length) clearAllInputFiles();
             else { renderInputFilesList(); renderRightViewerControls(); applyRightZoom(); checkReadyButtons(); }
         }
@@ -1766,6 +1792,7 @@
         function clearAllInputFiles() {
             state.inputItems = [];
             state.batchSession = null;
+            state._lastGapReport = null;
             state.pdfDocs.forEach(d => {
                 if (d._observer && d._observer.disconnect) d._observer.disconnect();
                 if (d.cardEl) d.cardEl.remove();
@@ -1787,6 +1814,85 @@
         document.getElementById("in-add-exam-files").addEventListener("change", async (e) => {
             if (e.target.files && e.target.files.length) { await addExamInputFiles(e.target.files); e.target.value = ""; }
         });
+
+        // =====================================================================
+        // ĐỐI CHIẾU SỐ CÂU PDF & CHẠY BÙ CÂU THIẾU
+        // =====================================================================
+        function computeGapReportForCurrentSlot() {
+            if (!state.pdfDocs.length || !state.examObj || !MC.detectMissingQuestionsInState) {
+                state._lastGapReport = null;
+                return null;
+            }
+            const cfg = readBatchRunnerUiCfg();
+            let targetDocs = state.pdfDocs;
+            if (state.examSlots.length > 1) {
+                const slot = state.examSlots[state.activeExamSlotIdx];
+                if (slot && slot.kind === "pdf") {
+                    const matched = state.pdfDocs.filter(d => (slot.pdfId && d.pdfId === slot.pdfId) || d.fileName === slot.fileName);
+                    if (matched.length) targetDocs = matched;
+                } else {
+                    state._lastGapReport = null;
+                    return null;
+                }
+            }
+            const rep = MC.detectMissingQuestionsInState({ pdfDocs: targetDocs, examObj: state.examObj }, { convertEssayToPart3: cfg.convertEssayToPart3 });
+            state._lastGapReport = rep;
+            return rep;
+        }
+
+        async function handleRunMissingCatchUp() {
+            if (state.isBusy) return;
+            const rep = computeGapReportForCurrentSlot();
+            if (!rep || rep.isComplete || !rep.missingRanges.length) {
+                alert("✅ Bộ câu hỏi hiện tại đã khớp đủ số câu trong file PDF gốc!");
+                return;
+            }
+
+            const allKeys = readFiveKeyInputs();
+            AI.saveApiKeys(allKeys);
+            const activeKeys = AI.getActiveApiKeys();
+            if (!activeKeys.length) { alert("⚠️ Vui lòng nhập ít nhất 1 API Key ở tab [🤖 Bảng chạy AI]!"); return; }
+
+            const cfg = readBatchRunnerUiCfg();
+            if (!state.batchSession) {
+                state.batchSession = await BR.createSession({
+                    apiKeys: activeKeys,
+                    model: getCurrentModelId(),
+                    thinkingLevel: getCurrentThinkingLevel(),
+                    promptText: document.getElementById("ta-prompt-content").value,
+                    extraNote: document.getElementById("inp-extra-note").value,
+                    inputItems: state.inputItems,
+                    state,
+                    cfg,
+                    availableModelIds: state.availableModelIds
+                });
+                state.batchSession.plan.forEach(b => { b._status = "done"; });
+                if (cfg.outputMode === "separate") {
+                    state.examSlots.forEach(sl => {
+                        if (sl.examObj) state.batchSession.separateExamMap[sl.fileId] = sl.examObj;
+                    });
+                } else if (state.examObj) {
+                    state.batchSession.masterExamObj = state.examObj;
+                }
+            }
+
+            const session = state.batchSession;
+            session.apiKeys = activeKeys.map(k => ({ ...k, _dead: false }));
+            session.currentModel = getCurrentModelId();
+            session.primaryModel = getCurrentModelId();
+            session.thinkingLevel = getCurrentThinkingLevel();
+            session.thinkingStrategy = cfg.thinkingStrategy;
+            session.convertEssayToPart3 = cfg.convertEssayToPart3;
+            session._didAutoCatchUp = true;
+
+            const added = BR.createCatchUpBatchesForSession(session, rep.missingRanges, state);
+            if (!added) {
+                alert("⚠️ Không xác định được dải trang PDF cần chạy bù.");
+                return;
+            }
+            appendAiLog(`=== 🔁 CHẠY BÙ ${rep.missingItems.length} CÂU THIẾU (${added} lô 2 trang: ${rep.missingRanges.map(r => `tr.${r.coreStart}–${r.coreEnd}`).join(", ")}) ===`);
+            await runBatchSessionLoop(session);
+        }
 
         // =====================================================================
         // CHẠY SONG SONG 5 API KEY + TỰ CẮT ẢNH + DỪNG TẠI BƯỚC CHỜ DUYỆT (SOI)
@@ -1904,11 +2010,15 @@
                         switchWorkspaceView("soi");
                         const totalQ = state.examSlots.reduce((sum, s) => sum + (s.examObj && s.examObj.questions ? s.examObj.questions.length : 0), 0);
                         const totalImg = state.examSlots.reduce((sum, s) => sum + Object.keys(s.croppedBase64Map || {}).length, 0);
+                        const rep = computeGapReportForCurrentSlot();
+                        const gapWarn = (rep && !rep.isComplete)
+                            ? ` • ⚠️ Còn thiếu ${rep.missingItems.length} câu PDF (bấm [🔁 Chạy bù câu thiếu])`
+                            : (rep && rep.totalExpected ? ` • ✅ Đủ ${rep.foundCount}/${rep.totalExpected} câu PDF` : "");
                         const modeMsg = session.outputMode === "separate"
-                            ? `${state.examSlots.length} đề tách riêng (${totalQ} câu • ${totalImg} ảnh)`
-                            : `${totalQ} câu • ${totalImg} ảnh`;
+                            ? `${state.examSlots.length} đề tách riêng (${totalQ} câu • ${totalImg} ảnh${gapWarn})`
+                            : `${totalQ} câu • ${totalImg} ảnh${gapWarn}`;
                         setGlobalStatus(`✅ Xong ${modeMsg}! Đang dừng ở Soi 2 cột để thầy kiểm tra ảnh trước khi bấm [☁️ Up Cloudinary+Drive] và [🚀 Nạp vào Kho-Lớp].`);
-                        showResultBanner(`<span>✅ <b>Đã chạy xong &amp; tự động cắt ảnh (${safeEscHtml(modeMsg)})!</b> Mời thầy soi lại 1 lượt, chỉnh/dán lại ảnh nếu muốn rồi bấm <b>[🚀 Nạp vào Kho-Lớp]</b>.</span>`, false);
+                        showResultBanner(`<span>✅ <b>Đã chạy xong &amp; tự động cắt ảnh (${safeEscHtml(modeMsg)})!</b> Mời thầy soi lại 1 lượt, chỉnh/dán lại ảnh nếu muốn rồi bấm <b>[🚀 Nạp vào Kho-Lớp]</b>.</span>`, Boolean(rep && !rep.isComplete));
                     } else if (res.paused) {
                         await syncSessionExamsToSlots(session, true);
                         const rem = session.plan.filter(b => b._status !== "done").length;
@@ -1971,6 +2081,7 @@
             state.dismissedWarnKeys.clear();
             state.dismissedMismatchKeys.clear();
             state.activeKey = null;
+            state._lastGapReport = null;
 
             const session = await BR.createSession({
                 apiKeys: activeKeys,
@@ -1985,7 +2096,7 @@
             });
             state.batchSession = session;
 
-            appendAiLog(`=== BẮT ĐẦU CHẠY SONG SONG (${activeKeys.length} Key • ${state.inputItems.length} file ➔ ${session.plan.length} lô • Chế độ: ${cfg.outputMode === "separate" ? "Tách riêng từng file" : "Gộp chung 1 đề"} • Tách Thinking: ${cfg.thinkingStrategy} • Model=${model}) ===`);
+            appendAiLog(`=== BẮT ĐẦU CHẠY SONG SONG (${activeKeys.length} Key • ${state.inputItems.length} file ➔ ${session.plan.length} lô • Tự luận➔P3: ${cfg.convertEssayToPart3 ? "BẬT" : "TẮT"} • Chế độ: ${cfg.outputMode === "separate" ? "Tách riêng từng file" : "Gộp chung 1 đề"} • Tách Thinking: ${cfg.thinkingStrategy} • Model=${model}) ===`);
             await runBatchSessionLoop(session);
         }
 
@@ -2010,6 +2121,7 @@
             session.primaryModel = latestModel;
             session.thinkingLevel = latestThinking;
             session.thinkingStrategy = cfg.thinkingStrategy;
+            session.convertEssayToPart3 = cfg.convertEssayToPart3;
             session.promptText = document.getElementById("ta-prompt-content").value;
             session.extraNote = document.getElementById("inp-extra-note").value;
             session.autoRetryOnOverload = cfg.autoRetryOnOverload;
@@ -2529,7 +2641,7 @@
         }
 
         // =====================================================================
-        // RENDER THẺ CÂU HỎI CỘT TRÁI + NÚT XÓA HÌNH
+        // RENDER THẺ CÂU HỎI CỘT TRÁI + NÚT XÓA HÌNH + TRẠNG THÁI ĐỐI CHIẾU PDF
         // =====================================================================
         function checkReadyButtons() {
             const hasEx = Boolean(state.examObj && Array.isArray(state.examObj.questions)) || state.examSlots.some(s => s.examObj && Array.isArray(s.examObj.questions));
@@ -2561,6 +2673,18 @@
             if (btnResCard) {
                 btnResCard.disabled = state.isBusy || !resumable;
                 btnResCard.textContent = resumable ? `▶️ Tiếp tục (còn ${rem}/${totalL} lô)` : "▶️ Tiếp tục chạy";
+            }
+
+            const btnCatch = document.getElementById("btn-catchup-missing");
+            if (btnCatch) {
+                const rep = computeGapReportForCurrentSlot();
+                if (rep && !rep.isComplete && rep.missingItems.length > 0 && hasEx) {
+                    btnCatch.style.display = "inline-flex";
+                    btnCatch.disabled = state.isBusy;
+                    btnCatch.textContent = `🔁 Chạy bù ${rep.missingItems.length} câu thiếu`;
+                } else {
+                    btnCatch.style.display = "none";
+                }
             }
         }
 
@@ -2751,8 +2875,19 @@
                 state.sidebarFilterMode = "all";
             }
 
+            const gapRep = computeGapReportForCurrentSlot();
+            let gapBadgeHtml = "";
+            if (gapRep && gapRep.totalExpected > 0) {
+                if (gapRep.isComplete) {
+                    gapBadgeHtml = ` <span class="pdf-gap-pill ok">✅ Đủ ${gapRep.foundCount}/${gapRep.totalExpected} câu PDF</span>`;
+                } else {
+                    const rangeList = gapRep.missingRanges.map(r => `tr.${r.coreStart}–${r.coreEnd}`).join(", ");
+                    gapBadgeHtml = ` <span class="pdf-gap-pill warn">⚠️ Thiếu ${gapRep.missingItems.length}/${gapRep.totalExpected} câu (${safeEscHtml(rangeList)}) <button type="button" class="mini-btn is-fix" onclick="handleRunMissingCatchUp()">🔁 Chạy bù ngay</button></span>`;
+                }
+            }
+
             filterBar.style.display = "flex";
-            document.getElementById("sidebar-summary-text").innerHTML = `📘 <b>${safeEscHtml(state.examObj.title || "Đề thi")}</b> (${allQ.length} câu • ✂️ ${totalCropped} ảnh • ☁️ ${totalUploaded} up${totalWarnings ? ` • <span style="color:#dc2626;">⚠️ ${totalWarnings}</span>` : ""}${totalMismatches ? ` • <span style="color:#ea580c;">🔎 Lệch ĐA/Giải: ${totalMismatches}</span>` : ""})`;
+            document.getElementById("sidebar-summary-text").innerHTML = `📘 <b>${safeEscHtml(state.examObj.title || "Đề thi")}</b> (${allQ.length} câu • ✂️ ${totalCropped} ảnh • ☁️ ${totalUploaded} up${totalWarnings ? ` • <span style="color:#dc2626;">⚠️ ${totalWarnings}</span>` : ""}${totalMismatches ? ` • <span style="color:#ea580c;">🔎 Lệch ĐA/Giải: ${totalMismatches}</span>` : ""})${gapBadgeHtml}`;
             document.getElementById("sidebar-filter-pills").innerHTML = `
                 <button type="button" class="filter-pill-btn ${state.sidebarFilterMode === "all" ? "active" : ""}" onclick="setSidebarFilter('all')">Tất cả (${allQ.length})</button>
                 <button type="button" class="filter-pill-btn ${state.sidebarFilterMode === "need_or_has" ? "active" : ""}" onclick="setSidebarFilter('need_or_has')">🖼️ Cần/Có ảnh (${totalNeedOrHas})</button>
