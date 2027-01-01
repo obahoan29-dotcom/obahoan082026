@@ -4,16 +4,16 @@
 // + CHUỖI ƯU TIÊN TOÁN: gemini-4-hydrogen -> gemini-helium -> gemini-3.8-flash
 // + TÁCH THINKING THEO MỤC ĐÍCH: TỰ GIẢI (HIGH) / CÓ SẴN LỜI GIẢI (LOW)
 // + RETRY TĂNG DẦN TỪ 5s (5s -> 12s -> 20s -> 30s) GIỮ VỮNG MODEL CHÍNH
-// + HẬU KIỂM TỰ GIẢI CHI TIẾT BÙ CHO MỌI CÂU THIẾU LỜI GIẢI (KÈM ĐA GỐC)
+// + TỰ ĐỘNG PHÁT HIỆN LÔ RỖNG / THIẾU CÂU PDF -> CHIA NHỎ 2 TRANG & CHẠY BÙ ĐỦ 100%
+// + CHUYỂN TỰ LUẬN THÀNH PHẦN III (TRẢ LỜI NGẮN) + HẬU KIỂM GIẢI CHI TIẾT BÙ
 // =============================================================================
 
 (function (global) {
     "use strict";
 
-    const LS_BATCH_CFG_KEY = "gais_batch_runner_cfg_v3";
+    const LS_BATCH_CFG_KEY = "gais_batch_runner_cfg_v4";
     const LS_LAST_DRAFT_KEY = "gais_last_draft_exam_v1";
 
-    // Thứ tự dự phòng: 1. Hydrogen (chính) -> 2. Helium -> 3. 3.8 Flash -> các model phụ
     const DEFAULT_FALLBACK_ORDER = [
         "gemini-helium",
         "gemini-3.8-flash",
@@ -24,20 +24,22 @@
         "gemini-3.5-flash-lite"
     ];
 
-    // Lịch chờ tăng dần từ 5s cho Model chính (5s -> 12s -> 20s -> 30s)
     const PRIMARY_RETRY_DELAYS_MS = [5000, 12000, 20000, 30000];
-    // Lịch chờ cho Model dự phòng (5s -> 12s)
     const FALLBACK_RETRY_DELAYS_MS = [5000, 12000];
 
     function getDefaultConfig() {
         try {
-            const raw = localStorage.getItem(LS_BATCH_CFG_KEY) || localStorage.getItem("gais_batch_runner_cfg_v2") || localStorage.getItem("gais_batch_runner_cfg_v1");
+            const raw = localStorage.getItem(LS_BATCH_CFG_KEY)
+                || localStorage.getItem("gais_batch_runner_cfg_v3")
+                || localStorage.getItem("gais_batch_runner_cfg_v2")
+                || localStorage.getItem("gais_batch_runner_cfg_v1");
             if (raw) {
                 const p = JSON.parse(raw);
                 const strat = ["auto", "solve_high", "extract_low"].includes(p.thinkingStrategy) ? p.thinkingStrategy : "auto";
                 return {
                     outputMode: p.outputMode === "separate" ? "separate" : "merge",
                     thinkingStrategy: strat,
+                    convertEssayToPart3: p.convertEssayToPart3 !== false,
                     evenSplitAcrossKeys: p.evenSplitAcrossKeys !== false,
                     enablePageOverlap: p.enablePageOverlap !== false,
                     enableChunking: p.enableChunking !== false,
@@ -52,6 +54,7 @@
         return {
             outputMode: "merge",
             thinkingStrategy: "auto",
+            convertEssayToPart3: true,
             evenSplitAcrossKeys: true,
             enablePageOverlap: true,
             enableChunking: true,
@@ -69,6 +72,7 @@
             localStorage.setItem(LS_BATCH_CFG_KEY, JSON.stringify({
                 outputMode: cfg.outputMode === "separate" ? "separate" : "merge",
                 thinkingStrategy: strat,
+                convertEssayToPart3: cfg.convertEssayToPart3 !== false,
                 evenSplitAcrossKeys: Boolean(cfg.evenSplitAcrossKeys !== false),
                 enablePageOverlap: Boolean(cfg.enablePageOverlap !== false),
                 enableChunking: Boolean(cfg.enableChunking !== false),
@@ -159,8 +163,45 @@
     }
 
     // =========================================================================
-    // TỰ ĐỘNG PHÂN LOẠI THINKING THEO TỪNG LÔ (ĐỀ TRẮNG = HIGH | CÓ LỜI GIẢI = LOW)
+    // ĐỌC CHỈ MỤC PDF ĐỂ NHẬN DIỆN THINKING + SỐ CÂU KỲ VỌNG TRONG TỪNG LÔ
     // =========================================================================
+    function findPdfDocForBatch(batch, state) {
+        if (!batch || batch.kind !== "pdf" || !state || !Array.isArray(state.pdfDocs)) return null;
+        return state.pdfDocs.find(d =>
+            (batch.item && batch.item.pdfId && d.pdfId === batch.item.pdfId)
+            || (batch.pdfId && d.pdfId === batch.pdfId)
+            || (batch.item && d.fileName === batch.fileName && d.fileSize === batch.item.file.size)
+        ) || null;
+    }
+
+    function annotatePdfBatchWithInventory(batch, state, convertEssayToPart3) {
+        const MC = global.ExamMediaCropModule;
+        if (!batch || batch.kind !== "pdf" || !MC || !MC.scanPdfQuestionInventory) return;
+        const pdfDoc = findPdfDocForBatch(batch, state);
+        if (!pdfDoc) return;
+
+        if (!pdfDoc._cachedInventory || pdfDoc._cachedInventoryEssayFlag !== Boolean(convertEssayToPart3)) {
+            pdfDoc._cachedInventory = MC.scanPdfQuestionInventory(pdfDoc, { convertEssayToPart3 });
+            pdfDoc._cachedInventoryEssayFlag = Boolean(convertEssayToPart3);
+        }
+
+        const inv = pdfDoc._cachedInventory;
+        const cStart = batch.coreStart || batch.startPage || 1;
+        const cEnd = batch.coreEnd || batch.endPage || pdfDoc.numPages;
+
+        const expected = inv.primaryItems.filter(it => it.pageNum >= cStart && it.pageNum <= cEnd);
+        batch._expectedItems = expected;
+        batch._expectedCaus = expected.map(it => it.cauNum);
+        batch._hasPrimaryEssays = expected.some(it => it.part === 3 || it.part === 4);
+
+        let repeatPages = 0;
+        const totalP = Math.max(1, cEnd - cStart + 1);
+        for (let p = cStart; p <= cEnd; p++) {
+            if (inv.solutionRepeatPages.has(p)) repeatPages++;
+        }
+        batch._isSolutionRepeatBatch = (expected.length === 0 && repeatPages >= Math.max(1, Math.floor(totalP * 0.5)));
+    }
+
     function detectBatchHasDetailedSolutions(batch, state) {
         const solKeywordRe = /(?:lời\s*giải|hướng\s*dẫn\s*giải|giải\s*chi\s*tiết|hướng\s*dẫn\s*chấm|bảng\s*đáp\s*án|chọn\s*[A-D]\b|đáp\s*án\s*(?:đúng\s*)?là\s*[A-D]|cách\s*1\s*:)/gi;
 
@@ -173,7 +214,7 @@
         }
 
         if (batch.kind === "pdf" && state && Array.isArray(state.pdfDocs)) {
-            const pdfDoc = state.pdfDocs.find(d => d.pdfId === batch.item.pdfId || (d.fileName === batch.fileName && d.fileSize === batch.item.file.size));
+            const pdfDoc = findPdfDocForBatch(batch, state);
             if (!pdfDoc || !Array.isArray(pdfDoc.pages)) return false;
 
             const startP = batch.coreStart || batch.startPage || 1;
@@ -211,6 +252,9 @@
 
         const hasSol = detectBatchHasDetailedSolutions(batch, state);
         if (hasSol) {
+            if (batch._hasPrimaryEssays && session.convertEssayToPart3 && !batch._isSolutionRepeatBatch) {
+                return { level: "MEDIUM", note: "Tự luận có giải ➔ MEDIUM (chuyển chuẩn Phần III)" };
+            }
             return { level: "LOW", note: "Tự nhận diện có lời giải/ĐA ➔ LOW (nhanh)" };
         }
         return { level: baseLvl, note: `Tự nhận diện đề trắng ➔ ${baseLvl}` };
@@ -390,14 +434,18 @@
             }
         }
 
-        const pdfDocEntry = (state && state.pdfDocs || []).find(d => d.pdfId === item.pdfId || (d.fileName === item.file.name && d.fileSize === item.file.size));
+        const pdfDocEntry = findPdfDocForBatch(batch, state);
         if (pdfDocEntry && Array.isArray(pdfDocEntry.pages)) {
+            const MC = global.ExamMediaCropModule;
             for (let p = startPage; p <= endPage; p++) {
                 const rec = pdfDocEntry.pages.find(x => x.pageNum === p);
-                if (rec && rec.canvas) {
-                    const jpgUrl = rec.canvas.toDataURL("image/jpeg", 0.88);
-                    pdfParts.push({ text: `[ẢNH TRANG GỐC ${p}/${totalPages} của ${item.file.name}]:` });
-                    pdfParts.push({ inline_data: { mime_type: "image/jpeg", data: jpgUrl.split(",")[1] } });
+                if (rec) {
+                    if (MC && MC.ensurePdfPageRendered) await MC.ensurePdfPageRendered(rec);
+                    if (rec.canvas && rec.canvas.width > 1) {
+                        const jpgUrl = rec.canvas.toDataURL("image/jpeg", 0.88);
+                        pdfParts.push({ text: `[ẢNH TRANG GỐC ${p}/${totalPages} của ${item.file.name}]:` });
+                        pdfParts.push({ inline_data: { mime_type: "image/jpeg", data: jpgUrl.split(",")[1] } });
+                    }
                 }
             }
             if (pdfParts.length > 0) return pdfParts;
@@ -457,10 +505,11 @@
                         ? `Trang chính ${coreStart}${useOverlap ? ` (đọc gối tr.${sendEnd})` : ""}`
                         : `Trang chính ${coreStart}–${coreEnd}${useOverlap ? ` (đọc gối tr.${sendEnd})` : ""}`;
 
-                    plan.push({
+                    const batchObj = {
                         batchIndex: plan.length,
                         kind: "pdf",
                         fileId,
+                        pdfId: item.pdfId || "",
                         sourceNo,
                         fileName: item.file.name,
                         item,
@@ -470,9 +519,12 @@
                         endPage: sendEnd,
                         totalPages,
                         hasOverlapTail: useOverlap,
+                        _splitDepth: 0,
                         _status: "pending",
                         label: `No${sourceNo} (${item.file.name}) • ${rangeText}/${totalPages}`
-                    });
+                    };
+                    annotatePdfBatchWithInventory(batchObj, state, cfg.convertEssayToPart3 !== false);
+                    plan.push(batchObj);
                 }
             } else if (item.kind === "docx") {
                 const d = item.docxPayload;
@@ -514,6 +566,7 @@
             batch,
             totalBatches,
             outputMode,
+            convertEssayToPart3,
             batchExamObjSoFar,
             isContinuation,
             continuationAttempt
@@ -537,9 +590,18 @@
             outputMode === "separate"
                 ? `- CHẾ ĐỘ TÁCH RIÊNG TỪNG FILE: Hãy đặt "title" và "maDe" đúng theo đề ${batch.fileName} này.`
                 : `- CHẾ ĐỘ GỘP CHUNG: Các câu từ file này sẽ gộp chung vào bộ đề tổng hợp.`,
-            `- BẮT BUỘC đặt tiền tố dòng đầu mỗi câu đúng chuẩn: "// No${batch.sourceNo} - ${batch.fileName}/TRANG X(trX) - PHẦN ... - CÂU Y\\n".`,
+            `- BẮT BUỘC đặt tiền tố dòng đầu mỗi câu đúng chuẩn: "// No${batch.sourceNo} - ${batch.fileName}/TRANG X(trX) - PHẦN ... - CÂU Y\\n" (Y là đúng số thứ tự gốc trên tài liệu).`,
             `- NHẮC LẠI BẮT BUỘC: Mọi câu hỏi trong "questions[]" PHẢI có trường "explanation" là LỜI GIẢI CHI TIẾT TỪNG BƯỚC bằng LaTeX (cấm tuyệt đối chỉ ghi "Đáp án D").`
         ];
+
+        if (convertEssayToPart3) {
+            contextLines.push(
+                `- CHẾ ĐỘ BẮT BUỘC: CHUYỂN TOÀN BỘ CÂU TỰ LUẬN / DẠNG BÀI THÀNH PHẦN III (TRẢ LỜI NGẮN):`,
+                `  • Mọi câu hỏi có đánh số "Câu X:" thuộc phần Tự luận / Dạng 1, Dạng 2, Dạng 3 / Ví dụ (KHÔNG có 4 phương án A/B/C/D và KHÔNG phải câu Đúng/Sai 4 ý a,b,c,d) BẮT BUỘC chuyển sang "part": 3, "type": "short_answer".`,
+                `  • Mỗi "Câu X" gốc chỉ tạo ĐÚNG 1 câu Phần III duy nhất (nếu câu tự luận có các ý nhỏ a), b), c) thì gộp thành 1 câu Phần III, KHÔNG tách thành nhiều câu).`,
+                `  • Đặt "correctAnswer" là ĐÁP SỐ NGẮN GỌN chuẩn Phần III (chỉ 1 con số duy nhất như "16", "22", "3", "86,41", "-6"...). Nếu đề gốc chỉ yêu cầu viết phương trình/tìm vectơ mà chưa hỏi một giá trị số, hãy tinh chỉnh nhẹ câu hỏi cuối để hỏi 1 biểu thức số duy nhất từ kết quả đó (ví dụ: "khi đó tổng a+b+c bằng bao nhiêu?") và giữ nguyên quá trình giải gốc đầy đủ trong "explanation".`
+            );
+        }
 
         if (batch.kind === "pdf") {
             if (batch.startPage > 1 || batch.endPage < batch.totalPages) {
@@ -553,12 +615,25 @@
                         : "",
                     batch.hasOverlapTail
                         ? `  • TRANG GỐI ĐẦU ${batch.endPage} ở cuối file con CHỈ dùng để đọc nốt phần đuôi/phương án/hình vẽ của câu cuối trang ${batch.coreEnd} nếu bị vắt sang; TUYỆT ĐỐI KHÔNG lấy các câu hỏi mới bắt đầu từ TRANG ${batch.endPage}!`
-                        : "",
-                    `- QUY TẮC KHI GẶP TRANG ĐÁP ÁN / LỜI GIẢI CUỐI ĐỀ (không có câu hỏi đề bài mới):`,
-                    `  • Trả về "questions": [] và liệt kê đáp án vào "answerUpdates": [{"maDe":"101","cau":1,"part":1,"correct":0,"explanation":""}].`,
-                    `  • Nếu trang này CHỈ có Bảng đáp án ngắn (A/B/C/D, Đúng/Sai) thì đặt "explanation": "" (hệ thống sẽ giữ hoặc tự giải chi tiết ở bước sau, KHÔNG viết dòng cụt "Đáp án D" vào explanation). Chỉ điền "explanation": "(Lời giải gốc) ..." khi trang đó thực sự có LỜI GIẢI CHI TIẾT từng bước!`
+                        : ""
                 );
             }
+
+            if (Array.isArray(batch._expectedCaus) && batch._expectedCaus.length > 0 && !batch._isSolutionRepeatBatch) {
+                contextLines.push(
+                    `- DANH SÁCH CÂU PHÁT HIỆN TRONG VÙNG TRANG CHÍNH ${batch.coreStart}–${batch.coreEnd}: Câu ${batch._expectedCaus.join(", ")}. BẮT BUỘC trích xuất ĐẦY ĐỦ tất cả các câu này vào mảng "questions[]", TUYỆT ĐỐI KHÔNG ĐƯỢC BỎ SÓT!`
+                );
+            }
+
+            contextLines.push(
+                `- QUY TẮC KHI GẶP PHẦN ĐÁP ÁN / LỜI GIẢI LẶP LẠI Ở CUỐI TÀI LIỆU (các câu hỏi đề bài đã xuất hiện ở phần Đề trước đó, nay in lại kèm đáp án/lời giải):`,
+                `  • Xuất "questions": [] và điền toàn bộ vào "answerUpdates":`,
+                `    + Phần I (4 lựa chọn): {"cau": 1, "part": 1, "correct": 2, "explanation": "(Lời giải gốc) ..."}`,
+                `    + Phần II (Đúng/Sai): {"cau": 33, "part": 2, "statements": [{"id":"a","correct":true},{"id":"b","correct":false},{"id":"c","correct":false},{"id":"d","correct":true}], "explanation": "(Lời giải gốc) ..."}`,
+                `    + Phần III (Trả lời ngắn): {"cau": 10, "part": 3, "correctAnswer": "16", "explanation": "(Lời giải gốc) ..."}`,
+                `  • LƯU Ý: Ghi đúng số câu gốc vào "cau" và đúng phần vào "part" (1, 2 hoặc 3). KHÔNG dùng mã đề tham khảo kiểu (MĐ 101-2022) làm "maDe" của từng câu.`,
+                `  • Nếu trang này CHỈ có bảng đáp án ngắn không có lời giải chi tiết thì đặt "explanation": "" (hệ thống tự giữ hoặc giải chi tiết ở bước sau). Nếu có lời giải chi tiết từng bước thì chép đầy đủ với tiền tố "(Lời giải gốc) ...".`
+            );
         } else {
             contextLines.push(`- Đang xử lý đoạn: ${batch.label}. Hãy trích xuất đầy đủ các câu hỏi trong đoạn văn bản này (kèm "wordMediaRefs": [số ảnh] nếu có [ẢNH_n:...], và giải chi tiết từng bước vào "explanation").`);
         }
@@ -611,7 +686,8 @@
 
         let fallbackCursor = 0;
         let retryIdxInCurrentModel = 0;
-        const batchNumDisplay = (batch && batch.batchIndex !== undefined) ? `Lô ${batch.batchIndex + 1}` : (batch.displayTag || "Giải bù");
+        const batchNumDisplay = batch.displayTag
+            || ((batch && batch.batchIndex !== undefined) ? `Lô ${Math.floor(batch.batchIndex) + 1}` : "Giải bù");
 
         while (true) {
             if (session.abortCtrl && session.abortCtrl.signal.aborted) {
@@ -712,10 +788,124 @@
                     continue;
                 }
 
-                err.isDeadKey = true;
+                // Không giết Key vĩnh viễn khi chỉ nghẽn mạng tạm thời (giữ isDeadKey = false)
+                err.isTransientExhausted = true;
                 throw err;
             }
         }
+    }
+
+    // =========================================================================
+    // TÁCH LÔ THIẾU CÂU THÀNH LÔ CON 2 TRANG & TẠO LÔ CHẠY BÙ MỤC TIÊU
+    // =========================================================================
+    function createSubBatchesFromRange(baseBatch, coreStart, coreEnd, splitDepth, state, session) {
+        const subBatches = [];
+        const totalPages = baseBatch.totalPages || 1;
+        const step = 2; // Mỗi lô bù chỉ đọc 2 trang chính (+1 trang gối) để tỷ lệ thành công ~100%
+
+        let cursor = coreStart;
+        let partCounter = 1;
+        while (cursor <= coreEnd) {
+            const sStart = cursor;
+            const sEnd = Math.min(coreEnd, cursor + step - 1);
+            cursor = sEnd + 1;
+
+            const useOverlap = (session.enablePageOverlap !== false) && sEnd < totalPages;
+            const sendEnd = useOverlap ? (sEnd + 1) : sEnd;
+            const rangeTxt = sStart === sEnd
+                ? `Bù tr.${sStart}${useOverlap ? ` (gối ${sendEnd})` : ""}`
+                : `Bù tr.${sStart}–${sEnd}${useOverlap ? ` (gối ${sendEnd})` : ""}`;
+
+            const sub = {
+                batchIndex: Number(baseBatch.batchIndex) + partCounter * 0.01,
+                kind: "pdf",
+                fileId: baseBatch.fileId,
+                pdfId: baseBatch.pdfId || (baseBatch.item && baseBatch.item.pdfId) || "",
+                sourceNo: baseBatch.sourceNo,
+                fileName: baseBatch.fileName,
+                item: baseBatch.item,
+                coreStart: sStart,
+                coreEnd: sEnd,
+                startPage: sStart,
+                endPage: sendEnd,
+                totalPages,
+                hasOverlapTail: useOverlap,
+                _splitDepth: splitDepth,
+                _status: "pending",
+                displayTag: `Bù tr.${sStart}–${sEnd}`,
+                label: `No${baseBatch.sourceNo} (${baseBatch.fileName}) • ${rangeTxt}/${totalPages}`
+            };
+            annotatePdfBatchWithInventory(sub, state, session.convertEssayToPart3 !== false);
+            subBatches.push(sub);
+            partCounter++;
+        }
+        return subBatches;
+    }
+
+    function countExpectedItemsMissingInExam(expectedItems, targetExam, sourceNo, convertEssayToPart3) {
+        const MC = global.ExamMediaCropModule;
+        if (!Array.isArray(expectedItems) || !expectedItems.length) return [];
+        if (!targetExam || !Array.isArray(targetExam.questions) || !targetExam.questions.length) {
+            return expectedItems;
+        }
+        const presentSet = new Set();
+        targetExam.questions.forEach(q => {
+            const addr = MC.parseQuestionAddressInfo(q, q.imageKey);
+            let p = MC.getQuestionPartNum(q);
+            if (convertEssayToPart3 && p === 4) p = 3;
+            const c = addr.cauNum;
+            const sNo = q._sourceNo || (addr.noLabel ? parseInt(addr.noLabel.replace(/\D/g, ""), 10) : 1);
+            if (c !== null && sNo === sourceNo) {
+                presentSet.add(`p${p}|c${c}`);
+            }
+        });
+        return expectedItems.filter(it => !presentSet.has(`p${it.part}|c${it.cauNum}`));
+    }
+
+    function createCatchUpBatchesForSession(session, missingRanges, state) {
+        if (!session || !Array.isArray(missingRanges) || !missingRanges.length) return 0;
+        const inputItems = (state && Array.isArray(state.inputItems)) ? state.inputItems : [];
+        let added = 0;
+
+        missingRanges.forEach((mr, rIdx) => {
+            const item = inputItems.find(it =>
+                it.kind === "pdf"
+                && ((mr.pdfId && it.pdfId === mr.pdfId) || (it.file && it.file.name === mr.fileName))
+            ) || inputItems[mr.pdfIndex];
+            if (!item) return;
+
+            const fakeBase = {
+                batchIndex: session.plan.length + rIdx + 0.1,
+                fileId: item.id || `file_${mr.sourceNo}`,
+                pdfId: mr.pdfId || item.pdfId || "",
+                sourceNo: mr.sourceNo || (mr.pdfIndex + 1),
+                fileName: mr.fileName,
+                item,
+                totalPages: mr.numPages || 1
+            };
+
+            const subs = createSubBatchesFromRange(fakeBase, mr.coreStart, mr.coreEnd, 1, state, session);
+            subs.forEach(sub => {
+                // Tránh tạo trùng nếu hàng đợi đã có lô pending giống hệt
+                const dup = session.plan.some(b =>
+                    b._status !== "done"
+                    && b.kind === "pdf"
+                    && b.fileName === sub.fileName
+                    && b.coreStart === sub.coreStart
+                    && b.coreEnd === sub.coreEnd
+                );
+                if (!dup) {
+                    session.plan.push(sub);
+                    added++;
+                }
+            });
+        });
+
+        if (added > 0 && session.status === "completed") {
+            session.status = "paused";
+            session._needsExplanationPass = true;
+        }
+        return added;
     }
 
     // =========================================================================
@@ -776,7 +966,7 @@
             if (!doc || !Array.isArray(doc.pages)) continue;
 
             const rec = doc.pages.find(r => r.printedPage === addr.trangNum) || doc.pages.find(r => r.pageNum === addr.trangNum);
-            if (!rec || !rec.canvas) continue;
+            if (!rec || !rec.canvas || rec.canvas.width <= 1) continue;
 
             const key = `${doc.pdfId}_p${rec.pageNum}`;
             if (added.has(key)) continue;
@@ -802,7 +992,7 @@
         const missingList = examObj.questions.filter(q => !isDetailed(q.explanation));
         if (!missingList.length) return;
 
-        log(`🧠 [${examLabel}] Phát hiện ${missingList.length} câu chưa có lời giải chi tiết (chỉ mới có đáp án ngắn). Đang tự giải chi tiết song song bằng ${session.primaryModel}...`);
+        log(`🧠 [${examLabel}] Phát hiện ${missingList.length} câu chưa có lời giải chi tiết (chỉ mới có đáp án ngắn hoặc chưa có giải trong PDF). Đang tự giải chi tiết song song bằng ${session.primaryModel}...`);
 
         const CHUNK_SIZE = 7;
         const explainChunks = [];
@@ -949,12 +1139,12 @@
         if (session.outputMode === "separate") {
             if (!session.separateExamMap[batch.fileId]) {
                 session.separateExamMap[batch.fileId] = {
-                    maDe: parsedExamObj.maDe || "101",
-                    title: parsedExamObj.title || batch.fileName.replace(/\.(pdf|docx)$/i, "").toUpperCase(),
-                    password: parsedExamObj.password || "",
-                    timeLimitMinutes: parseInt(parsedExamObj.timeLimitMinutes, 10) || 90,
-                    examStartTimeStr: parsedExamObj.examStartTimeStr || null,
-                    examEndTimeStr: parsedExamObj.examEndTimeStr || null,
+                    maDe: (parsedExamObj && parsedExamObj.maDe) || "101",
+                    title: (parsedExamObj && parsedExamObj.title) || batch.fileName.replace(/\.(pdf|docx)$/i, "").toUpperCase(),
+                    password: (parsedExamObj && parsedExamObj.password) || "",
+                    timeLimitMinutes: parseInt((parsedExamObj && parsedExamObj.timeLimitMinutes), 10) || 90,
+                    examStartTimeStr: (parsedExamObj && parsedExamObj.examStartTimeStr) || null,
+                    examEndTimeStr: (parsedExamObj && parsedExamObj.examEndTimeStr) || null,
                     images: {},
                     questions: []
                 };
@@ -964,17 +1154,70 @@
 
         if (!session.masterExamObj) {
             session.masterExamObj = {
-                maDe: parsedExamObj.maDe || "101",
-                title: parsedExamObj.title || "ĐỀ THI TỔNG HỢP",
-                password: parsedExamObj.password || "",
-                timeLimitMinutes: parseInt(parsedExamObj.timeLimitMinutes, 10) || 90,
-                examStartTimeStr: parsedExamObj.examStartTimeStr || null,
-                examEndTimeStr: parsedExamObj.examEndTimeStr || null,
+                maDe: (parsedExamObj && parsedExamObj.maDe) || "101",
+                title: (parsedExamObj && parsedExamObj.title) || "ĐỀ THI TỔNG HỢP",
+                password: (parsedExamObj && parsedExamObj.password) || "",
+                timeLimitMinutes: parseInt((parsedExamObj && parsedExamObj.timeLimitMinutes), 10) || 90,
+                examStartTimeStr: (parsedExamObj && parsedExamObj.examStartTimeStr) || null,
+                examEndTimeStr: (parsedExamObj && parsedExamObj.examEndTimeStr) || null,
                 images: {},
                 questions: []
             };
         }
         return session.masterExamObj;
+    }
+
+    function finalizePendingUpdatesAndSort(session) {
+        const MC = global.ExamMediaCropModule;
+        const sortOpts = { convertEssayToPart3: session.convertEssayToPart3 !== false };
+        if (session.outputMode === "separate") {
+            Object.keys(session.separateExamMap).forEach((fid) => {
+                const ex = session.separateExamMap[fid];
+                const upds = session.pendingUpdatesByKey[fid];
+                if (ex && Array.isArray(upds) && upds.length && MC.applyAnswerUpdatesToMaster) {
+                    MC.applyAnswerUpdatesToMaster(ex, upds);
+                }
+                if (ex) MC.sortAndRenumberMergedQuestions(ex, sortOpts);
+            });
+        } else if (session.masterExamObj) {
+            const upds = session.pendingUpdatesByKey.master;
+            if (Array.isArray(upds) && upds.length && MC.applyAnswerUpdatesToMaster) {
+                MC.applyAnswerUpdatesToMaster(session.masterExamObj, upds);
+            }
+            MC.sortAndRenumberMergedQuestions(session.masterExamObj, sortOpts);
+            saveDraftSnapshot(session.masterExamObj, {
+                batchDone: session.plan.filter(x => x._status === "done").length,
+                batchTotal: session.plan.length
+            });
+        }
+    }
+
+    function checkSessionMissingFromPdf(session, state) {
+        const MC = global.ExamMediaCropModule;
+        if (!MC || !MC.detectMissingQuestionsInState || !state || !Array.isArray(state.pdfDocs) || !state.pdfDocs.length) {
+            return { totalExpected: 0, foundCount: 0, missingItems: [], missingRanges: [], isComplete: true };
+        }
+        const convertEssayToPart3 = session.convertEssayToPart3 !== false;
+        if (session.outputMode === "separate") {
+            let totalExpected = 0, foundCount = 0;
+            const missingItems = [], missingRanges = [];
+            (session.fileSlots || []).forEach((fs, fIdx) => {
+                if (fs.kind !== "pdf") return;
+                const doc = state.pdfDocs.find(d => (fs.pdfId && d.pdfId === fs.pdfId) || d.fileName === fs.fileName);
+                const ex = session.separateExamMap[fs.fileId];
+                if (!doc) return;
+                const rep = MC.detectMissingQuestionsInState({ pdfDocs: [doc], examObj: ex || { questions: [] } }, { convertEssayToPart3 });
+                totalExpected += rep.totalExpected;
+                foundCount += rep.foundCount;
+                rep.missingItems.forEach(m => missingItems.push({ ...m, pdfIndex: fIdx, sourceNo: fs.sourceNo }));
+                rep.missingRanges.forEach(r => missingRanges.push({ ...r, pdfIndex: fIdx, sourceNo: fs.sourceNo }));
+            });
+            return { totalExpected, foundCount, missingItems, missingRanges, isComplete: missingItems.length === 0 };
+        }
+        return MC.detectMissingQuestionsInState({
+            pdfDocs: state.pdfDocs,
+            examObj: session.masterExamObj || { questions: [] }
+        }, { convertEssayToPart3 });
     }
 
     async function createSession(params) {
@@ -992,6 +1235,7 @@
             status: "idle",
             outputMode: cfg.outputMode === "separate" ? "separate" : "merge",
             thinkingStrategy: cfg.thinkingStrategy || "auto",
+            convertEssayToPart3: cfg.convertEssayToPart3 !== false,
             apiKeys: activeKeys,
             primaryModel: String(params.model || "").trim(),
             currentModel: String(params.model || "").trim(),
@@ -1013,6 +1257,8 @@
             separateExamMap: {},
             pendingUpdatesByKey: {},
             _needsExplanationPass: true,
+            _didAutoCatchUp: false,
+            missingReport: null,
             footerComment: "",
             lastErrorMsg: "",
             abortCtrl: null
@@ -1020,7 +1266,7 @@
     }
 
     // =========================================================================
-    // THỰC THI SONG SONG ĐA KEY VỚI PROMISE.ALLSETTLED WORKER POOL
+    // THỰC THI SONG SONG ĐA KEY VỚI TỰ ĐỘNG CHIA NHỎ & CHẠY BÙ LÔ THIẾU
     // =========================================================================
     async function executeSession(session, callbacks = {}) {
         const AI = global.GoogleAiStudioEngine;
@@ -1044,6 +1290,7 @@
         session.plan.forEach((b, idx) => {
             if (b._status !== "done") {
                 b._status = "pending";
+                if (b.kind === "pdf") annotatePdfBatchWithInventory(b, callbacks.state, session.convertEssayToPart3 !== false);
                 pendingQueue.push(idx);
             }
         });
@@ -1070,7 +1317,7 @@
                     batch._status = "running";
                     const batchThinkingInfo = resolveBatchThinkingLevel(session, batch, callbacks.state);
 
-                    onKeyStatus(keyObj.slotIdx, "running", `📦 Gói Lô ${bIdx + 1}`);
+                    onKeyStatus(keyObj.slotIdx, "running", `📦 Gói Lô ${Math.floor(batch.batchIndex) + 1}`);
                     log(`📦 [K${keyObj.slotIdx + 1}] Nhận Lô ${bIdx + 1}/${session.plan.length}: ${batch.label} [${batchThinkingInfo.note}]`);
 
                     try {
@@ -1091,6 +1338,8 @@
                         let contAttempt = 0;
                         let batchCompleted = false;
                         let modelUsedForBatch = session.primaryModel;
+                        let batchTotalAdded = 0;
+                        let batchTotalUpd = 0;
 
                         while (!batchCompleted) {
                             const instruction = buildBatchInstructionText({
@@ -1099,6 +1348,7 @@
                                 batch,
                                 totalBatches: session.plan.length,
                                 outputMode: session.outputMode,
+                                convertEssayToPart3: session.convertEssayToPart3 !== false,
                                 batchExamObjSoFar: localBatchExam,
                                 isContinuation: contAttempt > 0,
                                 continuationAttempt: contAttempt
@@ -1130,7 +1380,8 @@
                             MC.mergeBatchResultIntoMaster(localBatchExam, parsed.examObj, [], {
                                 batchIndex: batch.batchIndex,
                                 sourceNo: batch.sourceNo,
-                                fileId: batch.fileId
+                                fileId: batch.fileId,
+                                convertEssayToPart3: session.convertEssayToPart3 !== false
                             });
 
                             const targetExam = getTargetExamObjForBatch(session, batch, parsed.examObj);
@@ -1147,8 +1398,11 @@
                             const mergeStats = MC.mergeBatchResultIntoMaster(targetExam, parsed.examObj, updatesList, {
                                 batchIndex: batch.batchIndex,
                                 sourceNo: batch.sourceNo,
-                                fileId: batch.fileId
+                                fileId: batch.fileId,
+                                convertEssayToPart3: session.convertEssayToPart3 !== false
                             });
+                            batchTotalAdded += mergeStats.addedCount;
+                            batchTotalUpd += mergeStats.updatedAnswers;
 
                             if (session.masterExamObj) {
                                 saveDraftSnapshot(session.masterExamObj, {
@@ -1174,6 +1428,31 @@
 
                         delete batch._cachedMediaParts;
                         batch._status = "done";
+
+                        // KIỂM TRA LÔ RỖNG / THIẾU CÂU SO VỚI CHỈ MỤC PDF -> TỰ CHIA NHỎ 2 TRANG CHẠY BÙ NGAY
+                        if (batch.kind === "pdf" && !batch._isSolutionRepeatBatch && Array.isArray(batch._expectedItems) && batch._expectedItems.length >= 2) {
+                            const targetExam = getTargetExamObjForBatch(session, batch, null);
+                            const missingHere = countExpectedItemsMissingInExam(
+                                batch._expectedItems,
+                                targetExam,
+                                batch.sourceNo,
+                                session.convertEssayToPart3 !== false
+                            );
+                            const isHeavyLoss = (batchTotalAdded === 0 && missingHere.length > 0)
+                                || (missingHere.length >= Math.max(2, Math.ceil(batch._expectedItems.length * 0.4)));
+
+                            if (isHeavyLoss && (batch._splitDepth || 0) < 1 && (batch.coreEnd - batch.coreStart + 1) > 2) {
+                                const subBatches = createSubBatchesFromRange(batch, batch.coreStart, batch.coreEnd, (batch._splitDepth || 0) + 1, callbacks.state, session);
+                                if (subBatches.length > 0) {
+                                    log(`🔎 Phát hiện Lô ${bIdx + 1} (Trang ${batch.coreStart}–${batch.coreEnd}) còn thiếu ${missingHere.length}/${batch._expectedItems.length} câu ➔ Tự động chia thành ${subBatches.length} lô 2 trang để chạy bù ngay!`);
+                                    subBatches.forEach(sb => {
+                                        const newIdx = session.plan.length;
+                                        session.plan.push(sb);
+                                        pendingQueue.push(newIdx);
+                                    });
+                                }
+                            }
+                        }
 
                         onProgress({
                             status: "running",
@@ -1215,11 +1494,22 @@
                             break;
                         }
 
-                        if (batch._retryFailCount < 2 && session.apiKeys.filter(k => !k._dead).length > 1) {
+                        // Nếu nghẽn quá tải tạm thời trên lô lớn, chia nhỏ 2 trang (nếu PDF > 2 trang) hoặc nhường Key khác
+                        if (batch.kind === "pdf" && (batch._splitDepth || 0) < 1 && (batch.coreEnd - batch.coreStart + 1) > 2) {
+                            batch._status = "done";
+                            const subs = createSubBatchesFromRange(batch, batch.coreStart, batch.coreEnd, 1, callbacks.state, session);
+                            subs.forEach(sb => {
+                                const newIdx = session.plan.length;
+                                session.plan.push(sb);
+                                pendingQueue.push(newIdx);
+                            });
+                            log(`✂️ Chia nhỏ Lô ${bIdx + 1} lỗi thành ${subs.length} lô 2 trang để thử lại nhẹ nhàng hơn.`);
+                            await sleepAbortable(1500, session.abortCtrl.signal);
+                        } else if (batch._retryFailCount < 3 && session.apiKeys.filter(k => !k._dead).length >= 1) {
                             batch._status = "pending";
                             pendingQueue.push(bIdx);
                             onKeyStatus(keyObj.slotIdx, "warn", "🟡 Nhường lô");
-                            await sleepAbortable(1000, session.abortCtrl.signal);
+                            await sleepAbortable(2500, session.abortCtrl.signal);
                         } else {
                             batch._status = "error";
                             fatalErrorMessages.push(`Lô ${bIdx + 1}: ${batchErr.message}`);
@@ -1243,26 +1533,8 @@
                 await Promise.allSettled(workersToLaunch.map((k, idx) => runWorker(k, idx)));
             }
 
-            if (session.outputMode === "separate") {
-                Object.keys(session.separateExamMap).forEach((fid) => {
-                    const ex = session.separateExamMap[fid];
-                    const upds = session.pendingUpdatesByKey[fid];
-                    if (ex && Array.isArray(upds) && upds.length && MC.applyAnswerUpdatesToMaster) {
-                        MC.applyAnswerUpdatesToMaster(ex, upds);
-                    }
-                    if (ex) MC.sortAndRenumberMergedQuestions(ex);
-                });
-            } else if (session.masterExamObj) {
-                const upds = session.pendingUpdatesByKey.master;
-                if (Array.isArray(upds) && upds.length && MC.applyAnswerUpdatesToMaster) {
-                    MC.applyAnswerUpdatesToMaster(session.masterExamObj, upds);
-                }
-                MC.sortAndRenumberMergedQuestions(session.masterExamObj);
-                saveDraftSnapshot(session.masterExamObj, {
-                    batchDone: session.plan.filter(x => x._status === "done").length,
-                    batchTotal: session.plan.length
-                });
-            }
+            finalizePendingUpdatesAndSort(session);
+            session.missingReport = checkSessionMissingFromPdf(session, callbacks.state);
 
             if (session.abortCtrl.signal.aborted) {
                 session.status = "paused";
@@ -1281,7 +1553,7 @@
 
             const unfinished = session.plan.filter(x => x._status !== "done");
             if (unfinished.length > 0) {
-                const errSummary = fatalErrorMessages[0] || `Còn ${unfinished.length} lô chưa hoàn thành do tất cả Key đều lỗi/quá tải.`;
+                const errSummary = fatalErrorMessages[0] || `Còn ${unfinished.length} lô chưa hoàn thành do Key lỗi/quá tải.`;
                 session.status = "error";
                 session.lastErrorMsg = errSummary;
                 onProgress({
@@ -1297,6 +1569,28 @@
                 throw new Error(errSummary);
             }
 
+            // VÒNG HẬU KIỂM ĐỐI CHIẾU SỐ CÂU PDF: TỰ ĐỘNG CHẠY BÙ 1 VÒNG CHO CÁC TRANG THIẾU
+            if (!session._didAutoCatchUp && session.missingReport && !session.missingReport.isComplete && session.missingReport.missingRanges.length > 0) {
+                session._didAutoCatchUp = true;
+                const addedCatchUp = createCatchUpBatchesForSession(session, session.missingReport.missingRanges, callbacks.state);
+                if (addedCatchUp > 0) {
+                    log(`🔁 Đối chiếu PDF phát hiện còn thiếu ${session.missingReport.missingItems.length}/${session.missingReport.totalExpected} câu (${session.missingReport.missingRanges.map(r => `tr.${r.coreStart}–${r.coreEnd}`).join(", ")}). Đang tự động chạy bù ${addedCatchUp} lô 2 trang...`);
+                    session.plan.forEach((b, idx) => {
+                        if (b._status !== "done") pendingQueue.push(idx);
+                    });
+                    const healthy = session.apiKeys.filter(k => !k._dead);
+                    if (healthy.length > 0 && pendingQueue.length > 0) {
+                        await Promise.allSettled(healthy.slice(0, pendingQueue.length).map((k, idx) => runWorker(k, idx)));
+                        finalizePendingUpdatesAndSort(session);
+                        session.missingReport = checkSessionMissingFromPdf(session, callbacks.state);
+                    }
+                    if (session.abortCtrl.signal.aborted) {
+                        session.status = "paused";
+                        return { completed: false, paused: true };
+                    }
+                }
+            }
+
             // HẬU KIỂM: TỰ GIẢI CHI TIẾT CHO MỌI CÂU CÒN THIẾU / BỊ CỤT LỜI GIẢI
             if (session._needsExplanationPass !== false) {
                 await fillAllMissingExplanations(session, {
@@ -1306,12 +1600,8 @@
                     onKeyStatus
                 });
 
-                if (session.masterExamObj) {
-                    saveDraftSnapshot(session.masterExamObj, {
-                        batchDone: session.plan.length,
-                        batchTotal: session.plan.length
-                    });
-                }
+                finalizePendingUpdatesAndSort(session);
+                session.missingReport = checkSessionMissingFromPdf(session, callbacks.state);
 
                 if (session.abortCtrl.signal.aborted) {
                     session.status = "paused";
@@ -1336,7 +1626,7 @@
                 doneCount: session.plan.length,
                 totalBatches: session.plan.length,
                 questionCount: countTotalQuestionsInSession(session),
-                label: "Hoàn tất toàn bộ (đủ lời giải chi tiết)",
+                label: "Hoàn tất toàn bộ (đủ câu & đủ lời giải chi tiết)",
                 model: session.primaryModel,
                 activeWorkers: 0,
                 hasNewData: true
@@ -1363,6 +1653,7 @@
         saveDraftSnapshot,
         loadDraftSnapshot,
         clearDraftSnapshot,
+        createCatchUpBatchesForSession,
         createSession,
         executeSession,
         canResumeSession
