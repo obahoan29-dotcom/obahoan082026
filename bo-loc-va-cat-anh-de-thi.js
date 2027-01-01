@@ -1,7 +1,7 @@
 // =============================================================================
 // FILE: bo-loc-va-cat-anh-de-thi.js
-// LÕI HIỂN THỊ FILE GỐC (PDF / WORD) + CẮT ẢNH TỰ ĐỘNG (AutoPdfSmartEngine)
-// + GHÉP ĐA LÔ JSON (CHỐNG TRÙNG CÂU, CẬP NHẬT ĐÁP ÁN, SẮP XẾP PHẦN 1..4)
+// LÕI HIỂN THỊ FILE GỐC (PDF / WORD) + CẮT ẢNH TỰ ĐỘNG (PDF & WORD XML)
+// + GHÉP ĐA LÔ JSON SONG SONG (SẮP XẾP THEO BATCH ORDER + CẬP NHẬT ĐÁP ÁN)
 // + KHOANH TAY / COPY ẢNH WORD / DÁN CTRL+V / XÓA ẢNH
 // + UP CLOUDINARY + GOOGLE DRIVE + XUẤT JSON/.JS + NẠP KHO / LỚP
 // =============================================================================
@@ -125,13 +125,14 @@
     }
 
     // =========================================================================
-    // PHÂN TÍCH ĐỊA CHỈ CÂU HỎI ĐỂ KHỚP CHUẨN VỚI AutoPdfSmartEngine
+    // PHÂN TÍCH ĐỊA CHỈ CÂU HỎI ĐỂ KHỚP CHUẨN VỚI AutoPdfSmartEngine & WORD XML
     // =========================================================================
     function stripEditorTags(text) {
         return String(text || "")
             .replace(/<[^>]+>/g, " ")
             .replace(/\[\s*CÂU NÀY[^\]]*\]/gi, " ")
             .replace(/\[\s*HÌNH[^\]]*\]/gi, " ")
+            .replace(/\[\s*ẢNH_\d+[^\]]*\]/gi, " ")
             .replace(/\*\*([^*]+)\*\*/g, "$1")
             .replace(/\s+/g, " ")
             .trim();
@@ -145,7 +146,9 @@
         const commentText = hasCommentHeader ? firstLine.replace(/^\s*\/\/\s*/, "").trim() : "";
 
         const noM = commentText.match(/\b(No\s*\d+)\b/i) || String(imgKey || "").match(/^no(\d+)_/i);
-        const noLabel = noM ? (noM[1].toLowerCase().startsWith("no") ? noM[1].replace(/\s+/g, "") : `No${noM[1]}`) : "";
+        let noLabel = noM ? (noM[1].toLowerCase().startsWith("no") ? noM[1].replace(/\s+/g, "") : `No${noM[1]}`) : "";
+        if (!noLabel && q && q._sourceNo) noLabel = `No${q._sourceNo}`;
+
         const deM = commentText.match(/\b(Đề\s*\d+)\b/i);
         const deLabel = deM ? deM[1].replace(/\s+/g, " ") : "";
 
@@ -191,7 +194,7 @@
     }
 
     // =========================================================================
-    // GHÉP NHIỀU LÔ JSON THÀNH 1 ĐỀ HOÀN CHỈNH (CHỐNG TRÙNG, ĐÁNH SỐ LIÊN TỤC)
+    // GHÉP NHIỀU LÔ JSON SONG SONG (GIỮ THỨ TỰ BATCH + CHỐNG TRÙNG CÂU GỐI TRANG)
     // =========================================================================
     function buildQuestionFingerprint(q) {
         const addr = parseQuestionAddressInfo(q, q.imageKey);
@@ -236,7 +239,7 @@
         return updated;
     }
 
-    function mergeBatchResultIntoMaster(master, chunkObj, extraAnswerUpdates = []) {
+    function mergeBatchResultIntoMaster(master, chunkObj, extraAnswerUpdates = [], batchMeta = null) {
         if (!master || !chunkObj) return { addedCount: 0, updatedAnswers: 0 };
         if (!master.images) master.images = {};
         if (!Array.isArray(master.questions)) master.questions = [];
@@ -253,20 +256,26 @@
         master.questions.forEach(eq => {
             const fp = buildQuestionFingerprint(eq);
             if (fp.srcKey) existingSrcSet.add(fp.srcKey);
-            if (fp.bodyKey.length > 16) existingBodySet.add(fp.bodyKey);
+            if (fp.bodyKey.length >= 10) existingBodySet.add(fp.bodyKey);
         });
 
         let addedCount = 0;
         const incomingQuestions = Array.isArray(chunkObj.questions) ? chunkObj.questions : [];
         const chunkImages = chunkObj.images && typeof chunkObj.images === "object" ? chunkObj.images : {};
 
-        incomingQuestions.forEach((q) => {
+        incomingQuestions.forEach((q, qIdx) => {
             if (!q || typeof q !== "object") return;
             const copy = JSON.parse(JSON.stringify(q));
+            if (batchMeta) {
+                if (batchMeta.batchIndex !== undefined) copy._batchOrder = batchMeta.batchIndex;
+                copy._inBatchOrder = qIdx;
+                if (batchMeta.sourceNo !== undefined) copy._sourceNo = batchMeta.sourceNo;
+                if (batchMeta.fileId) copy._sourceFileId = batchMeta.fileId;
+            }
             normalizeExamQuestionTables(copy);
 
             const fp = buildQuestionFingerprint(copy);
-            if ((fp.srcKey && existingSrcSet.has(fp.srcKey)) || (fp.bodyKey.length > 16 && existingBodySet.has(fp.bodyKey))) {
+            if ((fp.srcKey && existingSrcSet.has(fp.srcKey)) || (fp.bodyKey.length >= 10 && existingBodySet.has(fp.bodyKey))) {
                 return;
             }
 
@@ -292,7 +301,7 @@
             copy.id = master.questions.length + 1;
             master.questions.push(copy);
             if (fp.srcKey) existingSrcSet.add(fp.srcKey);
-            if (fp.bodyKey.length > 16) existingBodySet.add(fp.bodyKey);
+            if (fp.bodyKey.length >= 10) existingBodySet.add(fp.bodyKey);
             addedCount++;
         });
 
@@ -316,10 +325,14 @@
         const indexed = examObj.questions.map((q, origIdx) => ({
             q,
             origIdx,
-            part: getQuestionPartNum(q)
+            part: getQuestionPartNum(q),
+            batchOrder: (q._batchOrder !== undefined) ? Number(q._batchOrder) : origIdx,
+            inBatchOrder: (q._inBatchOrder !== undefined) ? Number(q._inBatchOrder) : origIdx
         }));
         indexed.sort((a, b) => {
             if (a.part !== b.part) return a.part - b.part;
+            if (a.batchOrder !== b.batchOrder) return a.batchOrder - b.batchOrder;
+            if (a.inBatchOrder !== b.inBatchOrder) return a.inBatchOrder - b.inBatchOrder;
             return a.origIdx - b.origIdx;
         });
         examObj.questions = indexed.map((item, idx) => {
@@ -419,7 +432,7 @@
     }
 
     // =========================================================================
-    // CHẠY CẮT ẢNH TỰ ĐỘNG CHO ĐỀ AI SINH RA (PDF QUA AutoPdfSmartEngine, WORD TỪ word/media/)
+    // CẮT/LẤY ẢNH TỰ ĐỘNG CHO CẢ PDF VÀ WORD (.DOCX)
     // =========================================================================
     function getQuestionSlotKey(q, idx) {
         if (q && q.imageKey && String(q.imageKey).trim()) return String(q.imageKey).trim();
@@ -464,6 +477,66 @@
         state.dismissedWarnKeys.delete(slotKey);
     }
 
+    function stitchMultipleWordMediaItems(mediaItems) {
+        if (!mediaItems || !mediaItems.length) return null;
+        if (mediaItems.length === 1) return mediaItems[0];
+        // Ghép dọc nhiều ảnh trong cùng 1 câu (nếu async image đã decode sẵn)
+        try {
+            const imgs = [];
+            for (const m of mediaItems) {
+                const el = new Image();
+                el.src = m.dataUrl;
+                if (!el.complete || !el.naturalWidth) return mediaItems[0];
+                imgs.push(el);
+            }
+            const gap = 8;
+            const maxW = Math.max(...imgs.map(im => im.naturalWidth || 400));
+            const totalH = imgs.reduce((s, im) => s + (im.naturalHeight || 200), 0) + gap * (imgs.length - 1);
+            const canvas = document.createElement("canvas");
+            canvas.width = maxW;
+            canvas.height = totalH;
+            const ctx = canvas.getContext("2d");
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, maxW, totalH);
+            let y = 0;
+            imgs.forEach((im) => {
+                const dx = Math.round((maxW - im.naturalWidth) / 2);
+                ctx.drawImage(im, dx, y);
+                y += im.naturalHeight + gap;
+            });
+            const dataUrl = canvas.toDataURL("image/png");
+            return {
+                ...mediaItems[0],
+                dataUrl,
+                base64: dataUrl.split(",")[1],
+                width: maxW,
+                height: totalH,
+                filename: `${mediaItems[0].filename} (+${mediaItems.length - 1})`
+            };
+        } catch (e) {
+            return mediaItems[0];
+        }
+    }
+
+    function findTargetWordPayloadForQuestion(q, addr, state) {
+        const wordPayloads = state.wordPayloads || [];
+        if (!wordPayloads.length) return null;
+        if (wordPayloads.length === 1) return wordPayloads[0];
+
+        if (q._sourceFileId) {
+            const byId = wordPayloads.find(w => w.inputId === q._sourceFileId);
+            if (byId) return byId;
+        }
+        const noM = String(addr.noLabel || "").match(/(\d+)/);
+        if (noM && Array.isArray(state.inputItems)) {
+            const item = state.inputItems[parseInt(noM[1], 10) - 1];
+            if (item && item.docxPayload && wordPayloads.includes(item.docxPayload)) {
+                return item.docxPayload;
+            }
+        }
+        return null;
+    }
+
     function runAutoExtractImagesOnState(state) {
         const { examObj, pdfDocs, wordPayloads } = state;
         if (!examObj || !Array.isArray(examObj.questions)) return { matchedCount: 0, warningCount: 0 };
@@ -472,7 +545,8 @@
         let warningCount = 0;
         state.autoStatusNoteMap = {};
 
-        if (pdfDocs.length > 0 && global.AutoPdfSmartEngine) {
+        // 1. CẮT ẢNH TỰ ĐỘNG TỪ PDF
+        if (pdfDocs && pdfDocs.length > 0 && global.AutoPdfSmartEngine) {
             document.querySelectorAll('.auto-rect:not([data-manual="1"])').forEach(el => el.remove());
 
             examObj.questions.forEach((q, idx) => {
@@ -481,8 +555,16 @@
                 if (c && !c.isManual && !c.uploaded) delete state.croppedBase64Map[k];
             });
 
+            // Nếu đang ở chế độ Tách riêng (1 PDF duy nhất trong scope), chuẩn hóa pdfIndex = 0 để khớp cả No1
+            const effectivePdfDocs = pdfDocs.length === 1
+                ? [{ ...pdfDocs[0], pdfIndex: 0 }]
+                : pdfDocs;
+
             const res = global.AutoPdfSmartEngine.runSmartMultiPdfAutoExtract({
-                pdfDocs, examObj, parseQuestionAddressInfo, renderScale: RENDER_SCALE
+                pdfDocs: effectivePdfDocs,
+                examObj,
+                parseQuestionAddressInfo,
+                renderScale: RENDER_SCALE
             });
 
             examObj.questions.forEach((q, idx) => {
@@ -520,52 +602,100 @@
             });
         }
 
+        // 2. BÓC ẢNH GỐC CHÍNH XÁC 3 TẦNG TỪ FILE WORD (.DOCX)
         if (wordPayloads && wordPayloads.length > 0) {
-            const allMedia = wordPayloads.flatMap(w => w.mediaList || []);
-            if (allMedia.length > 0) {
-                let mediaCursor = 0;
-                examObj.questions.forEach((q, idx) => {
-                    const slotKey = getQuestionSlotKey(q, idx);
-                    if (state.croppedBase64Map[slotKey]) return;
-                    const addr = parseQuestionAddressInfo(q, slotKey);
-                    const needsImg = (global.AutoPdfSmartEngine && global.AutoPdfSmartEngine.detectQuestionNeedsImage)
-                        ? global.AutoPdfSmartEngine.detectQuestionNeedsImage(q, addr)
-                        : Boolean(q.needsImage || (q.imageKey && !q._wasAutoGeneratedKey));
-                    if (!needsImg) return;
+            const wordCursorByDoc = new Map();
+            const usedMediaByDoc = new Map();
 
-                    let pickedMedia = null;
+            examObj.questions.forEach((q, idx) => {
+                const slotKey = getQuestionSlotKey(q, idx);
+                if (state.croppedBase64Map[slotKey]) return;
+
+                const addr = parseQuestionAddressInfo(q, slotKey);
+                const needsImg = (global.AutoPdfSmartEngine && global.AutoPdfSmartEngine.detectQuestionNeedsImage)
+                    ? global.AutoPdfSmartEngine.detectQuestionNeedsImage(q, addr)
+                    : Boolean(q.needsImage || (q.imageKey && !q._wasAutoGeneratedKey));
+
+                const targetWord = findTargetWordPayloadForQuestion(q, addr, state);
+                if (!targetWord) return;
+
+                const docMedia = targetWord.mediaList || [];
+                const docBuckets = targetWord.questionMediaBuckets || [];
+                if (!usedMediaByDoc.has(targetWord)) usedMediaByDoc.set(targetWord, new Set());
+                const usedSet = usedMediaByDoc.get(targetWord);
+
+                let pickedMediaList = [];
+                let matchedBucket = null;
+
+                // Tầng 1: Lấy đúng theo wordMediaRefs do AI gắn hoặc tag [ẢNH_n]
+                if (Array.isArray(q.wordMediaRefs) && q.wordMediaRefs.length > 0) {
+                    q.wordMediaRefs.forEach(refNum => {
+                        const m = docMedia[parseInt(refNum, 10) - 1];
+                        if (m) pickedMediaList.push(m);
+                    });
+                }
+                if (!pickedMediaList.length) {
                     const mTag = String(q.question || "").match(/\[ẢNH_(\d+)/i);
-                    const noNumM = String(addr.noLabel || "").match(/(\d+)/);
-                    const targetWordPayload = (noNumM && state.inputItems)
-                        ? (state.inputItems[parseInt(noNumM[1], 10) - 1] || {}).docxPayload
-                        : null;
-
                     if (mTag) {
-                        const imgIdx = parseInt(mTag[1], 10) - 1;
-                        if (targetWordPayload && targetWordPayload.mediaList && targetWordPayload.mediaList[imgIdx]) {
-                            pickedMedia = targetWordPayload.mediaList[imgIdx];
-                        } else if (allMedia[imgIdx]) {
-                            pickedMedia = allMedia[imgIdx];
-                        }
+                        const m = docMedia[parseInt(mTag[1], 10) - 1];
+                        if (m) pickedMediaList.push(m);
                     }
-                    if (!pickedMedia && mediaCursor < allMedia.length) {
-                        pickedMedia = allMedia[mediaCursor++];
+                }
+
+                // Tầng 2: Khớp trực tiếp theo (Phần, Câu gốc) trong cây XML của Word
+                const qPart = getQuestionPartNum(q);
+                if (addr.cauNum !== null && docBuckets.length > 0) {
+                    matchedBucket = docBuckets.find(b => b.part === qPart && b.cau === addr.cauNum)
+                        || docBuckets.find(b => b.cau === addr.cauNum);
+                    if (!pickedMediaList.length && matchedBucket && matchedBucket.mediaIndices.length > 0) {
+                        matchedBucket.mediaIndices.forEach(mIdx => {
+                            const m = docMedia[mIdx - 1];
+                            if (m) pickedMediaList.push(m);
+                        });
                     }
-                    if (pickedMedia) {
-                        const realKey = ensureQuestionRealImageKey(examObj, q, idx, state);
-                        state.croppedBase64Map[realKey] = {
-                            base64: pickedMedia.base64, dataUrl: pickedMedia.dataUrl,
-                            pdfId: "", pdfIndex: 0, pdfName: `Word (${pickedMedia.filename})`,
-                            pageNum: 1, anchorPageNum: 1, width: 480, height: 300,
-                            uploaded: false, errMsg: "", cloudErr: "", isManual: false
-                        };
-                        matchedCount++;
-                    } else {
-                        state.autoStatusNoteMap[slotKey] = "Câu cần ảnh nhưng chưa khớp tự động từ Word — Bấm vào ảnh bên cột phải để lấy hoặc nhấn Ctrl+V.";
-                        warningCount++;
+                }
+
+                // Chỉ chạy tiếp nếu câu thực sự cần ảnh hoặc đã khớp được bucket có ảnh
+                if (!needsImg && !pickedMediaList.length) return;
+
+                // Tầng 3: Cursor dự phòng (CHỈ chạy bên trong đúng file Word này, không lấn file khác)
+                if (!pickedMediaList.length && needsImg && docMedia.length > 0 && !(matchedBucket && matchedBucket.hasUnsupportedShape)) {
+                    let cur = wordCursorByDoc.get(targetWord) || 0;
+                    while (cur < docMedia.length && usedSet.has(docMedia[cur].index)) cur++;
+                    if (cur < docMedia.length) {
+                        pickedMediaList.push(docMedia[cur]);
+                        wordCursorByDoc.set(targetWord, cur + 1);
                     }
-                });
-            }
+                }
+
+                if (pickedMediaList.length > 0) {
+                    pickedMediaList.forEach(m => usedSet.add(m.index));
+                    const finalMedia = stitchMultipleWordMediaItems(pickedMediaList);
+                    const realKey = ensureQuestionRealImageKey(examObj, q, idx, state);
+                    state.croppedBase64Map[realKey] = {
+                        base64: finalMedia.base64,
+                        dataUrl: finalMedia.dataUrl,
+                        pdfId: "",
+                        pdfIndex: 0,
+                        pdfName: `Word: ${targetWord.fileName} (${finalMedia.filename})`,
+                        pageNum: 1,
+                        anchorPageNum: 1,
+                        width: finalMedia.width || 480,
+                        height: finalMedia.height || 300,
+                        uploaded: false,
+                        errMsg: "",
+                        cloudErr: "",
+                        isManual: false
+                    };
+                    delete state.autoStatusNoteMap[slotKey];
+                    matchedCount++;
+                } else if (needsImg) {
+                    state.autoStatusNoteMap[slotKey] = (matchedBucket && matchedBucket.hasUnsupportedShape)
+                        ? "Câu này trong Word vẽ bằng Shapes/WMF không phải ảnh bitmap — Thầy hãy bật [✂️ Khoanh chụp vùng Word] ở cột phải hoặc nhấn Ctrl+V dán ảnh vào."
+                        : "Câu cần ảnh nhưng chưa tìm thấy ảnh nhúng tương ứng trong Word — Hãy bấm vào ảnh ở cột phải để lấy hoặc nhấn Ctrl+V.";
+                    if (!state.dismissedWarnKeys.has(slotKey)) warningCount++;
+                }
+            });
         }
 
         return { matchedCount, warningCount };
@@ -690,6 +820,11 @@
             delete copy._hasAutoTable;
             delete copy._autoSlotKey;
             delete copy._wasAutoGeneratedKey;
+            delete copy._batchOrder;
+            delete copy._inBatchOrder;
+            delete copy._sourceNo;
+            delete copy._sourceFileId;
+            delete copy.wordMediaRefs;
             normalizeExamQuestionTables(copy);
             delete copy._hasAutoTable;
             if (copy.imageUrl && copy.imageUrl.includes("placeholder")) copy.imageUrl = "";
@@ -766,6 +901,7 @@
         normalizeExamQuestionTables,
         parseQuestionAddressInfo,
         getQuestionPartNum,
+        applyAnswerUpdatesToMaster,
         mergeBatchResultIntoMaster,
         sortAndRenumberMergedQuestions,
         renderPdfFilesToViewer,
