@@ -1,7 +1,7 @@
 // =============================================================================
 // FILE: bo-loc-va-cat-anh-de-thi.js
 // LÕI HIỂN THỊ FILE GỐC (PDF / WORD) + CẮT ẢNH TỰ ĐỘNG (PDF & WORD XML)
-// + GHÉP ĐA LÔ JSON SONG SONG (SẮP XẾP THEO BATCH ORDER + CẬP NHẬT ĐÁP ÁN)
+// + CHUẨN HÓA STATEMENTS (CÂU ĐÚNG/SAI) + GHÉP ĐA LÔ JSON SONG SONG
 // + KHOANH TAY / COPY ẢNH WORD / DÁN CTRL+V / XÓA ẢNH
 // + UP CLOUDINARY + GOOGLE DRIVE + XUẤT JSON/.JS + NẠP KHO / LỚP
 // =============================================================================
@@ -58,7 +58,7 @@
     }
 
     // =========================================================================
-    // CHUẨN HÓA BẢNG BIỂU ĐẸP (HTML TABLE / MARKDOWN)
+    // CHUẨN HÓA BẢNG BIỂU & CÂU ĐÚNG/SAI (ĐỒNG BỘ statement & text)
     // =========================================================================
     function convertMarkdownTablesToHtml(text) {
         if (!text || !text.includes("|")) return text;
@@ -103,8 +103,27 @@
         return out.join("\n");
     }
 
+    function normalizeQuestionStatements(q) {
+        if (!q || !Array.isArray(q.statements)) return;
+        q.statements = q.statements.map((st, sIdx) => {
+            const defaultId = ["a", "b", "c", "d"][sIdx] || String(sIdx + 1);
+            if (!st || typeof st !== "object") {
+                const s = String(st ?? "").trim();
+                return { id: defaultId, statement: s, text: s, correct: false };
+            }
+            const txt = String(st.statement ?? st.text ?? st.content ?? st.desc ?? st.label ?? "").trim();
+            return {
+                ...st,
+                id: st.id || defaultId,
+                statement: txt,
+                text: txt
+            };
+        });
+    }
+
     function normalizeExamQuestionTables(q) {
         if (!q || typeof q !== "object") return false;
+        normalizeQuestionStatements(q);
         if (typeof q.question === "string" && q.question.trim()) {
             const tokens = [];
             let s = q.question.replace(/<div[^>]*class=["'][^"']*qb-table-scroll[^"']*["'][^>]*>\s*<table[\s\S]*?<\/table>\s*<\/div>|<table[\s\S]*?<\/table>/gi, (m) => {
@@ -228,7 +247,10 @@
 
             if (matchQ) {
                 if (upd.correct !== undefined) matchQ.correct = upd.correct;
-                if (Array.isArray(upd.statements)) matchQ.statements = upd.statements;
+                if (Array.isArray(upd.statements)) {
+                    matchQ.statements = upd.statements;
+                    normalizeQuestionStatements(matchQ);
+                }
                 if (upd.correctAnswer !== undefined) matchQ.correctAnswer = upd.correctAnswer;
                 if (upd.explanation && (!matchQ.explanation || String(upd.explanation).includes("ĐA GỐC"))) {
                     matchQ.explanation = upd.explanation;
@@ -480,7 +502,6 @@
     function stitchMultipleWordMediaItems(mediaItems) {
         if (!mediaItems || !mediaItems.length) return null;
         if (mediaItems.length === 1) return mediaItems[0];
-        // Ghép dọc nhiều ảnh trong cùng 1 câu (nếu async image đã decode sẵn)
         try {
             const imgs = [];
             for (const m of mediaItems) {
@@ -555,7 +576,6 @@
                 if (c && !c.isManual && !c.uploaded) delete state.croppedBase64Map[k];
             });
 
-            // Nếu đang ở chế độ Tách riêng (1 PDF duy nhất trong scope), chuẩn hóa pdfIndex = 0 để khớp cả No1
             const effectivePdfDocs = pdfDocs.length === 1
                 ? [{ ...pdfDocs[0], pdfIndex: 0 }]
                 : pdfDocs;
@@ -627,7 +647,6 @@
                 let pickedMediaList = [];
                 let matchedBucket = null;
 
-                // Tầng 1: Lấy đúng theo wordMediaRefs do AI gắn hoặc tag [ẢNH_n]
                 if (Array.isArray(q.wordMediaRefs) && q.wordMediaRefs.length > 0) {
                     q.wordMediaRefs.forEach(refNum => {
                         const m = docMedia[parseInt(refNum, 10) - 1];
@@ -642,7 +661,6 @@
                     }
                 }
 
-                // Tầng 2: Khớp trực tiếp theo (Phần, Câu gốc) trong cây XML của Word
                 const qPart = getQuestionPartNum(q);
                 if (addr.cauNum !== null && docBuckets.length > 0) {
                     matchedBucket = docBuckets.find(b => b.part === qPart && b.cau === addr.cauNum)
@@ -655,10 +673,8 @@
                     }
                 }
 
-                // Chỉ chạy tiếp nếu câu thực sự cần ảnh hoặc đã khớp được bucket có ảnh
                 if (!needsImg && !pickedMediaList.length) return;
 
-                // Tầng 3: Cursor dự phòng (CHỈ chạy bên trong đúng file Word này, không lấn file khác)
                 if (!pickedMediaList.length && needsImg && docMedia.length > 0 && !(matchedBucket && matchedBucket.hasUnsupportedShape)) {
                     let cur = wordCursorByDoc.get(targetWord) || 0;
                     while (cur < docMedia.length && usedSet.has(docMedia[cur].index)) cur++;
@@ -898,6 +914,7 @@
         escJsArg,
         getCloudinaryConfig,
         configureCloudinarySettings,
+        normalizeQuestionStatements,
         normalizeExamQuestionTables,
         parseQuestionAddressInfo,
         getQuestionPartNum,
