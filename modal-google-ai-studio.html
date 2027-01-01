@@ -18,7 +18,7 @@
     <script src="app-config.js" onerror="console.log('Dùng cấu hình nhúng sẵn')"></script>
     <script src="auto-pdf-smart-engine.js?v=20270101_3" onerror="__onGaisScriptErr('auto-pdf-smart-engine.js')"></script>
     <script src="xu-ly-google-ai-studio.js?v=20270101_3" onerror="__onGaisScriptErr('xu-ly-google-ai-studio.js')"></script>
-    <script src="bo-loc-va-cat-anh-de-thi.js?v=20270101_3" onerror="__onGaisScriptErr('bo-loc-va-cat-anh-de-thi.js')"></script>
+    <script src="bo-loc-va-cat-anh-de-thi.js?v=20270101_4" onerror="__onGaisScriptErr('bo-loc-va-cat-anh-de-thi.js')"></script>
     <script src="chay-ai-chia-lo-va-tiep-tuc.js?v=20270101_3" onerror="__onGaisScriptErr('chay-ai-chia-lo-va-tiep-tuc.js')"></script>
     <script>
         window.MathJax = {
@@ -115,10 +115,17 @@
         /* CHẾ ĐỘ 2: SOI JSON, ẢNH & FILE GỐC (2 CỘT) */
         .main-split { flex: 1; display: none; overflow: hidden; min-height: 0; }
         .main-split.active { display: flex; }
-        .left-col { width: 50%; min-width: 340px; background: #f1f5f9; display: flex; flex-direction: column; overflow: hidden; min-height: 0; }
+        .left-col { width: 50%; min-width: 280px; background: #f1f5f9; display: flex; flex-direction: column; overflow: hidden; min-height: 0; }
         .split-resizer { width: 6px; background: #94a3b8; cursor: col-resize; flex-shrink: 0; }
         .split-resizer:hover, .split-resizer.dragging { background: #0284c7; }
-        .right-col { flex: 1; min-width: 320px; display: flex; flex-direction: column; overflow: hidden; background: #334155; min-height: 0; }
+        .right-col { flex: 1; min-width: 260px; display: flex; flex-direction: column; overflow: hidden; background: #334155; min-height: 0; }
+
+        /* CỤM THU PHÓNG ĐỘC LẬP CHO MỖI NỬA */
+        .col-zoom-group { display: inline-flex; align-items: center; gap: 3px; background: #1e293b; border: 1px solid #475569; border-radius: 8px; padding: 2px 4px; flex-shrink: 0; }
+        .mini-zoom-btn { border: none; background: #334155; color: #f8fafc; border-radius: 5px; padding: 3px 7px; font-size: 11px; font-weight: 900; cursor: pointer; line-height: 1.2; }
+        .mini-zoom-btn:hover { background: #0284c7; }
+        .mini-zoom-val { font-size: 11px; font-weight: 900; color: #fde047; min-width: 38px; text-align: center; user-select: none; }
+        .pdf-nav-btn.is-fit-btn.active { background: #0284c7; border-color: #38bdf8; color: #ffffff; }
 
         .separate-exams-bar { display: none; background: #1e293b; padding: 6px 10px; gap: 6px; align-items: center; overflow-x: auto; border-bottom: 1.5px solid #334155; flex-shrink: 0; }
         .separate-exams-bar.show { display: flex; }
@@ -139,8 +146,10 @@
         .filter-pill-btn.active { background: #0284c7; border-color: #0284c7; color: #ffffff; }
         .filter-pill-btn.is-warn.active { background: #dc2626; border-color: #dc2626; color: #ffffff; }
         .filter-pill-btn.is-warn:not(.active).has-warn { background: #fef2f2; border-color: #fca5a5; color: #dc2626; }
+        .filter-pill-btn.is-mismatch.active { background: #ea580c; border-color: #ea580c; color: #ffffff; }
+        .filter-pill-btn.is-mismatch:not(.active).has-warn { background: #fff7ed; border-color: #fdba74; color: #c2410c; }
         .sidebar-search-inp { flex: 1; min-width: 110px; padding: 3px 8px; border-radius: 999px; border: 1.2px solid #cbd5e1; font-size: 11px; font-weight: 700; outline: none; background: #f8fafc; }
-        .sidebar { flex: 1; padding: 8px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-anchor: none; }
+        .sidebar { flex: 1; padding: 8px; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-anchor: none; }
 
         .left-json-pane { flex: 1; display: none; flex-direction: column; overflow: hidden; min-height: 0; background: #0f172a; }
         .left-json-pane.active { display: flex; }
@@ -149,11 +158,12 @@
         .json-dirty-badge.show { display: inline-block; }
         .json-raw-textarea { flex: 1; width: 100%; border: none; outline: none; resize: none; background: #0b1120; color: #e2e8f0; font-family: Consolas, 'Courier New', monospace; font-size: 12.5px; line-height: 1.5; padding: 12px; }
 
-        .slot-card { border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 9px 10px; cursor: pointer; background: #ffffff; }
+        .slot-card { border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 9px 10px; cursor: pointer; background: #ffffff; max-width: 100%; }
         .slot-card.cropped { border-color: #f59e0b; border-left: 4px solid #f59e0b; background: #fffbeb; }
         .slot-card.done { border-color: #22c55e; border-left: 4px solid #16a34a; background: #f0fdf4; }
         .slot-card.warn-drive { border-color: #f59e0b; border-left: 4px solid #d97706; background: #fffbeb; }
         .slot-card.warn-missing { border-color: #ef4444; border-left: 4px solid #dc2626; background: #fef2f2; }
+        .slot-card.warn-mismatch { border-color: #f97316; border-left: 4px solid #ea580c; }
         .slot-card.error { border-color: #ef4444; border-left: 4px solid #b91c1c; background: #fef2f2; }
         .slot-card.active { border-color: #0284c7 !important; background: #f0f9ff; box-shadow: 0 0 0 2.5px rgba(2,132,199,0.28); }
         .slot-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; border-bottom: 1px dashed #e2e8f0; padding-bottom: 5px; }
@@ -164,7 +174,7 @@
         .slot-address-badge { display: inline-flex; align-items: center; gap: 4px; margin-top: 5px; padding: 2px 8px; border-radius: 6px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; font-size: 10.5px; font-weight: 800; }
         .slot-qbody-qbank { font-size: 12.5px; font-weight: 600; color: #1e293b; margin-top: 6px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
         .qbank-options-preview { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: 6px 0 4px 0; }
-        .qbank-opt-item { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 4px 6px; font-size: 11.5px; font-weight: 600; display: flex; align-items: flex-start; gap: 5px; line-height: 1.3; }
+        .qbank-opt-item { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 4px 6px; font-size: 11.5px; font-weight: 600; display: flex; align-items: flex-start; gap: 5px; line-height: 1.3; word-break: break-word; }
         .qbank-opt-item.is-correct { background: #dcfce7; border-color: #86efac; color: #15803d; font-weight: 800; }
         .qbank-opt-circle { width: 18px; height: 18px; border-radius: 50%; background: #e2e8f0; color: #334155; font-size: 10px; font-weight: 900; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
         .qbank-opt-item.is-correct .qbank-opt-circle { background: #16a34a; color: #fff; }
@@ -173,6 +183,7 @@
         .qbank-short-box { margin: 5px 0; font-size: 11.5px; font-weight: 800; color: #0d9488; background: #f0fdfa; padding: 4px 7px; border-radius: 6px; border: 1px solid #99f6e4; }
         .qbank-explain-box { font-size: 11px; color: #78350f; background: #fffbeb; padding: 4px 7px; border-radius: 6px; border-left: 3px solid #f59e0b; margin-top: 5px; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
         .slot-missing-alert { margin-top: 6px; padding: 7px 9px; border-radius: 8px; background: #fee2e2; border: 1.5px solid #ef4444; color: #991b1b; font-size: 11.5px; font-weight: 800; display: flex; flex-direction: column; gap: 5px; }
+        .slot-mismatch-alert { margin-top: 6px; padding: 7px 9px; border-radius: 8px; background: #fff7ed; border: 1.5px solid #f97316; color: #9a3412; font-size: 11.5px; font-weight: 800; display: flex; flex-direction: column; gap: 5px; }
         .slot-status { font-size: 11px; font-weight: 700; margin-top: 6px; word-break: break-all; line-height: 1.45; }
         .slot-url-link { color: #0369a1; text-decoration: underline; font-weight: 800; }
         .slot-url-link.is-cloud { color: #15803d; }
@@ -182,6 +193,7 @@
         .mini-btn { padding: 3px 7px; font-size: 10.5px; font-weight: 800; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; color: #1e293b; cursor: pointer; }
         .mini-btn.is-crop { background: #eff6ff; color: #1d4ed8; border-color: #93c5fd; }
         .mini-btn.is-paste { background: #f0fdf4; color: #15803d; border-color: #86efac; }
+        .mini-btn.is-fix { background: #ffedd5; color: #c2410c; border-color: #fb923c; }
         .mini-btn.is-del { background: #fef2f2; color: #dc2626; border-color: #fca5a5; }
         .mini-btn.is-del-muted { background: #f8fafc; color: #64748b; border-color: #cbd5e1; }
 
@@ -191,18 +203,18 @@
         table.qb-data-table th { background: #e0f2fe; color: #0f172a; font-weight: 800; }
         table.qb-data-table th.qb-row-label, table.qb-data-table td.qb-row-label { background: #f1f5f9; color: #0f172a; font-weight: 800; text-align: left; white-space: normal; }
 
-        .viewer-nav-bar { background: #1e293b; color: #f8fafc; padding: 6px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1.5px solid #475569; flex-shrink: 0; flex-wrap: wrap; }
-        .viewer-nav-group { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 800; flex-wrap: wrap; }
-        .pdf-doc-select { padding: 4px 8px; border-radius: 6px; border: 1.5px solid #38bdf8; background: #0f172a; color: #fde047; font-weight: 800; font-size: 12px; max-width: 210px; outline: none; }
-        .pdf-nav-btn { background: #334155; color: #fff; border: 1px solid #64748b; border-radius: 6px; padding: 4px 9px; font-size: 11.5px; font-weight: 800; cursor: pointer; }
+        .viewer-nav-bar { background: #1e293b; color: #f8fafc; padding: 6px 10px; display: flex; align-items: center; justify-content: space-between; gap: 6px; border-bottom: 1.5px solid #475569; flex-shrink: 0; flex-wrap: wrap; }
+        .viewer-nav-group { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 800; flex-wrap: wrap; }
+        .pdf-doc-select { padding: 4px 8px; border-radius: 6px; border: 1.5px solid #38bdf8; background: #0f172a; color: #fde047; font-weight: 800; font-size: 12px; max-width: 185px; outline: none; }
+        .pdf-nav-btn { background: #334155; color: #fff; border: 1px solid #64748b; border-radius: 6px; padding: 4px 8px; font-size: 11.5px; font-weight: 800; cursor: pointer; }
         .pdf-nav-btn.is-active { background: #ef4444; border-color: #fca5a5; }
         .pdf-nav-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-        .pdf-page-input { width: 52px; padding: 4px 6px; border-radius: 6px; border: 1.5px solid #38bdf8; background: #0f172a; color: #fde047; font-weight: 900; font-size: 12px; text-align: center; }
+        .pdf-page-input { width: 48px; padding: 4px 5px; border-radius: 6px; border: 1.5px solid #38bdf8; background: #0f172a; color: #fde047; font-weight: 900; font-size: 12px; text-align: center; }
         .active-crop-hint { background: rgba(2, 132, 199, 0.28); border: 1px solid #38bdf8; color: #e0f2fe; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; display: none; align-items: center; gap: 6px; }
         .active-crop-hint.show { display: inline-flex; }
 
-        .viewer { flex: 1; overflow: auto; padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 16px; background: #334155; position: relative; }
-        .pdf-doc-card { width: 100%; display: flex; flex-direction: column; align-items: center; background: rgba(15, 23, 42, 0.42); border: 2px solid #475569; border-radius: 12px; padding: 0 0 14px 0; }
+        .viewer { flex: 1; overflow: auto; padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 16px; background: #334155; position: relative; min-width: 0; }
+        .pdf-doc-card { width: 100%; min-width: 0; display: flex; flex-direction: column; align-items: center; background: rgba(15, 23, 42, 0.42); border: 2px solid #475569; border-radius: 12px; padding: 0 0 14px 0; }
         .pdf-doc-card.is-active-doc { border-color: #38bdf8; }
         .pdf-doc-card-header { width: 100%; background: #0f172a; color: #f8fafc; padding: 8px 14px; border-radius: 10px 10px 0 0; border-bottom: 1.5px solid #475569; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; position: sticky; top: -12px; z-index: 10; }
         .pdf-doc-card-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -210,10 +222,11 @@
         .pdf-doc-name { font-size: 13px; font-weight: 900; color: #fde047; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .pdf-doc-attr-pill { background: #1e293b; border: 1px solid #475569; color: #cbd5e1; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; }
         .pdf-doc-attr-pill.has-cuts { background: rgba(16, 185, 129, 0.2); border-color: #10b981; color: #6ee7b7; }
-        .pdf-doc-pages-wrap { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 12px 10px 0 10px; }
+        .pdf-doc-pages-wrap { width: 100%; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 12px 10px 0 10px; }
         .pdf-doc-card.is-collapsed .pdf-doc-pages-wrap { display: none; }
 
-        .page-wrap { position: relative; background: #fff; box-shadow: 0 10px 30px rgba(0,0,0,0.45); cursor: crosshair; }
+        .page-wrap { position: relative; background: #fff; box-shadow: 0 10px 30px rgba(0,0,0,0.45); cursor: crosshair; flex-shrink: 0; }
+        .page-wrap canvas { display: block; width: 100%; height: 100%; }
         .page-num-tag { position: absolute; top: 8px; right: 8px; background: rgba(15, 23, 42, 0.82); color: #fde047; font-size: 11px; font-weight: 800; padding: 2px 9px; border-radius: 999px; pointer-events: none; z-index: 4; }
         .crop-box { position: absolute; border: 2.5px dashed #ef4444; background: rgba(239, 68, 68, 0.16); pointer-events: none; display: none; z-index: 12; }
         .auto-rect { position: absolute; border: 2px solid #10b981; background: rgba(16, 185, 129, 0.12); pointer-events: none; z-index: 3; }
@@ -221,7 +234,7 @@
         .auto-rect-lbl { position: absolute; top: -18px; left: 0; background: #10b981; color: #fff; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
         .auto-rect.is-highlighted .auto-rect-lbl { background: #ef4444; }
 
-        .word-paper-wrap { position: relative; width: 100%; max-width: 820px; background: #ffffff; color: #0f172a; border-radius: 8px; padding: 22px 28px; box-shadow: 0 10px 30px rgba(0,0,0,0.45); line-height: 1.55; font-size: 13.5px; }
+        .word-paper-wrap { position: relative; width: 100%; max-width: 820px; background: #ffffff; color: #0f172a; border-radius: 8px; padding: 22px 28px; box-shadow: 0 10px 30px rgba(0,0,0,0.45); line-height: 1.55; font-size: 13.5px; flex-shrink: 0; }
         .word-paper-wrap.is-crop-mode { cursor: crosshair; user-select: none; }
         .word-p { margin: 0 0 7px 0; white-space: pre-wrap; word-break: break-word; }
         .word-media-figure { display: inline-flex; flex-direction: column; align-items: center; gap: 5px; margin: 8px 6px; padding: 8px; border: 1.5px dashed #94a3b8; border-radius: 8px; background: #f8fafc; max-width: 100%; }
@@ -527,9 +540,17 @@
                         🧾 Mã nguồn JSON gốc (Sửa trực tiếp)
                     </button>
                 </div>
-                <label class="mini-btn is-crop" title="Nạp thêm hoặc thay thế bằng file JSON/JS có sẵn từ máy">
-                    📥 Nạp JSON sẵn <input type="file" id="in-manual-json" accept=".json,.js,.txt" hidden>
-                </label>
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                    <div class="col-zoom-group" title="Thu phóng riêng nửa Trái (hoặc giữ Ctrl + lăn chuột trên cột trái)">
+                        <button type="button" class="mini-zoom-btn" onclick="stepLeftZoom(-0.1)" title="Thu nhỏ cột trái">−</button>
+                        <span class="mini-zoom-val" id="left-zoom-label">100%</span>
+                        <button type="button" class="mini-zoom-btn" onclick="stepLeftZoom(0.1)" title="Phóng to cột trái">+</button>
+                        <button type="button" class="mini-zoom-btn" onclick="resetLeftZoom()" title="Đưa cột trái về 100%">↺</button>
+                    </div>
+                    <label class="mini-btn is-crop" title="Nạp thêm hoặc thay thế bằng file JSON/JS có sẵn từ máy">
+                        📥 Nạp JSON sẵn <input type="file" id="in-manual-json" accept=".json,.js,.txt" hidden>
+                    </label>
+                </div>
             </div>
 
             <div class="left-preview-pane" id="left-preview-pane">
@@ -562,7 +583,7 @@
 
         <div class="split-resizer" id="split-resizer" title="Kéo sang trái/phải để chỉnh độ rộng 2 cột"></div>
 
-        <div class="right-col">
+        <div class="right-col" id="right-col">
             <div class="viewer-nav-bar">
                 <div class="viewer-nav-group" id="pdf-nav-controls">
                     <select class="pdf-doc-select" id="pdf-doc-select" disabled onchange="onPdfDocSelectChange(this.value)">
@@ -578,6 +599,13 @@
 
                 <div class="viewer-nav-group" id="word-nav-controls" style="display:none;">
                     <button type="button" class="pdf-nav-btn" id="btn-toggle-word-crop" onclick="toggleWordAreaCropMode()" disabled>✂️ Khoanh chụp vùng Word: TẮT</button>
+                </div>
+
+                <div class="col-zoom-group" title="Thu phóng riêng nửa Phải (hoặc giữ Ctrl + lăn chuột trên cột phải)">
+                    <button type="button" class="mini-zoom-btn" onclick="stepRightZoom(-0.15)" title="Thu nhỏ cột phải">−</button>
+                    <span class="mini-zoom-val" id="right-zoom-label">Vừa</span>
+                    <button type="button" class="mini-zoom-btn" onclick="stepRightZoom(0.15)" title="Phóng to cột phải">+</button>
+                    <button type="button" class="pdf-nav-btn is-fit-btn active" id="btn-right-fit-width" onclick="setRightFitWidth()" title="Co file PDF vừa khít bề ngang cột phải">📐 Vừa khung</button>
                 </div>
 
                 <div class="active-crop-hint" id="active-crop-hint">
@@ -637,6 +665,25 @@
             }
         ];
 
+        const LS_LEFT_ZOOM_KEY = "gais_left_zoom_v1";
+        const LS_RIGHT_ZOOM_KEY = "gais_right_zoom_v1";
+        const LS_RIGHT_FIT_KEY = "gais_right_fit_v1";
+
+        function loadSavedZoomNumber(key, defVal, minV, maxV) {
+            try {
+                const n = parseFloat(localStorage.getItem(key));
+                if (isFinite(n)) return Math.max(minV, Math.min(maxV, n));
+            } catch (e) {}
+            return defVal;
+        }
+        function loadSavedFitBool() {
+            try {
+                const v = localStorage.getItem(LS_RIGHT_FIT_KEY);
+                if (v === "0" || v === "false") return false;
+            } catch (e) {}
+            return true;
+        }
+
         function safeEscHtml(s) { return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
         function safeEscAttr(s) { return safeEscHtml(s).replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
         function safeEscJsArg(s) { return String(s ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'"); }
@@ -680,7 +727,8 @@
             getQuestionPartNum: (q) => (q && q.part) || 1,
             parseQuestionAddressInfo: (q) => ({ addressText: "", bodyText: (q && q.question) || "" }),
             runAutoExtractImagesOnState: () => ({ matchedCount: 0, warningCount: 0 }),
-            buildOutputExamObj: (st) => st.examObj
+            buildOutputExamObj: (st) => st.examObj,
+            applyAllPdfPagesDisplayScale: () => {}
         };
         const BR = window.AiStudioBatchRunner || {
             getDefaultConfig: () => ({ enableChunking: true, evenSplitAcrossKeys: true, enablePageOverlap: true, outputMode: "merge", thinkingStrategy: "auto", pdfPagesPerBatch: 5, wordQuestionsPerBatch: 20, autoRetryOnOverload: true, autoFallbackModel: true, preferredFallbackModel: "auto" }),
@@ -719,9 +767,13 @@
             matchedPageMap: {},
             autoStatusNoteMap: {},
             dismissedWarnKeys: new Set(),
+            dismissedMismatchKeys: new Set(),
             backupMeta: {},
             sidebarFilterMode: "all",
             sidebarSearchQuery: "",
+            leftZoom: loadSavedZoomNumber(LS_LEFT_ZOOM_KEY, 1.0, 0.65, 1.5),
+            rightZoom: loadSavedZoomNumber(LS_RIGHT_ZOOM_KEY, 1.0, 0.4, 2.5),
+            rightFitWidth: loadSavedFitBool(),
             _slotsRenderToken: 0,
             _laneStatusMap: {}
         };
@@ -749,6 +801,175 @@
         function showResultBanner(html, isErr = false) { const b = document.getElementById("result-banner"); if (b) { b.className = isErr ? "result-banner is-error" : "result-banner"; b.style.display = "flex"; b.innerHTML = html; } }
 
         // =====================================================================
+        // THU PHÓNG 2 NỬA ĐỘC LẬP + VỪA KHUNG PDF + SCROLL SYNC SỐ TRANG
+        // =====================================================================
+        function applyLeftZoom() {
+            const z = Math.max(0.65, Math.min(1.5, Number(state.leftZoom) || 1));
+            state.leftZoom = Math.round(z * 100) / 100;
+            try { localStorage.setItem(LS_LEFT_ZOOM_KEY, String(state.leftZoom)); } catch (e) {}
+
+            const lbl = document.getElementById("left-zoom-label");
+            if (lbl) lbl.textContent = `${Math.round(state.leftZoom * 100)}%`;
+
+            const container = document.getElementById("slots-container");
+            if (container) container.style.zoom = String(state.leftZoom);
+
+            const jsonTa = document.getElementById("json-raw-editor");
+            if (jsonTa) jsonTa.style.fontSize = Math.max(9, Math.round(12.5 * state.leftZoom * 10) / 10) + "px";
+        }
+        function stepLeftZoom(delta) {
+            state.leftZoom = Math.max(0.65, Math.min(1.5, (Number(state.leftZoom) || 1) + delta));
+            applyLeftZoom();
+        }
+        function resetLeftZoom() {
+            state.leftZoom = 1.0;
+            applyLeftZoom();
+        }
+
+        function applyRightZoom() {
+            const z = Math.max(0.4, Math.min(2.5, Number(state.rightZoom) || 1));
+            state.rightZoom = Math.round(z * 100) / 100;
+            try {
+                localStorage.setItem(LS_RIGHT_ZOOM_KEY, String(state.rightZoom));
+                localStorage.setItem(LS_RIGHT_FIT_KEY, state.rightFitWidth ? "1" : "0");
+            } catch (e) {}
+
+            const lbl = document.getElementById("right-zoom-label");
+            if (lbl) lbl.textContent = state.rightFitWidth ? "Vừa" : `${Math.round(state.rightZoom * 100)}%`;
+            const fitBtn = document.getElementById("btn-right-fit-width");
+            if (fitBtn) fitBtn.classList.toggle("active", Boolean(state.rightFitWidth));
+
+            const viewer = document.getElementById("doc-viewer");
+            if (MC.applyAllPdfPagesDisplayScale) {
+                MC.applyAllPdfPagesDisplayScale(state, viewer);
+            }
+
+            const effectiveWordScale = state.rightFitWidth ? 1.0 : state.rightZoom;
+            document.querySelectorAll(".word-paper-wrap").forEach(w => {
+                w.style.fontSize = (Math.round(13.5 * effectiveWordScale * 10) / 10) + "px";
+                w.style.maxWidth = Math.max(320, Math.round(820 * effectiveWordScale)) + "px";
+                w.querySelectorAll(".word-media-figure img").forEach(im => {
+                    im.style.maxHeight = Math.round(340 * effectiveWordScale) + "px";
+                });
+            });
+        }
+        function stepRightZoom(delta) {
+            const base = state.rightFitWidth ? 1.0 : (Number(state.rightZoom) || 1.0);
+            state.rightFitWidth = false;
+            state.rightZoom = Math.max(0.4, Math.min(2.5, base + delta));
+            applyRightZoom();
+        }
+        function setRightFitWidth() {
+            state.rightFitWidth = true;
+            state.rightZoom = 1.0;
+            applyRightZoom();
+        }
+
+        function initSplitZoomObserversAndEvents() {
+            const viewer = document.getElementById("doc-viewer");
+            const leftCol = document.getElementById("left-col");
+            const rightCol = document.getElementById("right-col");
+
+            if (viewer && typeof ResizeObserver !== "undefined") {
+                let resizeTimer = null;
+                const ro = new ResizeObserver(() => {
+                    if (state.viewMode !== "soi") return;
+                    clearTimeout(resizeTimer);
+                    resizeTimer = setTimeout(() => {
+                        if (state.pdfDocs.length > 0 && MC.applyAllPdfPagesDisplayScale) {
+                            MC.applyAllPdfPagesDisplayScale(state, viewer);
+                        }
+                    }, 45);
+                });
+                ro.observe(viewer);
+            }
+
+            if (leftCol) {
+                leftCol.addEventListener("wheel", (e) => {
+                    if (!(e.ctrlKey || e.metaKey)) return;
+                    e.preventDefault();
+                    stepLeftZoom(e.deltaY < 0 ? 0.1 : -0.1);
+                }, { passive: false });
+            }
+            if (rightCol) {
+                rightCol.addEventListener("wheel", (e) => {
+                    if (!(e.ctrlKey || e.metaKey)) return;
+                    e.preventDefault();
+                    stepRightZoom(e.deltaY < 0 ? 0.15 : -0.15);
+                }, { passive: false });
+            }
+
+            if (viewer) {
+                let scrollTicking = false;
+                viewer.addEventListener("scroll", () => {
+                    if (scrollTicking || state.viewMode !== "soi" || !state.pdfDocs.length) return;
+                    scrollTicking = true;
+                    requestAnimationFrame(() => {
+                        scrollTicking = false;
+                        syncVisiblePdfPageFromScroll();
+                    });
+                }, { passive: true });
+            }
+        }
+
+        function syncVisiblePdfPageFromScroll() {
+            const viewer = document.getElementById("doc-viewer");
+            if (!viewer || !state.pdfDocs.length) return;
+            const vRect = viewer.getBoundingClientRect();
+            const probeY = vRect.top + Math.min(180, vRect.height * 0.35);
+
+            let bestDoc = null;
+            let bestPage = 1;
+            let bestDist = Infinity;
+
+            for (let i = 0; i < state.pdfDocs.length; i++) {
+                const doc = state.pdfDocs[i];
+                if (!doc || doc.collapsed || !Array.isArray(doc.pages)) continue;
+                for (let j = 0; j < doc.pages.length; j++) {
+                    const pg = doc.pages[j];
+                    if (!pg || !pg.wrap) continue;
+                    const r = pg.wrap.getBoundingClientRect();
+                    if (r.height <= 0) continue;
+                    if (r.top <= probeY && r.bottom >= probeY) {
+                        bestDoc = doc;
+                        bestPage = pg.pageNum;
+                        bestDist = 0;
+                        break;
+                    }
+                    const d = Math.abs((r.top + r.bottom) * 0.5 - probeY);
+                    if (d < bestDist) {
+                        bestDist = d;
+                        bestDoc = doc;
+                        bestPage = pg.pageNum;
+                    }
+                }
+                if (bestDist === 0) break;
+            }
+
+            if (!bestDoc) return;
+            if (bestDoc.pdfId !== state.currentVisiblePdfId || bestPage !== state.currentVisiblePdfPage) {
+                state.currentVisiblePdfId = bestDoc.pdfId;
+                state.currentVisiblePdfPage = bestPage;
+                const docSel = document.getElementById("pdf-doc-select");
+                const inp = document.getElementById("pdf-page-jump-input");
+                const totalEl = document.getElementById("pdf-total-pages");
+                const btnPrev = document.getElementById("btn-pdf-prev");
+                const btnNext = document.getElementById("btn-pdf-next");
+                if (docSel && docSel.value !== bestDoc.pdfId) docSel.value = bestDoc.pdfId;
+                if (totalEl) totalEl.textContent = String(bestDoc.numPages);
+                if (inp) {
+                    inp.max = String(bestDoc.numPages);
+                    if (document.activeElement !== inp) inp.value = String(bestPage);
+                }
+                if (btnPrev) btnPrev.disabled = bestPage <= 1;
+                if (btnNext) btnNext.disabled = bestPage >= bestDoc.numPages;
+                state.pdfDocs.forEach(d => {
+                    if (d.cardEl) d.cardEl.classList.toggle("is-active-doc", d.pdfId === bestDoc.pdfId);
+                });
+            }
+        }
+
+        // =====================================================================
         // KHỞI TẠO TRANG & 5 API KEY
         // =====================================================================
         (function initPage() {
@@ -770,6 +991,9 @@
             try {
                 loadBatchRunnerUiCfg();
                 checkLastDraftBanner();
+                applyLeftZoom();
+                applyRightZoom();
+                initSplitZoomObserversAndEvents();
                 checkReadyButtons();
             } catch (e) {}
 
@@ -792,14 +1016,22 @@
             const split = document.getElementById("main-split");
             if (!resizer || !leftCol || !split) return;
             let dragging = false;
-            resizer.addEventListener("mousedown", (e) => { dragging = true; e.preventDefault(); });
+            resizer.addEventListener("mousedown", (e) => { dragging = true; resizer.classList.add("dragging"); e.preventDefault(); });
             window.addEventListener("mousemove", (e) => {
                 if (!dragging) return;
                 const rect = split.getBoundingClientRect();
-                const pct = Math.max(25, Math.min(75, ((e.clientX - rect.left) / rect.width) * 100));
+                const pct = Math.max(22, Math.min(78, ((e.clientX - rect.left) / rect.width) * 100));
                 leftCol.style.width = pct + "%";
+                if (state.pdfDocs.length > 0 && MC.applyAllPdfPagesDisplayScale) {
+                    MC.applyAllPdfPagesDisplayScale(state, document.getElementById("doc-viewer"));
+                }
             });
-            window.addEventListener("mouseup", () => { dragging = false; });
+            window.addEventListener("mouseup", () => {
+                if (!dragging) return;
+                dragging = false;
+                resizer.classList.remove("dragging");
+                applyRightZoom();
+            });
         })();
 
         function loadSavedKeysIntoInputs() {
@@ -997,6 +1229,8 @@
                 renderSeparateExamsBar();
                 renderRightViewerControls();
                 renderSlots();
+                applyLeftZoom();
+                requestAnimationFrame(() => applyRightZoom());
             }
         }
 
@@ -1006,6 +1240,7 @@
         function createEmptySlotObject(meta = {}) {
             return {
                 fileId: meta.fileId || ("slot_" + Date.now()),
+                pdfId: meta.pdfId || "",
                 fileName: meta.fileName || "Đề thi",
                 kind: meta.kind || "pdf",
                 sourceNo: meta.sourceNo || 1,
@@ -1015,6 +1250,7 @@
                 matchedPageMap: meta.matchedPageMap || {},
                 autoStatusNoteMap: meta.autoStatusNoteMap || {},
                 dismissedWarnKeys: meta.dismissedWarnKeys || new Set(),
+                dismissedMismatchKeys: meta.dismissedMismatchKeys || new Set(),
                 backupMeta: meta.backupMeta || {},
                 activeKey: null
             };
@@ -1030,6 +1266,7 @@
             slot.matchedPageMap = state.matchedPageMap;
             slot.autoStatusNoteMap = state.autoStatusNoteMap;
             slot.dismissedWarnKeys = state.dismissedWarnKeys;
+            slot.dismissedMismatchKeys = state.dismissedMismatchKeys;
             slot.backupMeta = state.backupMeta;
             slot.activeKey = state.activeKey;
         }
@@ -1042,6 +1279,7 @@
                 state.matchedPageMap = {};
                 state.autoStatusNoteMap = {};
                 state.dismissedWarnKeys = new Set();
+                state.dismissedMismatchKeys = new Set();
                 state.backupMeta = {};
                 state.activeKey = null;
                 return;
@@ -1055,6 +1293,7 @@
             state.matchedPageMap = slot.matchedPageMap || {};
             state.autoStatusNoteMap = slot.autoStatusNoteMap || {};
             state.dismissedWarnKeys = slot.dismissedWarnKeys || new Set();
+            state.dismissedMismatchKeys = slot.dismissedMismatchKeys || new Set();
             state.backupMeta = slot.backupMeta || {};
             state.activeKey = slot.activeKey || null;
 
@@ -1376,6 +1615,7 @@
                 state.batchSession = null;
                 renderInputFilesList();
                 renderRightViewerControls();
+                applyRightZoom();
                 setGlobalStatus(`✅ Đã nạp ${state.inputItems.length} file đề đầu vào ➔ Bấm [⚡ Chạy AI song song & Cắt ảnh]!`);
             } catch (err) {
                 alert("❌ Lỗi đọc file đề: " + err.message);
@@ -1393,6 +1633,7 @@
                 + docxPayload.wordPreviewHtml + `<div class="crop-box"></div>`;
             attachWordAreaCropEvents(wrap);
             viewer.appendChild(wrap);
+            applyRightZoom();
             if (window.MathJax && MathJax.typesetPromise) {
                 requestAnimationFrame(() => MathJax.typesetPromise([wrap]).catch(() => {}));
             }
@@ -1437,7 +1678,7 @@
             }
             state.batchSession = null;
             if (!state.inputItems.length) clearAllInputFiles();
-            else { renderInputFilesList(); renderRightViewerControls(); checkReadyButtons(); }
+            else { renderInputFilesList(); renderRightViewerControls(); applyRightZoom(); checkReadyButtons(); }
         }
 
         function clearAllInputFiles() {
@@ -1477,12 +1718,14 @@
                     const prevSlot = state.examSlots.find(s => s.fileId === fs.fileId);
                     const slot = prevSlot || createEmptySlotObject({
                         fileId: fs.fileId,
+                        pdfId: fs.pdfId || "",
                         fileName: fs.fileName,
                         kind: fs.kind,
                         sourceNo: fs.sourceNo,
                         examObj: ex,
                         backupMeta: ex.imagesBackup || {}
                     });
+                    slot.pdfId = fs.pdfId || slot.pdfId || "";
                     slot.examObj = ex;
                     slot.rawFooterComment = session.footerComment || "";
 
@@ -1493,7 +1736,7 @@
                         const isolatedState = {
                             ...slot,
                             inputItems: state.inputItems,
-                            pdfDocs: fs.kind === "pdf" ? state.pdfDocs.filter(d => d.pdfId === fs.pdfId || d.fileName === fs.fileName) : [],
+                            pdfDocs: fs.kind === "pdf" ? state.pdfDocs.filter(d => (fs.pdfId && d.pdfId === fs.pdfId) || d.fileName === fs.fileName) : [],
                             wordPayloads: fs.kind === "docx" ? state.wordPayloads.filter(w => w.inputId === fs.fileId || w.fileName === fs.fileName) : []
                         };
                         const cutRes = MC.runAutoExtractImagesOnState(isolatedState);
@@ -1635,6 +1878,7 @@
             state.matchedPageMap = {};
             state.autoStatusNoteMap = {};
             state.dismissedWarnKeys.clear();
+            state.dismissedMismatchKeys.clear();
             state.activeKey = null;
 
             const session = await BR.createSession({
@@ -1701,7 +1945,7 @@
                 if (slot) {
                     isolatedInput = {
                         ...state,
-                        pdfDocs: slot.kind === "pdf" ? state.pdfDocs.filter(d => d.fileName === slot.fileName) : [],
+                        pdfDocs: slot.kind === "pdf" ? state.pdfDocs.filter(d => (slot.pdfId && d.pdfId === slot.pdfId) || d.fileName === slot.fileName) : [],
                         wordPayloads: slot.kind === "docx" ? state.wordPayloads.filter(w => w.inputId === slot.fileId || w.fileName === slot.fileName) : []
                     };
                 }
@@ -1794,6 +2038,7 @@
             document.getElementById("tab-btn-json").classList.toggle("active", tab === "json");
             document.getElementById("left-preview-pane").classList.toggle("hidden", tab !== "preview");
             document.getElementById("left-json-pane").classList.toggle("active", tab === "json");
+            applyLeftZoom();
         }
 
         // =====================================================================
@@ -1954,14 +2199,23 @@
                 const w = parseFloat(box.style.width), h = parseFloat(box.style.height);
                 const x = parseFloat(box.style.left), y = parseFloat(box.style.top);
                 box.style.display = "none";
-                if (w < 12 || h < 12 || !state.activeKey || !state.examObj) return;
+                if (w < 10 || h < 10 || !state.activeKey || !state.examObj) return;
+
+                const dispW = wrap.clientWidth || canvas.width;
+                const dispH = wrap.clientHeight || canvas.height;
+                const scaleX = canvas.width / dispW;
+                const scaleY = canvas.height / dispH;
+                const realX = x * scaleX;
+                const realY = y * scaleY;
+                const realW = w * scaleX;
+                const realH = h * scaleY;
 
                 const qIdx = state.examObj.questions.findIndex((q, i) => MC.getQuestionSlotKey(q, i) === state.activeKey);
                 const finalKey = (qIdx !== -1) ? MC.ensureQuestionRealImageKey(state.examObj, state.examObj.questions[qIdx], qIdx, state) : state.activeKey;
 
-                MC.cropAndSaveSlot(state, finalKey, canvas, x, y, w, h, {
+                MC.cropAndSaveSlot(state, finalKey, canvas, realX, realY, realW, realH, {
                     pdfId: docEntry.pdfId, pdfIndex: docEntry.pdfIndex, pdfName: docEntry.fileName,
-                    pageNum, anchorPageNum: pageNum, isCrossPage: false, yTop: y
+                    pageNum, anchorPageNum: pageNum, isCrossPage: false, yTop: realY
                 }, true);
                 persistActiveSlotFromState();
 
@@ -1969,8 +2223,10 @@
                 const rectDiv = document.createElement("div");
                 rectDiv.className = "auto-rect is-highlighted";
                 rectDiv.dataset.key = finalKey; rectDiv.dataset.manual = "1";
-                rectDiv.style.left = x + "px"; rectDiv.style.top = y + "px";
-                rectDiv.style.width = w + "px"; rectDiv.style.height = h + "px";
+                rectDiv.style.left = ((x / dispW) * 100).toFixed(4) + "%";
+                rectDiv.style.top = ((y / dispH) * 100).toFixed(4) + "%";
+                rectDiv.style.width = ((w / dispW) * 100).toFixed(4) + "%";
+                rectDiv.style.height = ((h / dispH) * 100).toFixed(4) + "%";
                 rectDiv.innerHTML = `<span class="auto-rect-lbl">${safeEscHtml(finalKey)} (tay)</span>`;
                 wrap.appendChild(rectDiv);
 
@@ -2060,6 +2316,104 @@
                 }
             } catch (e) {}
             setGlobalStatus(`📋 Đã chọn Câu ${idx + 1} — Hãy nhấn phím Ctrl+V ngay để dán ảnh!`);
+        }
+
+        // =====================================================================
+        // TÍNH NĂNG PHỤ: PHÁT HIỆN & SỬA NHANH LỆCH ĐÁP ÁN VS LỜI GIẢI
+        // =====================================================================
+        function detectAnswerExplanationMismatch(q) {
+            if (!q || !q.explanation) return null;
+            const expRaw = String(q.explanation || "").trim();
+            if (expRaw.length < 24) return null;
+
+            const p = MC.getQuestionPartNum(q);
+            const letters = ["A", "B", "C", "D"];
+
+            if (p === 1 && Array.isArray(q.options) && q.options.length > 0) {
+                let ansIdx = -1;
+                if (typeof q.correct === "number") ansIdx = q.correct;
+                else if (typeof q.correct === "string") ansIdx = letters.indexOf(q.correct.trim().toUpperCase());
+                if (ansIdx < 0 || ansIdx >= letters.length) return null;
+
+                const cleanExp = expRaw.replace(/[$\\*]/g, " ");
+                const mcRe = /(?:chọn(?:\s*đáp\s*án)?|đáp\s*án(?:\s*đúng)?\s*(?:là|:)?)\s*\(?\s*([A-D])\s*\)?(?![a-zA-Z0-9])/gi;
+                let lastLetter = "";
+                let m;
+                while ((m = mcRe.exec(cleanExp)) !== null) {
+                    lastLetter = String(m[1] || "").toUpperCase();
+                }
+                if (!lastLetter) return null;
+                const expIdx = letters.indexOf(lastLetter);
+                if (expIdx !== -1 && expIdx !== ansIdx) {
+                    return {
+                        part: 1,
+                        message: `Đáp án đang lưu là [${letters[ansIdx]}] nhưng cuối lời giải kết luận [${lastLetter}].`,
+                        suggestedIndex: expIdx,
+                        suggestedLabel: lastLetter
+                    };
+                }
+                return null;
+            }
+
+            if (p === 3 || p === 4) {
+                const rawAns = q.correctAnswer !== undefined ? q.correctAnswer : (q.correct_answer !== undefined ? q.correct_answer : q.answer);
+                if (rawAns === undefined || rawAns === null) return null;
+                const ansStr = String(rawAns).trim();
+                if (!/^[+-]?\d+(?:[.,]\s*\d+)?$/.test(ansStr)) return null;
+                const ansNum = parseFloat(ansStr.replace(/\s+/g, "").replace(",", "."));
+                if (!isFinite(ansNum)) return null;
+
+                const tail = expRaw.slice(-240).replace(/[$\\]/g, " ");
+                const numRe = /(?:đáp\s*số|kết\s*quả(?:\s*làm\s*tròn[^0-9\-+\n]{0,35})?|ta\s*được|vậy[^.\n]{0,35}?(?:là|bằng|=)|=>\s*[a-zA-Z_]*\s*[≈=])\s*([+-]?\d+(?:[.,]\s*\d+)?)(?:\s*\.)?\s*(?=$|\n|\.|,|;|\))/gi;
+                let lastRawNum = "";
+                let m;
+                while ((m = numRe.exec(tail)) !== null) {
+                    lastRawNum = m[1];
+                }
+                if (!lastRawNum) return null;
+                const expNum = parseFloat(lastRawNum.replace(/\s+/g, "").replace(",", "."));
+                if (!isFinite(expNum)) return null;
+
+                if (Math.abs(ansNum - expNum) > 0.02) {
+                    const cleanExpLabel = lastRawNum.replace(/,\s+/g, ",").trim();
+                    const preferComma = ansStr.includes(",") || cleanExpLabel.includes(",");
+                    const suggestedAnswer = preferComma ? cleanExpLabel.replace(".", ",") : cleanExpLabel.replace(",", ".");
+                    return {
+                        part: p,
+                        message: `Đáp số ghi "${ansStr}" nhưng kết luận lời giải ra "${cleanExpLabel}".`,
+                        suggestedAnswer,
+                        suggestedLabel: suggestedAnswer
+                    };
+                }
+            }
+            return null;
+        }
+
+        function applyMismatchFix(idx, ev) {
+            if (ev) ev.stopPropagation();
+            if (!state.examObj || !state.examObj.questions[idx]) return;
+            const q = state.examObj.questions[idx];
+            const mm = detectAnswerExplanationMismatch(q);
+            if (!mm) return;
+            if (mm.part === 1 && mm.suggestedIndex !== undefined) {
+                q.correct = mm.suggestedIndex;
+            } else if (mm.suggestedAnswer !== undefined) {
+                q.correctAnswer = mm.suggestedAnswer;
+            }
+            const k = MC.getQuestionSlotKey(q, idx);
+            state.dismissedMismatchKeys.delete(k);
+            persistActiveSlotFromState();
+            renderSlots();
+            syncJsonEditorFromExamObj();
+            setGlobalStatus(`✅ Đã cập nhật đáp án Câu ${idx + 1} thành "${mm.suggestedLabel}" khớp theo lời giải!`);
+        }
+
+        function dismissMismatchForQuestion(idx, ev) {
+            if (ev) ev.stopPropagation();
+            const k = MC.getQuestionSlotKey(state.examObj.questions[idx], idx);
+            state.dismissedMismatchKeys.add(k);
+            persistActiveSlotFromState();
+            renderSlots();
         }
 
         // =====================================================================
@@ -2247,7 +2601,7 @@
             if (!state.examObj || !Array.isArray(state.examObj.questions)) return;
             const prevScroll = box.scrollTop;
             const allQ = state.examObj.questions;
-            let totalCropped = 0, totalUploaded = 0, totalWarnings = 0, totalNeedOrHas = 0;
+            let totalCropped = 0, totalUploaded = 0, totalWarnings = 0, totalNeedOrHas = 0, totalMismatches = 0;
 
             const enriched = allQ.map((q, idx) => {
                 const slotKey = MC.getQuestionSlotKey(q, idx);
@@ -2260,31 +2614,43 @@
                     : Boolean(q.needsImage);
                 const noteMsg = state.autoStatusNoteMap[slotKey] || "";
                 const hasWarnMsg = Boolean(!crop && !isUploadedUrl && !state.dismissedWarnKeys.has(slotKey) && noteMsg);
+                const mismatch = !state.dismissedMismatchKeys.has(slotKey) ? detectAnswerExplanationMismatch(q) : null;
+
                 if (crop) totalCropped++;
                 if (isUploadedUrl && (!crop || crop.uploaded)) totalUploaded++;
                 if (hasWarnMsg) totalWarnings++;
                 if (crop || isUploadedUrl || needsImg || hasWarnMsg) totalNeedOrHas++;
-                return { q, idx, slotKey, addr, url, isUploadedUrl, crop, noteMsg, hasWarnMsg };
+                if (mismatch) totalMismatches++;
+                return { q, idx, slotKey, addr, url, isUploadedUrl, crop, noteMsg, hasWarnMsg, mismatch };
             });
 
+            if (state.sidebarFilterMode === "mismatch" && totalMismatches === 0) {
+                state.sidebarFilterMode = "all";
+            }
+
             filterBar.style.display = "flex";
-            document.getElementById("sidebar-summary-text").innerHTML = `📘 <b>${safeEscHtml(state.examObj.title || "Đề thi")}</b> (${allQ.length} câu • ✂️ ${totalCropped} ảnh • ☁️ ${totalUploaded} up${totalWarnings ? ` • <span style="color:#dc2626;">⚠️ ${totalWarnings}</span>` : ""})`;
+            document.getElementById("sidebar-summary-text").innerHTML = `📘 <b>${safeEscHtml(state.examObj.title || "Đề thi")}</b> (${allQ.length} câu • ✂️ ${totalCropped} ảnh • ☁️ ${totalUploaded} up${totalWarnings ? ` • <span style="color:#dc2626;">⚠️ ${totalWarnings}</span>` : ""}${totalMismatches ? ` • <span style="color:#ea580c;">🔎 Lệch ĐA/Giải: ${totalMismatches}</span>` : ""})`;
             document.getElementById("sidebar-filter-pills").innerHTML = `
                 <button type="button" class="filter-pill-btn ${state.sidebarFilterMode === "all" ? "active" : ""}" onclick="setSidebarFilter('all')">Tất cả (${allQ.length})</button>
                 <button type="button" class="filter-pill-btn ${state.sidebarFilterMode === "need_or_has" ? "active" : ""}" onclick="setSidebarFilter('need_or_has')">🖼️ Cần/Có ảnh (${totalNeedOrHas})</button>
                 <button type="button" class="filter-pill-btn ${state.sidebarFilterMode === "cropped" ? "active" : ""}" onclick="setSidebarFilter('cropped')">✅ Đã có ảnh (${totalCropped})</button>
-                <button type="button" class="filter-pill-btn is-warn ${totalWarnings > 0 ? "has-warn" : ""} ${state.sidebarFilterMode === "warning" ? "active" : ""}" onclick="setSidebarFilter('warning')">⚠️ Cảnh báo (${totalWarnings})</button>`;
+                <button type="button" class="filter-pill-btn is-warn ${totalWarnings > 0 ? "has-warn" : ""} ${state.sidebarFilterMode === "warning" ? "active" : ""}" onclick="setSidebarFilter('warning')">⚠️ Cảnh báo (${totalWarnings})</button>
+                ${totalMismatches > 0 ? `<button type="button" class="filter-pill-btn is-mismatch has-warn ${state.sidebarFilterMode === "mismatch" ? "active" : ""}" onclick="setSidebarFilter('mismatch')">🔎 Lệch ĐA/Giải (${totalMismatches})</button>` : ""}`;
 
             const filtered = enriched.filter(item => {
                 if (state.sidebarFilterMode === "need_or_has" && !(item.crop || item.isUploadedUrl || item.hasWarnMsg || hasQuestionImageTagOrFlag(item.q, item.slotKey))) return false;
                 if (state.sidebarFilterMode === "cropped" && !item.crop) return false;
                 if (state.sidebarFilterMode === "warning" && !item.hasWarnMsg) return false;
+                if (state.sidebarFilterMode === "mismatch" && !item.mismatch) return false;
                 if (state.sidebarSearchQuery) {
+                    const optsHay = Array.isArray(item.q.options)
+                        ? item.q.options.map(o => (typeof o === "object" && o !== null) ? (o.text || o.content || o.label || "") : String(o || "")).join(" ")
+                        : "";
                     const hay = [
                         `câu ${item.idx + 1}`,
                         item.q.question,
                         item.q.explanation,
-                        Array.isArray(item.q.options) ? item.q.options.join(" ") : "",
+                        optsHay,
                         Array.isArray(item.q.statements) ? item.q.statements.map(s => (s && (s.statement || s.text || s.content || s.desc || s.noiDung)) || "").join(" ") : ""
                     ].join(" ").toLowerCase();
                     if (!hay.includes(state.sidebarSearchQuery)) return false;
@@ -2293,13 +2659,14 @@
             });
 
             box.innerHTML = filtered.map(item => {
-                const { q, idx, slotKey, addr, url, isUploadedUrl, crop, noteMsg, hasWarnMsg } = item;
+                const { q, idx, slotKey, addr, url, isUploadedUrl, crop, noteMsg, hasWarnMsg, mismatch } = item;
                 const bk = state.backupMeta[slotKey] || {};
                 const previewSrc = crop ? crop.dataUrl : (isUploadedUrl ? url : "");
                 const partNum = MC.getQuestionPartNum(q);
                 let cls = "";
                 if (crop && crop.errMsg) cls = "error";
                 else if (hasWarnMsg) cls = "warn-missing";
+                else if (mismatch) cls = "warn-mismatch";
                 else if (isUploadedUrl && (!crop || crop.uploaded)) cls = bk.cloudinaryUrl ? "done" : "warn-drive";
                 else if (crop) cls = "cropped";
 
@@ -2331,6 +2698,7 @@
                         ${addr.addressText ? `<div class="slot-address-badge">📍 ${safeEscHtml(addr.addressText)}</div>` : ""}
                         <div class="slot-qbody-qbank">${formatSlotBodyHtml(addr.bodyText)}</div>
                         ${formatAnswersSectionHtml(q)}
+                        ${mismatch ? `<div class="slot-mismatch-alert" onclick="event.stopPropagation()"><div>🔎 <b>Nghi vấn lệch Đáp án vs Lời giải:</b> ${safeEscHtml(mismatch.message)}</div><div style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="mini-btn is-fix" onclick="applyMismatchFix(${idx}, event)">✅ Đổi thành "${safeEscHtml(mismatch.suggestedLabel)}" theo Lời giải</button><button type="button" class="mini-btn" onclick="dismissMismatchForQuestion(${idx}, event)">✕ Bỏ qua</button></div></div>` : ""}
                         ${q.explanation ? `<div class="qbank-explain-box">💡 <b>Lời giải:</b> ${formatSlotBodyHtml(q.explanation)}</div>` : ""}
                         ${hasWarnMsg ? `<div class="slot-missing-alert" onclick="event.stopPropagation()"><div>⚠️ ${safeEscHtml(noteMsg)}</div><div style="display:flex;gap:6px;"><button type="button" class="mini-btn is-crop" onclick="startManualCropForQuestion(${idx}, event)">✂️ Cắt tay</button><button type="button" class="mini-btn" onclick="dismissWarningForQuestion(${idx}, event)">✕ Bỏ qua</button></div></div>` : ""}
                         ${stHtml ? `<div class="slot-status">${stHtml}</div>` : ""}
@@ -2341,6 +2709,7 @@
             }).join("");
 
             box.scrollTop = prevScroll;
+            applyLeftZoom();
             const tok = ++state._slotsRenderToken;
             if (window.MathJax && MathJax.typesetClear) { try { MathJax.typesetClear([box]); } catch (e) {} }
             if (window.MathJax && MathJax.typesetPromise) {
