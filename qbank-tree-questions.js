@@ -5,7 +5,7 @@
 // - CỘT 2:
 //   + MỞ THƯ MỤC SIÊU NHANH NHỜ CHỈ MỤC MAP & MATHJAX CHIA LÔ KHÔNG ĐƠ MÀN HÌNH
 //   + HIỂN THỊ THỜI GIAN LOAD NGÂN HÀNG & THỜI GIAN MỞ THƯ MỤC + NÚT THỬ LẠI KHI MẤT MẠNG
-//   + ĐƯỜNG DẪN THƯ MỤC ĐẦY ĐỦ + Ô TÌM + BỘ ĐẾM + HIỆN TẤT CẢ GỌN 1 HÀNG
+//   + ĐƯỜNG DẪN THƯ MỤC ĐẦY ĐỦ + Ô TÌM + LỌC CÂU ĐÃ CHỌN (☑️) + BỘ ĐẾM + HIỆN TẤT CẢ GỌN 1 HÀNG
 //   + THANH MA TRẬN PHẦN 1..4 Ở DÒNG CUỐI CÙNG + NÚT "👁️ Ẩn hàng"
 // =========================================================
 
@@ -145,6 +145,34 @@ function ensureWaitingImageBoxStyleInDOM() {
         }
         .qbank-load-time-pill.is-error:hover {
             background: #fee2e2;
+        }
+        .btn-qbank-only-selected {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 10.5px;
+            font-weight: 800;
+            cursor: pointer;
+            border: 1.2px solid #cbd5e1;
+            background: #f8fafc;
+            color: #475569;
+            white-space: nowrap;
+            flex-shrink: 0;
+            transition: all 0.14s ease;
+            font-family: inherit;
+        }
+        .btn-qbank-only-selected:hover {
+            background: #e0f2fe;
+            border-color: #38bdf8;
+            color: #0369a1;
+        }
+        .btn-qbank-only-selected.is-active {
+            background: linear-gradient(135deg, #059669 0%, #10b981 100%) !important;
+            color: #ffffff !important;
+            border-color: #047857 !important;
+            box-shadow: 0 2px 6px rgba(16, 185, 129, 0.3);
         }
     `;
     document.head.appendChild(style);
@@ -520,7 +548,7 @@ function setAllQbankMidRowsVisibility(hideAll) {
 }
 
 // ============================================================================
-// 0.5. THANH TÌM KIẾM NHANH, HUY HIỆU THỜI GIAN LOAD & BANNER LƯU NGẦM DRIVE
+// 0.5. THANH TÌM KIẾM NHANH, LỌC ĐÃ CHỌN, HUY HIỆU THỜI GIAN LOAD & BANNER LƯU NGẦM DRIVE
 // ============================================================================
 function ensureQbankLoadTimePillInDOM() {
     ensureWaitingImageBoxStyleInDOM();
@@ -589,7 +617,17 @@ function renderQbankLoadTimePillUI(status) {
 
 window.renderQbankLoadTimePillUI = renderQbankLoadTimePillUI;
 
+function syncQbankOnlySelectedButtonUI() {
+    const onlySelBtn = document.getElementById("btn-qbank-only-selected");
+    if (!onlySelBtn) return;
+    const selCountNow = (typeof qbankState !== "undefined" && qbankState.selectedQuestionIds) ? qbankState.selectedQuestionIds.size : 0;
+    const isOnlySel = Boolean(typeof qbankState !== "undefined" && qbankState.onlyShowSelected);
+    onlySelBtn.classList.toggle("is-active", isOnlySel);
+    onlySelBtn.innerHTML = isOnlySel ? `☑️ Đang lọc đã chọn (${selCountNow})` : `☑️ Đã chọn (${selCountNow})`;
+}
+
 function ensureQbankMidSearchBarInDOM() {
+    ensureWaitingImageBoxStyleInDOM();
     const bar = document.getElementById("qbank-mid-exam-bar");
     if (!bar) return null;
 
@@ -627,6 +665,27 @@ function ensureQbankMidSearchBarInDOM() {
     if (clr) {
         clr.style.display = qStr.trim() ? "inline-flex" : "none";
     }
+
+    let onlySelBtn = document.getElementById("btn-qbank-only-selected");
+    if (!onlySelBtn) {
+        onlySelBtn = document.createElement("button");
+        onlySelBtn.type = "button";
+        onlySelBtn.id = "btn-qbank-only-selected";
+        onlySelBtn.className = "btn-qbank-only-selected";
+        onlySelBtn.onclick = toggleQbankOnlySelectedFilter;
+        onlySelBtn.title = "Chỉ hiển thị các câu đã tích chọn (☑️) để xem và rút/chỉnh sửa đầy đủ nút như trong Ngân hàng";
+        const rightTools = document.getElementById("qbank-mid-right-tools");
+        const viewingPill = document.getElementById("qbank-mid-viewing-count");
+        if (rightTools) {
+            if (viewingPill && viewingPill.parentNode === rightTools) {
+                rightTools.insertBefore(onlySelBtn, viewingPill);
+            } else {
+                rightTools.appendChild(onlySelBtn);
+            }
+        }
+    }
+    syncQbankOnlySelectedButtonUI();
+
     ensureQbankLoadTimePillInDOM();
     if (typeof window.getQbankLoadStatusSnapshot === "function") {
         renderQbankLoadTimePillUI(window.getQbankLoadStatusSnapshot());
@@ -704,6 +763,22 @@ function clearQbankMidSearch() {
     qbankState.currentMidPage = 1;
     (window.renderQbankQuestions || renderQbankQuestions)({ folderNavOnly: true });
     updateQbankMatrixStats();
+}
+
+function toggleQbankOnlySelectedFilter(event) {
+    if (event) { event.preventDefault(); event.stopPropagation(); }
+    if (qbankMidEditState.isActive && typeof closeQbankMidEditMode === "function") closeQbankMidEditMode(false);
+    qbankState.onlyShowSelected = !qbankState.onlyShowSelected;
+    qbankState.currentMidPage = 1;
+    if (qbankState.onlyShowSelected) {
+        qbankState.pendingNav = { mode: "none", khoId: null, examId: null };
+    }
+    syncAssignModeButtonsUI();
+    (window.renderQbankQuestions || renderQbankQuestions)({ folderNavOnly: true });
+    updateQbankMatrixStats();
+    if (qbankState.onlyShowSelected && qbankState.selectedQuestionIds.size === 0) {
+        showQbankToast("ℹ️ Hiện chưa có câu nào được tích chọn!", "info");
+    }
 }
 
 // ============================================================================
@@ -1017,7 +1092,7 @@ async function executeTransferClassExamToKho(quizId, categoryId, itemId, targetK
         qbankState.currentExamTitle = examTitle;
         qbankState.activeFilter = { folderId: null, folderName: null, part: null, level: null };
         qbankState.activeFolderId = null; qbankState.activeFolderObj = null;
-        qbankState.assignMode = true; qbankState.hideAssigned = false;
+        qbankState.assignMode = true; qbankState.hideAssigned = false; qbankState.onlyShowSelected = false;
         qbankState.searchQuery = "";
         qbankState.currentMidPage = 1;
         qbankState.pendingNav = { mode: "kho", khoId: targetKhoId, examId: null };
@@ -1171,6 +1246,7 @@ function openPendingRootFolder(event) {
     qbankState.activeFilter = { folderId: null, folderName: null, part: null, level: null };
     qbankState.activeFolderId = null;
     qbankState.activeFolderObj = null;
+    qbankState.onlyShowSelected = false;
     qbankState.currentMidPage = 1;
     qbankState.pendingNav = { mode: "root", khoId: null, examId: null };
     syncAssignModeButtonsUI();
@@ -1186,6 +1262,7 @@ function openPendingKhoFolder(khoId, event) {
     qbankState.activeFilter = { folderId: null, folderName: null, part: null, level: null };
     qbankState.activeFolderId = null;
     qbankState.activeFolderObj = null;
+    qbankState.onlyShowSelected = false;
     qbankState.currentMidPage = 1;
     qbankState.pendingNav = { mode: "kho", khoId: khoId, examId: null };
     syncAssignModeButtonsUI();
@@ -1202,6 +1279,7 @@ function openPendingExamDetail(examId, event) {
     qbankState.activeFilter = { folderId: null, folderName: null, part: null, level: null };
     qbankState.activeFolderId = null;
     qbankState.activeFolderObj = null;
+    qbankState.onlyShowSelected = false;
     qbankState.currentExamTitle = ex.title;
     qbankState.currentMidPage = 1;
     qbankState.pendingNav = { mode: "exam", khoId: ex.khoId, examId: ex.id };
@@ -1218,6 +1296,7 @@ function navigatePendingBack(event) {
     if (qbankMidEditState.isActive && typeof closeQbankMidEditMode === "function") closeQbankMidEditMode(false);
     const nav = qbankState.pendingNav || { mode: "none", khoId: null, examId: null };
     const hasPartOrLevelFilter = Boolean(qbankState.activeFilter.part || qbankState.activeFilter.level);
+    qbankState.onlyShowSelected = false;
     qbankState.currentMidPage = 1;
     if ((nav.mode === "root" || nav.mode === "kho") && hasPartOrLevelFilter) {
         qbankState.activeFilter.part = null;
@@ -1238,6 +1317,7 @@ function navigatePendingBack(event) {
 function exitPendingBrowserToAll(event) {
     if (event) { event.preventDefault(); event.stopPropagation(); }
     if (qbankMidEditState.isActive && typeof closeQbankMidEditMode === "function") closeQbankMidEditMode(false);
+    qbankState.onlyShowSelected = false;
     qbankState.currentMidPage = 1;
     qbankState.pendingNav = { mode: "none", khoId: null, examId: null };
     syncAssignModeButtonsUI();
@@ -1408,7 +1488,7 @@ async function importFilesIntoPendingKho(fileList, khoId) {
 
     qbankState.activeFilter = { folderId: null, folderName: null, part: null, level: null };
     qbankState.activeFolderId = null; qbankState.activeFolderObj = null;
-    qbankState.assignMode = true; qbankState.hideAssigned = false;
+    qbankState.assignMode = true; qbankState.hideAssigned = false; qbankState.onlyShowSelected = false;
     qbankState.searchQuery = "";
     qbankState.currentMidPage = 1;
     qbankState.pendingNav = { mode: "kho", khoId: khoId, examId: null };
@@ -1801,6 +1881,7 @@ function renderQbankTree() {
 function handleFolderNodeClick(folderId) {
     if (qbankMidEditState.isActive && typeof closeQbankMidEditMode === "function") closeQbankMidEditMode(false);
     qbankState.pendingNav = { mode: "none", khoId: null, examId: null };
+    qbankState.onlyShowSelected = false;
     qbankState.activeFolderId = folderId;
     qbankState.activeFolderObj = findNodeInTree(qbankState.currentTree, folderId);
     qbankState.activeFilter = { folderId: folderId, folderName: qbankState.activeFolderObj ? qbankState.activeFolderObj.name : "", part: null, level: null };
@@ -1818,6 +1899,7 @@ function handleFolderNodeClick(folderId) {
 function setFilterByNodePart(folderId, part) {
     if (qbankMidEditState.isActive && typeof closeQbankMidEditMode === "function") closeQbankMidEditMode(false);
     qbankState.pendingNav = { mode: "none", khoId: null, examId: null };
+    qbankState.onlyShowSelected = false;
     const node = findNodeInTree(qbankState.currentTree, folderId);
     qbankState.activeFolderId = folderId; qbankState.activeFolderObj = node;
     qbankState.activeFilter = { folderId: folderId, folderName: node ? node.name : "", part: part, level: null };
@@ -1840,6 +1922,7 @@ function handleMatrixCellClick(folderId, part, level) {
     } else {
         if (qbankMidEditState.isActive && typeof closeQbankMidEditMode === "function") closeQbankMidEditMode(false);
         qbankState.pendingNav = { mode: "none", khoId: null, examId: null };
+        qbankState.onlyShowSelected = false;
         const node = findNodeInTree(qbankState.currentTree, folderId);
         qbankState.activeFolderId = folderId; qbankState.activeFolderObj = node;
         qbankState.activeFilter = { folderId: folderId, folderName: node ? node.name : "", part: part, level: level };
@@ -1857,15 +1940,16 @@ function syncAssignModeButtonsUI() {
     const assignBtn = document.getElementById("btn-toggle-assigned");
     if (assignBtn) {
         const navMode = (qbankState.pendingNav && qbankState.pendingNav.mode) || "none";
-        const isAssignActive = qbankState.assignMode && !qbankState.activeFilter.folderId && !qbankState.hideAssigned && navMode === "none";
+        const isAssignActive = qbankState.assignMode && !qbankState.activeFilter.folderId && !qbankState.hideAssigned && !qbankState.onlyShowSelected && navMode === "none";
         assignBtn.classList.toggle("is-active", isAssignActive);
         assignBtn.innerHTML = isAssignActive ? `<span>📦</span> <b>Xếp câu (Đang bật)</b>` : `<span>📦</span> <b>Xếp câu (Trên cùng)</b>`;
     }
     const hideBtn = document.getElementById("btn-qbank-hide-assigned");
     if (hideBtn) {
-        hideBtn.classList.toggle("is-active", qbankState.hideAssigned);
-        hideBtn.innerHTML = qbankState.hideAssigned ? `<span>👁️</span> <b>Đang ẩn đã xếp</b>` : `<span>🙈</span> <b>Ẩn đã xếp</b>`;
+        hideBtn.classList.toggle("is-active", Boolean(qbankState.hideAssigned && !qbankState.onlyShowSelected));
+        hideBtn.innerHTML = (qbankState.hideAssigned && !qbankState.onlyShowSelected) ? `<span>👁️</span> <b>Đang ẩn đã xếp</b>` : `<span>🙈</span> <b>Ẩn đã xếp</b>`;
     }
+    syncQbankOnlySelectedButtonUI();
 }
 
 function clearQbankFilter() {
@@ -1873,7 +1957,7 @@ function clearQbankFilter() {
     qbankState.activeFilter = { folderId: null, folderName: null, part: null, level: null };
     qbankState.activeFolderId = null; qbankState.activeFolderObj = null;
     qbankState.pendingNav = { mode: "none", khoId: null, examId: null };
-    qbankState.assignMode = false; qbankState.hideAssigned = false;
+    qbankState.assignMode = false; qbankState.hideAssigned = false; qbankState.onlyShowSelected = false;
     qbankState.searchQuery = "";
     const sInp = document.getElementById("qbank-mid-search-input");
     if (sInp) sInp.value = "";
@@ -1890,6 +1974,7 @@ function clearQbankFilter() {
 
 function toggleQbankAssignMode() {
     if (qbankMidEditState.isActive && typeof closeQbankMidEditMode === "function") closeQbankMidEditMode(false);
+    qbankState.onlyShowSelected = false;
     const navMode = (qbankState.pendingNav && qbankState.pendingNav.mode) || "none";
     if (navMode === "root" || navMode === "kho") {
         qbankState.pendingNav = { mode: "none", khoId: null, examId: null };
@@ -1910,6 +1995,7 @@ function toggleQbankAssignMode() {
 
 function toggleHideAssignedQuestions() {
     if (qbankMidEditState.isActive && typeof closeQbankMidEditMode === "function") closeQbankMidEditMode(false);
+    qbankState.onlyShowSelected = false;
     if (qbankState.activeFilter.folderId) {
         qbankState.activeFilter = { folderId: null, folderName: null, part: null, level: null };
         qbankState.activeFolderId = null; qbankState.activeFolderObj = null; qbankState.hideAssigned = true;
@@ -2304,7 +2390,7 @@ function updateQbankDeleteMenuCounts(forceFullRecount = false) {
 
     const navMode = (qbankState.pendingNav && qbankState.pendingNav.mode) || "none";
     const hasPartOrLevelFilter = Boolean(qbankState.activeFilter.part || qbankState.activeFilter.level || (qbankState.searchQuery || "").trim());
-    const isFolderBrowserLevel = (navMode === "root" || navMode === "kho") && !qbankState.activeFilter.folderId && !hasPartOrLevelFilter;
+    const isFolderBrowserLevel = !qbankState.onlyShowSelected && (navMode === "root" || navMode === "kho") && !qbankState.activeFilter.folderId && !hasPartOrLevelFilter;
 
     const idxCache = (typeof getQbankIndexCache === "function") ? getQbankIndexCache() : null;
     let unassignedCount = 0;
@@ -2342,12 +2428,14 @@ function updateQbankDeleteMenuCounts(forceFullRecount = false) {
 function updateQbankDeleteSelectedButtonUI() {
     ensureQbankDeleteMultiDropdownInDOM();
     const btn = document.getElementById("btn-qbank-delete-selected");
-    if (!btn) return;
     const count = pruneStaleSelectedQuestionIds();
-    btn.classList.toggle("has-selection", count > 0);
-    btn.innerHTML = count > 0
-        ? `<span>🗑️</span> <span>Xóa nhiều câu (${count}) ▾</span>`
-        : `<span>🗑️</span> <span>Xóa nhiều câu ▾</span>`;
+    if (btn) {
+        btn.classList.toggle("has-selection", count > 0);
+        btn.innerHTML = count > 0
+            ? `<span>🗑️</span> <span>Xóa nhiều câu (${count}) ▾</span>`
+            : `<span>🗑️</span> <span>Xóa nhiều câu ▾</span>`;
+    }
+    syncQbankOnlySelectedButtonUI();
     updateQbankDeleteMenuCounts(false);
 }
 
@@ -2404,7 +2492,7 @@ function executeQbankMultiDelete(mode, event) {
     const allQ = qbankState.rawQuestions || [];
     const navMode = (qbankState.pendingNav && qbankState.pendingNav.mode) || "none";
     const hasPartOrLevelFilter = Boolean(qbankState.activeFilter.part || qbankState.activeFilter.level || (qbankState.searchQuery || "").trim());
-    const isFolderBrowserLevel = (navMode === "root" || navMode === "kho") && !qbankState.activeFilter.folderId && !hasPartOrLevelFilter;
+    const isFolderBrowserLevel = !qbankState.onlyShowSelected && (navMode === "root" || navMode === "kho") && !qbankState.activeFilter.folderId && !hasPartOrLevelFilter;
     let targets = [];
     let confirmMsg = "";
     let undoLabel = "";
@@ -2434,7 +2522,9 @@ function executeQbankMultiDelete(mode, event) {
             return;
         }
         let scopeDesc = "danh sách đang hiển thị ở cột giữa";
-        if (qbankState.activeFilter && qbankState.activeFilter.folderName) {
+        if (qbankState.onlyShowSelected) {
+            scopeDesc = "danh sách câu đã chọn đang lọc";
+        } else if (qbankState.activeFilter && qbankState.activeFilter.folderName) {
             scopeDesc = `thư mục "${qbankState.activeFilter.folderName}" đang hiển thị`;
         } else if (navMode === "exam" && qbankState.pendingNav.examId) {
             const ex = (qbankState.pendingExams || []).find(e => e.id === qbankState.pendingNav.examId);
@@ -2723,6 +2813,33 @@ function questionMatchesSearchQuery(q, queryLower) {
 }
 
 function getFilteredAndSortedQuestions() {
+    if (qbankState.onlyShowSelected) {
+        const selSet = qbankState.selectedQuestionIds || new Set();
+        let picked = (qbankState.rawQuestions || []).filter(q => q && selSet.has(String(q.id)));
+        if (qbankState.activeFilter.part) picked = picked.filter(q => getQbankQuestionPart(q) === qbankState.activeFilter.part);
+        if (qbankState.activeFilter.level) {
+            const fLvl = normalizeQbankLevel(qbankState.activeFilter.level);
+            picked = picked.filter(q => normalizeQbankLevel(q.level) === fLvl);
+        }
+        const qStrSel = (qbankState.searchQuery || "").trim().toLowerCase();
+        if (qStrSel) picked = picked.filter(q => questionMatchesSearchQuery(q, qStrSel));
+
+        const idxCache = (typeof getQbankIndexCache === "function") ? getQbankIndexCache() : null;
+        const { orderMap } = (idxCache && idxCache.treeOrderMap) ? idxCache.treeOrderMap : buildTreeOrderMap();
+        const levelOrder = { nb: 1, th: 2, vdt: 3, vdc: 4 };
+        return [...picked].sort((a, b) => {
+            const pA = getQbankQuestionPart(a), pB = getQbankQuestionPart(b);
+            if (pA !== pB) return pA - pB;
+            const oA = a.folderId ? (orderMap[a.folderId] ?? 999999) : 999999;
+            const oB = b.folderId ? (orderMap[b.folderId] ?? 999999) : 999999;
+            if (oA !== oB) return oA - oB;
+            const lA = levelOrder[normalizeQbankLevel(a.level)] || 1;
+            const lB = levelOrder[normalizeQbankLevel(b.level)] || 1;
+            if (lA !== lB) return lA - lB;
+            return (Number(a.matrixSeq || a.origIndex) || 0) - (Number(b.matrixSeq || b.origIndex) || 0);
+        });
+    }
+
     let list = getScopeQuestionsForMatrix();
     if (qbankState.activeFilter.part) list = list.filter(q => getQbankQuestionPart(q) === qbankState.activeFilter.part);
     if (qbankState.activeFilter.level) {
@@ -2764,7 +2881,10 @@ function updateQbankMatrixStats() {
     const showAllInlineBtn = document.getElementById("btn-qbank-show-all-inline");
 
     const nav = qbankState.pendingNav || { mode: "none", khoId: null, examId: null };
-    let scopedQuestions = getScopeQuestionsForMatrix();
+    let scopedQuestions = qbankState.onlyShowSelected
+        ? (qbankState.rawQuestions || []).filter(q => q && qbankState.selectedQuestionIds && qbankState.selectedQuestionIds.has(String(q.id)))
+        : getScopeQuestionsForMatrix();
+
     const qStr = (qbankState.searchQuery || "").trim().toLowerCase();
     if (qStr) {
         scopedQuestions = scopedQuestions.filter(q => questionMatchesSearchQuery(q, qStr));
@@ -2790,7 +2910,9 @@ function updateQbankMatrixStats() {
     }
 
     const filterLabels = [];
-    if (qbankState.activeFilter.folderId || qbankState.activeFilter.folderName) {
+    if (qbankState.onlyShowSelected) {
+        filterLabels.push(`Chỉ xem câu đã chọn (${qbankState.selectedQuestionIds ? qbankState.selectedQuestionIds.size : 0})`);
+    } else if (qbankState.activeFilter.folderId || qbankState.activeFilter.folderName) {
         const fullPath = buildFullFolderPathString(qbankState.activeFilter.folderId, qbankState.activeFilter.folderName);
         filterLabels.push(`Thư mục: ${fullPath}`);
     } else if (nav.mode === "root") {
@@ -2806,7 +2928,7 @@ function updateQbankMatrixStats() {
         filterLabels.push("Chế độ Xếp câu (Đã đánh ID ở trên • Chưa xếp ở dưới)");
     }
 
-    if (qbankState.hideAssigned && (nav.mode !== "none" || qbankState.activeFilter.folderName)) {
+    if (!qbankState.onlyShowSelected && qbankState.hideAssigned && (nav.mode !== "none" || qbankState.activeFilter.folderName)) {
         filterLabels.push("Đang ẩn đã xếp");
     }
     if (qbankState.activeFilter.part) filterLabels.push(`Phần ${qbankState.activeFilter.part}`);
@@ -3374,7 +3496,7 @@ function renderQbankQuestions(options = {}) {
 
     const nav = qbankState.pendingNav || { mode: "none", khoId: null, examId: null };
     const hasPartOrLevelFilter = Boolean(qbankState.activeFilter.part || qbankState.activeFilter.level || (qbankState.searchQuery || "").trim());
-    if (!qbankState.activeFilter.folderId && !hasPartOrLevelFilter) {
+    if (!qbankState.onlyShowSelected && !qbankState.activeFilter.folderId && !hasPartOrLevelFilter) {
         if (nav.mode === "root") {
             ++_qbMidRenderToken;
             if (window.MathJax && MathJax.typesetClear) { try { MathJax.typesetClear([container]); } catch (e) {} }
@@ -3396,7 +3518,7 @@ function renderQbankQuestions(options = {}) {
     }
 
     const questions = getFilteredAndSortedQuestions();
-    const topPendingNavHtml = (!qbankState.activeFilter.folderId && (nav.mode === "exam" || (hasPartOrLevelFilter && (nav.mode === "root" || nav.mode === "kho"))))
+    const topPendingNavHtml = (!qbankState.onlyShowSelected && !qbankState.activeFilter.folderId && (nav.mode === "exam" || (hasPartOrLevelFilter && (nav.mode === "root" || nav.mode === "kho"))))
         ? buildPendingNavBarHtml(nav.mode, nav.khoId, nav.examId)
         : "";
 
@@ -3431,12 +3553,15 @@ function renderQbankQuestions(options = {}) {
             return;
         }
 
-        const isFilterActive = qbankState.activeFilter.folderId || qbankState.activeFilter.part || qbankState.activeFilter.level || qbankState.hideAssigned || (qbankState.searchQuery || "").trim();
+        const isFilterActive = qbankState.onlyShowSelected || qbankState.activeFilter.folderId || qbankState.activeFilter.part || qbankState.activeFilter.level || qbankState.hideAssigned || (qbankState.searchQuery || "").trim();
         const unassignedLeft = (qbankState.rawQuestions || []).filter(q => !q.folderId).length;
         const assignedTotal = (qbankState.rawQuestions || []).length - unassignedLeft;
         let emptyHeadline = "Chưa có câu hỏi nào trong danh sách.";
         let emptyHint = 'Bấm "Upload file JSON đề" (chọn 1 trong 4 kho chờ xếp) hoặc bấm "🏦 Chuyển ngân hàng đề" trên lớp để nạp đề thi!';
-        if (nav.mode === "exam" && nav.examId) {
+        if (qbankState.onlyShowSelected) {
+            emptyHeadline = "Chưa có câu hỏi nào được tích chọn (☑️ Chọn).";
+            emptyHint = 'Bấm <a href="javascript:void(0)" onclick="clearQbankFilter()" style="color:#0284c7; font-weight:800; text-decoration:underline;">Hiện tất cả</a> hoặc dùng nút <b>🎲 Sinh đề tự động</b> ở Cột 3!';
+        } else if (nav.mode === "exam" && nav.examId) {
             const ex = (qbankState.pendingExams || []).find(e => e.id === nav.examId);
             const allInEx = (qbankState.rawQuestions || []).filter(q => q && String(q.pendingExamId) === String(nav.examId));
             if (qbankState.hideAssigned && allInEx.length > 0 && allInEx.every(q => Boolean(q.folderId))) {
@@ -3479,19 +3604,26 @@ function renderQbankQuestions(options = {}) {
     }
 
     const chunks = [topPendingNavHtml];
-    const showGroupHeaders = !qbankState.activeFilter.folderId && pageAssigned.length > 0;
-    if (showGroupHeaders) {
-        chunks.push(`<div class="qbank-section-banner assigned-banner"><span>📌 CÂU ĐÃ XẾP VÀO THƯ MỤC &amp; ĐÁNH SỐ ID TỰ ĐỘNG (${totalAssignedAll} câu)</span><span style="font-size:10px; font-weight:700;">Trang ${paged.page}/${paged.totalPages} • Xếp trên cùng</span></div>`);
-    }
-    for (let i = 0; i < pageAssigned.length; i++) {
-        chunks.push(renderQbankCardHtml(pageAssigned[i], paged.startIdx + i));
-    }
+    if (qbankState.onlyShowSelected) {
+        chunks.push(`<div class="qbank-section-banner assigned-banner"><span>☑️ ĐANG XEM DANH SÁCH CÂU ĐÃ CHỌN (${questions.length} câu • Xếp Phần I → IV theo thứ tự bài học)</span><span style="font-size:10px; font-weight:700;">Bỏ tích ☑️ để loại khỏi đề</span></div>`);
+        for (let i = 0; i < paged.items.length; i++) {
+            chunks.push(renderQbankCardHtml(paged.items[i], paged.startIdx + i));
+        }
+    } else {
+        const showGroupHeaders = !qbankState.activeFilter.folderId && pageAssigned.length > 0;
+        if (showGroupHeaders) {
+            chunks.push(`<div class="qbank-section-banner assigned-banner"><span>📌 CÂU ĐÃ XẾP VÀO THƯ MỤC &amp; ĐÁNH SỐ ID TỰ ĐỘNG (${totalAssignedAll} câu)</span><span style="font-size:10px; font-weight:700;">Trang ${paged.page}/${paged.totalPages} • Xếp trên cùng</span></div>`);
+        }
+        for (let i = 0; i < pageAssigned.length; i++) {
+            chunks.push(renderQbankCardHtml(pageAssigned[i], paged.startIdx + i));
+        }
 
-    if (showGroupHeaders && pageUnassigned.length > 0) {
-        chunks.push(`<div class="qbank-section-banner unassigned-banner"><span>📥 CÂU CHƯA KÉO THẢ / CHƯA CÓ ID (${totalUnassignedAll} câu)</span><span style="font-size:10px; font-weight:700;">Giữ nguyên thứ tự đề gốc</span></div>`);
-    }
-    for (let i = 0; i < pageUnassigned.length; i++) {
-        chunks.push(renderQbankCardHtml(pageUnassigned[i], paged.startIdx + pageAssigned.length + i));
+        if (showGroupHeaders && pageUnassigned.length > 0) {
+            chunks.push(`<div class="qbank-section-banner unassigned-banner"><span>📥 CÂU CHƯA KÉO THẢ / CHƯA CÓ ID (${totalUnassignedAll} câu)</span><span style="font-size:10px; font-weight:700;">Giữ nguyên thứ tự đề gốc</span></div>`);
+        }
+        for (let i = 0; i < pageUnassigned.length; i++) {
+            chunks.push(renderQbankCardHtml(pageUnassigned[i], paged.startIdx + pageAssigned.length + i));
+        }
     }
 
     const renderToken = ++_qbMidRenderToken;
@@ -3529,11 +3661,16 @@ function toggleSelectQuestion(qId, isChecked) {
     if (card) card.classList.toggle("selected", isChecked);
     updateQbankDeleteSelectedButtonUI();
     if (typeof updateQbankBuilderStats === "function") updateQbankBuilderStats();
+    if (qbankState.onlyShowSelected && !isChecked) {
+        (window.renderQbankQuestions || renderQbankQuestions)({ folderNavOnly: true });
+        updateQbankMatrixStats();
+    }
 }
 function clearSelectedQuestions() {
     qbankState.selectedQuestionIds.clear();
     updateQbankDeleteSelectedButtonUI();
     (window.renderQbankQuestions || renderQbankQuestions)({ folderNavOnly: true });
+    updateQbankMatrixStats();
     if (typeof updateQbankBuilderStats === "function") updateQbankBuilderStats();
     if (typeof refreshQbankExamPreviewModalIfOpen === "function") refreshQbankExamPreviewModalIfOpen();
 }
@@ -4305,12 +4442,14 @@ window.setAllQbankMidRowsVisibility = setAllQbankMidRowsVisibility;
 window.applyQbankMidRowsVisibility = applyQbankMidRowsVisibility;
 window.ensureQbankLoadTimePillInDOM = ensureQbankLoadTimePillInDOM;
 window.renderQbankLoadTimePillUI = renderQbankLoadTimePillUI;
+window.syncQbankOnlySelectedButtonUI = syncQbankOnlySelectedButtonUI;
 window.ensureQbankMidSearchBarInDOM = ensureQbankMidSearchBarInDOM;
 window.ensureQbankDriveSyncBannerInDOM = ensureQbankDriveSyncBannerInDOM;
 window.updateQbankDriveSyncBanner = updateQbankDriveSyncBanner;
 window.hideQbankDriveSyncBanner = hideQbankDriveSyncBanner;
 window.onQbankMidSearchInput = onQbankMidSearchInput;
 window.clearQbankMidSearch = clearQbankMidSearch;
+window.toggleQbankOnlySelectedFilter = toggleQbankOnlySelectedFilter;
 window.sanitizeIncomingQuestionPartForKho = sanitizeIncomingQuestionPartForKho;
 window.normalizeQuestionAnswerOnTransfer = normalizeQuestionAnswerOnTransfer;
 window.closeClassTransferKhoPopover = closeClassTransferKhoPopover;
