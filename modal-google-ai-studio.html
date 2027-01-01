@@ -83,13 +83,13 @@
 
         /* 5 API KEY ROWS */
         .keys-grid { display: flex; flex-direction: column; gap: 6px; }
-        .key-row { display: flex; align-items: center; gap: 6px; background: #f8fafc; border: 1.2px solid #cbd5e1; border-radius: 8px; padding: 4px 7px; }
+        .key-row { display: flex; align-items: center; gap: 5px; background: #f8fafc; border: 1.2px solid #cbd5e1; border-radius: 8px; padding: 4px 7px; }
         .key-row.is-active-key { border-color: #86efac; background: #f0fdf4; }
         .key-row.is-running-key { border-color: #38bdf8; background: #e0f2fe; }
         .key-row.is-error-key { border-color: #fca5a5; background: #fef2f2; }
         .key-slot-tag { font-size: 11px; font-weight: 900; color: #0f172a; background: #e2e8f0; border-radius: 6px; padding: 3px 7px; min-width: 44px; text-align: center; }
-        .key-slot-input { flex: 1; border: none; background: transparent; font-size: 12px; font-weight: 700; color: #0f172a; outline: none; min-width: 120px; padding: 3px 4px; }
-        .key-status-pill { font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: #e2e8f0; color: #475569; white-space: nowrap; max-width: 175px; overflow: hidden; text-overflow: ellipsis; }
+        .key-slot-input { flex: 1; border: none; background: transparent; font-size: 12px; font-weight: 700; color: #0f172a; outline: none; min-width: 110px; padding: 3px 4px; }
+        .key-status-pill { font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: #e2e8f0; color: #475569; white-space: nowrap; max-width: 165px; overflow: hidden; text-overflow: ellipsis; }
         .key-status-pill.ok { background: #dcfce7; color: #15803d; }
         .key-status-pill.run { background: #dbeafe; color: #1d4ed8; }
         .key-status-pill.warn { background: #fef3c7; color: #b45309; }
@@ -310,7 +310,7 @@
                 <div class="ai-card-title">
                     <span>🔑 1. Kết nối tối đa 5 API Key song song, Model &amp; Thinking level</span>
                     <div style="display:flex; gap:5px; flex-wrap:wrap;">
-                        <button type="button" class="btn btn-slate" style="padding:5px 9px; font-size:11.5px;" onclick="toggleAllApiKeysVis()" title="Hiện / Ẩn toàn bộ 5 API Key">👁️ Hiện/Ẩn</button>
+                        <button type="button" id="btn-toggle-all-keys" class="btn btn-slate" style="padding:5px 9px; font-size:11.5px;" onclick="toggleAllApiKeysVis()" title="Hiện / Ẩn toàn bộ 5 API Key">👁️ Hiện tất cả</button>
                         <button type="button" class="btn btn-green" style="padding:5px 9px; font-size:11.5px;" onclick="saveAllApiKeysExplicit()">💾 Lưu 5 Key</button>
                         <button type="button" class="btn btn-sky" style="padding:5px 10px; font-size:11.5px;" onclick="handleFetchModelsAndTestAllKeys()">🔄 Quét Model &amp; Test tất cả</button>
                     </div>
@@ -321,30 +321,35 @@
                         <span class="key-slot-tag">Key 1</span>
                         <input type="password" id="inp-api-key-0" class="key-slot-input" placeholder="Dán Google AI Studio API Key #1..." oninput="onMultiApiKeyInput(0)">
                         <span class="key-status-pill" id="key-status-0">Chưa nhập</span>
+                        <button type="button" id="btn-vis-key-0" class="mini-btn" onclick="toggleSingleApiKeyVis(0)" title="Hiện / Ẩn Key #1">👁️</button>
                         <button type="button" class="mini-btn" onclick="handleTestSingleKey(0)" title="Test riêng Key #1">🧪</button>
                     </div>
                     <div class="key-row" id="key-row-1">
                         <span class="key-slot-tag">Key 2</span>
                         <input type="password" id="inp-api-key-1" class="key-slot-input" placeholder="API Key #2 (có thể để trống)..." oninput="onMultiApiKeyInput(1)">
                         <span class="key-status-pill" id="key-status-1">Trống</span>
+                        <button type="button" id="btn-vis-key-1" class="mini-btn" onclick="toggleSingleApiKeyVis(1)" title="Hiện / Ẩn Key #2">👁️</button>
                         <button type="button" class="mini-btn" onclick="handleTestSingleKey(1)" title="Test riêng Key #2">🧪</button>
                     </div>
                     <div class="key-row" id="key-row-2">
                         <span class="key-slot-tag">Key 3</span>
                         <input type="password" id="inp-api-key-2" class="key-slot-input" placeholder="API Key #3 (có thể để trống)..." oninput="onMultiApiKeyInput(2)">
                         <span class="key-status-pill" id="key-status-2">Trống</span>
+                        <button type="button" id="btn-vis-key-2" class="mini-btn" onclick="toggleSingleApiKeyVis(2)" title="Hiện / Ẩn Key #3">👁️</button>
                         <button type="button" class="mini-btn" onclick="handleTestSingleKey(2)" title="Test riêng Key #3">🧪</button>
                     </div>
                     <div class="key-row" id="key-row-3">
                         <span class="key-slot-tag">Key 4</span>
                         <input type="password" id="inp-api-key-3" class="key-slot-input" placeholder="API Key #4 (có thể để trống)..." oninput="onMultiApiKeyInput(3)">
                         <span class="key-status-pill" id="key-status-3">Trống</span>
+                        <button type="button" id="btn-vis-key-3" class="mini-btn" onclick="toggleSingleApiKeyVis(3)" title="Hiện / Ẩn Key #4">👁️</button>
                         <button type="button" class="mini-btn" onclick="handleTestSingleKey(3)" title="Test riêng Key #4">🧪</button>
                     </div>
                     <div class="key-row" id="key-row-4">
                         <span class="key-slot-tag">Key 5</span>
                         <input type="password" id="inp-api-key-4" class="key-slot-input" placeholder="API Key #5 (có thể để trống)..." oninput="onMultiApiKeyInput(4)">
                         <span class="key-status-pill" id="key-status-4">Trống</span>
+                        <button type="button" id="btn-vis-key-4" class="mini-btn" onclick="toggleSingleApiKeyVis(4)" title="Hiện / Ẩn Key #5">👁️</button>
                         <button type="button" class="mini-btn" onclick="handleTestSingleKey(4)" title="Test riêng Key #5">🧪</button>
                     </div>
                 </div>
@@ -875,12 +880,39 @@
             setGlobalStatus(activeCnt > 0 ? `💾 Đã lưu ${activeCnt} API Key sẵn sàng chạy song song!` : "⚠️ Chưa có API Key nào.");
         }
 
+        function toggleSingleApiKeyVis(idx) {
+            const inp = document.getElementById(`inp-api-key-${idx}`);
+            const btn = document.getElementById(`btn-vis-key-${idx}`);
+            if (!inp) return;
+            const show = inp.type === "password";
+            inp.type = show ? "text" : "password";
+            if (btn) {
+                btn.textContent = show ? "🙈" : "👁️";
+                btn.title = show ? `Ẩn Key #${idx + 1}` : `Hiện Key #${idx + 1}`;
+            }
+            let anyHidden = false;
+            for (let i = 0; i < 5; i++) {
+                const el = document.getElementById(`inp-api-key-${i}`);
+                if (el && el.type === "password") { anyHidden = true; break; }
+            }
+            state.keysVisible = !anyHidden;
+            const topBtn = document.getElementById("btn-toggle-all-keys");
+            if (topBtn) topBtn.textContent = state.keysVisible ? "🙈 Ẩn tất cả" : "👁️ Hiện tất cả";
+        }
+
         function toggleAllApiKeysVis() {
             state.keysVisible = !state.keysVisible;
             for (let i = 0; i < 5; i++) {
                 const inp = document.getElementById(`inp-api-key-${i}`);
+                const btn = document.getElementById(`btn-vis-key-${i}`);
                 if (inp) inp.type = state.keysVisible ? "text" : "password";
+                if (btn) {
+                    btn.textContent = state.keysVisible ? "🙈" : "👁️";
+                    btn.title = state.keysVisible ? `Ẩn Key #${i + 1}` : `Hiện Key #${i + 1}`;
+                }
             }
+            const topBtn = document.getElementById("btn-toggle-all-keys");
+            if (topBtn) topBtn.textContent = state.keysVisible ? "🙈 Ẩn tất cả" : "👁️ Hiện tất cả";
         }
 
         async function handleTestSingleKey(idx) {
@@ -2185,7 +2217,7 @@
                     const idL = (st && st.id) || ["a", "b", "c", "d"][sIdx] || String(sIdx + 1);
                     const stText = (typeof st === "string")
                         ? st
-                        : ((st && (st.statement ?? st.text ?? st.content ?? st.desc ?? st.label)) || "");
+                        : ((st && (st.statement ?? st.text ?? st.content ?? st.desc ?? st.label ?? st.noiDung)) || "");
                     const val = (st && typeof st === "object")
                         ? (st.correct !== undefined ? st.correct : (st.answer !== undefined ? st.answer : st.dapan))
                         : false;
@@ -2253,7 +2285,7 @@
                         item.q.question,
                         item.q.explanation,
                         Array.isArray(item.q.options) ? item.q.options.join(" ") : "",
-                        Array.isArray(item.q.statements) ? item.q.statements.map(s => (s && (s.statement || s.text || s.content || s.desc)) || "").join(" ") : ""
+                        Array.isArray(item.q.statements) ? item.q.statements.map(s => (s && (s.statement || s.text || s.content || s.desc || s.noiDung)) || "").join(" ") : ""
                     ].join(" ").toLowerCase();
                     if (!hay.includes(state.sidebarSearchQuery)) return false;
                 }
