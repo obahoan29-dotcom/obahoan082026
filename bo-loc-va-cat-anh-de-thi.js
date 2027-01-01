@@ -1,6 +1,7 @@
 // =============================================================================
 // FILE: bo-loc-va-cat-anh-de-thi.js
 // LÕI HIỂN THỊ FILE GỐC (PDF / WORD) + CẮT ẢNH TỰ ĐỘNG (PDF & WORD XML)
+// + LAZY RENDER PDF CHO FILE DÀI 100–300 TRANG (MỞ NHANH 1–2s, KHÔNG TRÀN RAM)
 // + TỰ CO VỪA BỀ NGANG CỘT PHẢI & THU PHÓNG ĐỘC LẬP KHÔNG LỆCH TỌA ĐỘ CẮT
 // + CHUẨN HÓA STATEMENTS & BẢO TOÀN LỜI GIẢI CHI TIẾT (isDetailedExplanationText)
 // + KHOANH TAY / COPY ẢNH WORD / DÁN CTRL+V / XÓA ẢNH
@@ -459,7 +460,7 @@
     }
 
     // =========================================================================
-    // CO VỪA BỀ NGANG CỘT PHẢI & THU PHÓNG ĐỘC LẬP CHO PDF
+    // CO VỪA BỀ NGANG CỘT PHẢI & LAZY RENDER CHO FILE PDF DÀI (100+ TRANG)
     // =========================================================================
     function getViewerAvailablePdfWidth(viewerEl) {
         if (!viewerEl) return 720;
@@ -468,15 +469,21 @@
     }
 
     function applyPdfDisplaySizeToPage(wrap, canvas, docViewerEl, rightZoom, fitWidth) {
-        if (!wrap || !canvas || !canvas.width || !canvas.height) return;
+        if (!wrap) return;
+        const rawW = parseFloat(wrap.dataset.rawW) || (canvas ? canvas.width : 0);
+        const rawH = parseFloat(wrap.dataset.rawH) || (canvas ? canvas.height : 0);
+        if (!rawW || !rawH) return;
+
         const availW = getViewerAvailablePdfWidth(docViewerEl);
         const factor = Math.max(0.4, Math.min(2.5, Number(rightZoom) || 1));
         const targetW = Math.max(220, Math.round(fitWidth ? availW : availW * factor));
-        const targetH = Math.max(100, Math.round(targetW * (canvas.height / canvas.width)));
+        const targetH = Math.max(100, Math.round(targetW * (rawH / rawW)));
         wrap.style.width = targetW + "px";
         wrap.style.height = targetH + "px";
-        canvas.style.width = "100%";
-        canvas.style.height = "100%";
+        if (canvas) {
+            canvas.style.width = "100%";
+            canvas.style.height = "100%";
+        }
     }
 
     function applyAllPdfPagesDisplayScale(state, docViewerEl) {
@@ -487,11 +494,101 @@
         state.pdfDocs.forEach((doc) => {
             if (!doc || !Array.isArray(doc.pages)) return;
             doc.pages.forEach((pg) => {
-                if (pg && pg.wrap && pg.canvas) {
+                if (pg && pg.wrap) {
                     applyPdfDisplaySizeToPage(pg.wrap, pg.canvas, viewer, rightZoom, fitWidth);
                 }
             });
         });
+    }
+
+    async function ensurePdfPageRendered(pageRec) {
+        if (!pageRec || !pageRec._pdfPage || !pageRec.canvas || !pageRec.viewport) return;
+        if (pageRec._rendered && pageRec.canvas.width > 1 && pageRec.canvas.height > 1) return;
+        if (pageRec._renderPromise) return pageRec._renderPromise;
+
+        pageRec._renderPromise = (async () => {
+            try {
+                const canvas = pageRec.canvas;
+                const vp = pageRec.viewport;
+                if (canvas.width !== vp.width || canvas.height !== vp.height) {
+                    canvas.width = vp.width;
+                    canvas.height = vp.height;
+                }
+                await pageRec._pdfPage.render({
+                    canvasContext: canvas.getContext("2d", { willReadFrequently: true }),
+                    viewport: vp
+                }).promise;
+                pageRec._rendered = true;
+                if (pageRec.wrap) {
+                    const hint = pageRec.wrap.querySelector(".page-lazy-hint");
+                    if (hint) hint.remove();
+                }
+            } catch (err) {
+                console.warn(`Lỗi render PDF trang ${pageRec.pageNum}:`, err);
+            } finally {
+                pageRec._renderPromise = null;
+            }
+        })();
+        return pageRec._renderPromise;
+    }
+
+    async function preparePdfPagesForAutoCrop(state) {
+        if (!state || !Array.isArray(state.pdfDocs) || !state.pdfDocs.length) return;
+        const examObj = state.examObj;
+        const questions = (examObj && Array.isArray(examObj.questions)) ? examObj.questions : [];
+        const smart = global.AutoPdfSmartEngine;
+
+        for (let dIdx = 0; dIdx < state.pdfDocs.length; dIdx++) {
+            const doc = state.pdfDocs[dIdx];
+            if (!doc || !Array.isArray(doc.pages) || !doc.pages.length) continue;
+
+            const pagesToRender = new Set();
+            if (doc.numPages <= 18) {
+                doc.pages.forEach(pg => pagesToRender.add(pg.pageNum));
+            } else {
+                [1, 2, 3].forEach(p => { if (p <= doc.numPages) pagesToRender.add(p); });
+                doc.pages.forEach(pg => {
+                    if (Array.isArray(pg.visualBoxes) && pg.visualBoxes.length > 0) {
+                        pagesToRender.add(pg.pageNum);
+                    }
+                });
+
+                questions.forEach((q, qIdx) => {
+                    const slotKey = getQuestionSlotKey(q, qIdx);
+                    const addr = parseQuestionAddressInfo(q, slotKey);
+                    const needsImg = (smart && smart.detectQuestionNeedsImage)
+                        ? smart.detectQuestionNeedsImage(q, addr)
+                        : Boolean(q.needsImage || (q.imageKey && !q._wasAutoGeneratedKey));
+                    if (!needsImg) return;
+
+                    if (addr.trangNum) {
+                        const matched = doc.pages.find(pg => pg.printedPage === addr.trangNum) || doc.pages.find(pg => pg.pageNum === addr.trangNum);
+                        if (matched) {
+                            pagesToRender.add(matched.pageNum);
+                            if (matched.pageNum > 1) pagesToRender.add(matched.pageNum - 1);
+                            if (matched.pageNum < doc.numPages) pagesToRender.add(matched.pageNum + 1);
+                        }
+                    }
+
+                    if (doc.anchors && Array.isArray(doc.anchors) && addr.cauNum !== null) {
+                        doc.anchors.forEach(a => {
+                            if (a && a.qNum === addr.cauNum && a.pageNum) {
+                                pagesToRender.add(a.pageNum);
+                                if (a.pageNum < doc.numPages) pagesToRender.add(a.pageNum + 1);
+                            }
+                        });
+                    }
+                });
+            }
+
+            const sortedNums = Array.from(pagesToRender).sort((a, b) => a - b);
+            for (let i = 0; i < sortedNums.length; i++) {
+                const pg = doc.pages.find(x => x.pageNum === sortedNums[i]);
+                if (pg && !pg._rendered) {
+                    await ensurePdfPageRendered(pg);
+                }
+            }
+        }
     }
 
     // =========================================================================
@@ -533,53 +630,101 @@
 
             const pagesWrap = document.getElementById(`pdf-pages-wrap-${pdfId}`);
             const pages = [];
-            const docEntry = { pdfId, pdfIndex, fileName: file.name, fileSize: file.size, numPages: pdfDocRef.numPages, collapsed: false, cardEl, pages, anchors: null };
+            const docEntry = {
+                pdfId, pdfIndex, fileName: file.name, fileSize: file.size,
+                numPages: pdfDocRef.numPages, collapsed: false,
+                cardEl, pages, anchors: null, pdfDocRef, _observer: null
+            };
             state.pdfDocs.push(docEntry);
             if (!state.currentVisiblePdfId) { state.currentVisiblePdfId = pdfId; state.currentVisiblePdfPage = 1; }
 
+            const isShortPdf = pdfDocRef.numPages <= 15;
+            let preRenderedCount = 0;
+
             for (let p = 1; p <= pdfDocRef.numPages; p++) {
-                if (onStatus) onStatus(`⏳ Đang render PDF #${pdfIndex + 1}: Trang ${p}/${pdfDocRef.numPages}...`);
-                const page = await pdfDocRef.getPage(p);
-                const viewport = page.getViewport({ scale: RENDER_SCALE });
-                const wrap = document.createElement("div");
-                wrap.className = "page-wrap";
-                wrap.id = `pdf-page-${pdfId}-${p}`;
+                if (onStatus && (p === 1 || p % 5 === 0 || p === pdfDocRef.numPages)) {
+                    onStatus(`⏳ Đang đọc cấu trúc PDF #${pdfIndex + 1}: Trang ${p}/${pdfDocRef.numPages}...`);
+                }
+                try {
+                    const page = await pdfDocRef.getPage(p);
+                    const viewport = page.getViewport({ scale: RENDER_SCALE });
+                    const wrap = document.createElement("div");
+                    wrap.className = "page-wrap";
+                    wrap.id = `pdf-page-${pdfId}-${p}`;
+                    wrap.dataset.pageNum = String(p);
+                    wrap.dataset.rawW = String(viewport.width);
+                    wrap.dataset.rawH = String(viewport.height);
 
-                const pTag = document.createElement("div");
-                pTag.className = "page-num-tag";
-                pTag.textContent = `Trang ${p}/${pdfDocRef.numPages} • PDF #${pdfIndex + 1}`;
+                    const pTag = document.createElement("div");
+                    pTag.className = "page-num-tag";
+                    pTag.textContent = `Trang ${p}/${pdfDocRef.numPages} • PDF #${pdfIndex + 1}`;
 
-                const canvas = document.createElement("canvas");
-                canvas.width = viewport.width;
-                canvas.height = viewport.height;
-                applyPdfDisplaySizeToPage(wrap, canvas, viewerEl, state.rightZoom || 1, state.rightFitWidth !== false);
+                    const canvas = document.createElement("canvas");
+                    canvas.width = 1;
+                    canvas.height = 1;
+                    applyPdfDisplaySizeToPage(wrap, canvas, viewerEl, state.rightZoom || 1, state.rightFitWidth !== false);
 
-                const box = document.createElement("div");
-                box.className = "crop-box";
+                    const box = document.createElement("div");
+                    box.className = "crop-box";
 
-                wrap.appendChild(canvas);
-                wrap.appendChild(pTag);
-                wrap.appendChild(box);
-                pagesWrap.appendChild(wrap);
+                    wrap.appendChild(canvas);
+                    wrap.appendChild(pTag);
+                    wrap.appendChild(box);
+                    pagesWrap.appendChild(wrap);
 
-                await page.render({ canvasContext: canvas.getContext("2d", { willReadFrequently: true }), viewport }).promise;
-                const textContent = await page.getTextContent();
-                const opList = await page.getOperatorList();
-                const visualBoxes = (global.AutoPdfSmartEngine && global.AutoPdfSmartEngine.extractVisualBoxesFromPage)
-                    ? global.AutoPdfSmartEngine.extractVisualBoxesFromPage(opList, viewport, canvas.width, canvas.height)
-                    : [];
+                    const textContent = await page.getTextContent().catch(() => ({ items: [] }));
+                    const opList = await page.getOperatorList().catch(() => ({ fnArray: [], argsArray: [] }));
+                    const visualBoxes = (global.AutoPdfSmartEngine && global.AutoPdfSmartEngine.extractVisualBoxesFromPage)
+                        ? global.AutoPdfSmartEngine.extractVisualBoxesFromPage(opList, viewport, viewport.width, viewport.height)
+                        : [];
 
-                pages.push({
-                    pdfId, pdfIndex, pdfName: file.name, pageNum: p,
-                    wrap, canvas, viewport, textItems: textContent.items || [],
-                    visualBoxes, lines: null, segments: null, textRects: null, printedPage: null
-                });
-                if (onAttachManualCrop) onAttachManualCrop(wrap, canvas, box, docEntry, p);
-                await new Promise(r => setTimeout(r, 0));
+                    const pageRec = {
+                        pdfId, pdfIndex, pdfName: file.name, pageNum: p,
+                        wrap, canvas, viewport, textItems: textContent.items || [],
+                        visualBoxes, lines: null, segments: null, textRects: null, printedPage: null,
+                        _pdfPage: page, _rendered: false, _renderPromise: null
+                    };
+                    pages.push(pageRec);
+                    if (onAttachManualCrop) onAttachManualCrop(wrap, canvas, box, docEntry, p);
+
+                    const shouldRenderNow = isShortPdf || p <= 3 || (visualBoxes.length > 0 && preRenderedCount < 28);
+                    if (shouldRenderNow) {
+                        await ensurePdfPageRendered(pageRec);
+                        preRenderedCount++;
+                    } else {
+                        const hint = document.createElement("div");
+                        hint.className = "page-lazy-hint";
+                        hint.textContent = `📄 Trang ${p}/${pdfDocRef.numPages} — Tự hiển thị khi cuộn tới`;
+                        wrap.appendChild(hint);
+                    }
+                } catch (pageErr) {
+                    console.warn(`Lỗi đọc trang ${p} của ${file.name}:`, pageErr);
+                }
+                if (p % 6 === 0) await new Promise(r => setTimeout(r, 0));
+            }
+
+            if (typeof IntersectionObserver !== "undefined" && viewerEl) {
+                const observer = new IntersectionObserver((entries) => {
+                    entries.forEach((entry) => {
+                        if (!entry.isIntersecting) return;
+                        const pNum = parseInt(entry.target.dataset.pageNum, 10);
+                        if (!pNum) return;
+                        [pNum, pNum + 1, pNum - 1].forEach((pn) => {
+                            const rec = docEntry.pages.find(x => x.pageNum === pn);
+                            if (rec && !rec._rendered) ensurePdfPageRendered(rec);
+                        });
+                    });
+                }, { root: viewerEl, rootMargin: "700px 0px" });
+                docEntry.pages.forEach(pg => { if (pg && pg.wrap) observer.observe(pg.wrap); });
+                docEntry._observer = observer;
             }
 
             if (global.AutoPdfSmartEngine && global.AutoPdfSmartEngine.analyzePdfDocument) {
-                global.AutoPdfSmartEngine.analyzePdfDocument(docEntry, RENDER_SCALE);
+                try {
+                    global.AutoPdfSmartEngine.analyzePdfDocument(docEntry, RENDER_SCALE);
+                } catch (anErr) {
+                    console.warn("Lỗi analyzePdfDocument:", anErr);
+                }
             }
             applyAllPdfPagesDisplayScale(state, viewerEl);
         }
@@ -732,7 +877,7 @@
                         pageNum: r.pageNum, yTop: r.anchorYTop || r.yTop || 0, qNum: r.qNum
                     };
                 }
-                if (r && r.cropped && r.rect && r.rec) {
+                if (r && r.cropped && r.rect && r.rec && r.rec.canvas && r.rec.canvas.width > 1) {
                     const realKey = ensureQuestionRealImageKey(examObj, q, idx, state);
                     cropAndSaveSlot(state, realKey, r.rec.canvas, r.rect.x, r.rect.y, r.rect.w, r.rect.h, {
                         pdfId: r.pdfId, pdfIndex: r.pdfIndex, pdfName: r.pdfName,
@@ -1061,6 +1206,8 @@
         renderPdfFilesToViewer,
         applyPdfDisplaySizeToPage,
         applyAllPdfPagesDisplayScale,
+        ensurePdfPageRendered,
+        preparePdfPagesForAutoCrop,
         getQuestionSlotKey,
         ensureQuestionRealImageKey,
         cropAndSaveSlot,
