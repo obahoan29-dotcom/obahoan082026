@@ -172,6 +172,32 @@
             pointer-events: none;
         }
 
+        /* NÚT SINH ĐỀ TỰ ĐỘNG Ở ĐẦU CỘT 3 */
+        .btn-qbank-autogen-trigger {
+            background: linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%) !important;
+            color: #ffffff !important;
+            border: 1.5px solid #c4b5fd !important;
+            padding: 9px 12px !important;
+            font-size: 13px !important;
+            font-weight: 900 !important;
+            width: 100% !important;
+            justify-content: center !important;
+            margin-bottom: 10px !important;
+            border-radius: 9px !important;
+            box-shadow: 0 3px 10px rgba(124, 58, 237, 0.28) !important;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .btn-qbank-autogen-trigger:hover {
+            filter: brightness(1.08);
+            transform: translateY(-1px);
+        }
+        .btn-qbank-autogen-trigger:active {
+            transform: translateY(1px) scale(0.98);
+        }
+
         /* MENU XÒE 2 TÙY CHỌN CHO NÚT UP FILE ĐỀ CÓ ẢNH */
         .qbank-upfile-floating-menu {
             display: none;
@@ -1553,7 +1579,11 @@
             <div class="qbank-col-resizer" id="qbank-resizer-right" title="Giữ chuột và kéo sang trái/phải để co giãn cột 3 (Nhấp đúp để đặt lại mặc định)"></div>
 
             <div class="qbank-col-right" id="qbank-col-right">
-                <h3 style="color:#0f172a; font-size:14px; font-weight:900; margin-bottom:12px; border-bottom:2px solid #e2e8f0; padding-bottom:8px;">🛠️ TRÍCH XUẤT TỪ NGÂN HÀNG</h3>
+                <h3 style="color:#0f172a; font-size:14px; font-weight:900; margin-bottom:10px; border-bottom:2px solid #e2e8f0; padding-bottom:8px;">🛠️ TRÍCH XUẤT TỪ NGÂN HÀNG</h3>
+
+                <button type="button" class="btn-qbank-autogen-trigger" id="btn-qbank-open-autogen" onclick="lazyOpenQbankAutoGeneratorModal(event)" title="Sinh đề tự động ngẫu nhiên từ cây thư mục, ma trận Word hoặc đề mẫu">
+                    🎲 Sinh đề tự động
+                </button>
                 
                 <div class="qbank-exam-builder-form">
                     <label>Tên đề thi mới:</label>
@@ -1698,6 +1728,58 @@
 
 <!-- MODULE RIÊNG: QUẢN LÝ TÀI KHOẢN & ĐĂNG NHẬP HỌC SINH -->
 <script src="quan-ly-tai-khoan-hoc-sinh.js"></script>
+
+<!-- NẠP LƯỜI MODULE SINH ĐỀ TỰ ĐỘNG (0 BYTE KHI CHƯA BẤM NÚT) -->
+<script>
+    (function () {
+        var _loadingPromise = null;
+        window.lazyOpenQbankAutoGeneratorModal = function (event) {
+            if (event) {
+                if (event.preventDefault) event.preventDefault();
+                if (event.stopPropagation) event.stopPropagation();
+            }
+            if (typeof window.openQbankAutoGeneratorModal === "function") {
+                return window.openQbankAutoGeneratorModal(event);
+            }
+            var btn = document.getElementById("btn-qbank-open-autogen");
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = "⏳ Đang mở Sinh đề...";
+            }
+            if (!_loadingPromise) {
+                _loadingPromise = new Promise(function (resolve, reject) {
+                    if (!document.getElementById("qbank-auto-generator-css-link")) {
+                        var link = document.createElement("link");
+                        link.id = "qbank-auto-generator-css-link";
+                        link.rel = "stylesheet";
+                        link.href = "qbank-auto-generator.css";
+                        document.head.appendChild(link);
+                    }
+                    var sc = document.createElement("script");
+                    sc.src = "qbank-auto-generator.js";
+                    sc.onload = resolve;
+                    sc.onerror = function () { _loadingPromise = null; reject(new Error("Không tải được qbank-auto-generator.js")); };
+                    document.head.appendChild(sc);
+                });
+            }
+            _loadingPromise.then(function () {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = "🎲 Sinh đề tự động";
+                }
+                if (typeof window.openQbankAutoGeneratorModal === "function") {
+                    window.openQbankAutoGeneratorModal(event);
+                }
+            }).catch(function (err) {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = "🎲 Sinh đề tự động";
+                }
+                alert("⚠️ " + (err && err.message ? err.message : "Chưa có file qbank-auto-generator.js cùng thư mục index.html!"));
+            });
+        };
+    })();
+</script>
 
 </body>
 </html>
