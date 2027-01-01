@@ -1,7 +1,7 @@
 // =============================================================================
 // FILE: bo-loc-va-cat-anh-de-thi.js
 // LÕI HIỂN THỊ FILE GỐC (PDF / WORD) + CẮT ẢNH TỰ ĐỘNG (PDF & WORD XML)
-// + CHUẨN HÓA STATEMENTS (CÂU ĐÚNG/SAI) + GHÉP ĐA LÔ JSON SONG SONG
+// + CHUẨN HÓA STATEMENTS (CÂU ĐÚNG/SAI) & BẢO TOÀN NỘI DUNG KHI CẬP NHẬT ĐÁP ÁN
 // + KHOANH TAY / COPY ẢNH WORD / DÁN CTRL+V / XÓA ẢNH
 // + UP CLOUDINARY + GOOGLE DRIVE + XUẤT JSON/.JS + NẠP KHO / LỚP
 // =============================================================================
@@ -103,6 +103,12 @@
         return out.join("\n");
     }
 
+    function extractStatementText(st) {
+        if (!st) return "";
+        if (typeof st === "string") return st.trim();
+        return String(st.statement ?? st.text ?? st.content ?? st.desc ?? st.label ?? st.noiDung ?? "").trim();
+    }
+
     function normalizeQuestionStatements(q) {
         if (!q || !Array.isArray(q.statements)) return;
         q.statements = q.statements.map((st, sIdx) => {
@@ -111,12 +117,58 @@
                 const s = String(st ?? "").trim();
                 return { id: defaultId, statement: s, text: s, correct: false };
             }
-            const txt = String(st.statement ?? st.text ?? st.content ?? st.desc ?? st.label ?? "").trim();
+            const txt = extractStatementText(st);
             return {
                 ...st,
                 id: st.id || defaultId,
                 statement: txt,
                 text: txt
+            };
+        });
+    }
+
+    function mergeStatementsPreserveText(existingStatements, incomingStatements) {
+        const oldList = Array.isArray(existingStatements) ? existingStatements : [];
+        const newList = Array.isArray(incomingStatements) ? incomingStatements : [];
+        if (!newList.length) return oldList;
+        if (!oldList.length) return newList;
+
+        return oldList.map((oldSt, idx) => {
+            const defaultId = ["a", "b", "c", "d"][idx] || String(idx + 1);
+            const oldObj = (oldSt && typeof oldSt === "object")
+                ? { ...oldSt }
+                : { id: defaultId, statement: String(oldSt ?? "").trim(), text: String(oldSt ?? "").trim(), correct: false };
+            const oldId = String(oldObj.id || defaultId).trim().toLowerCase();
+
+            const updSt = newList.find((u, uIdx) => {
+                if (u && typeof u === "object" && u.id && oldId) {
+                    return String(u.id).trim().toLowerCase() === oldId;
+                }
+                return uIdx === idx;
+            }) || newList[idx];
+
+            if (updSt === undefined || updSt === null) return oldObj;
+            if (typeof updSt === "boolean" || typeof updSt === "string") {
+                const isT = updSt === true || /^(?:true|đúng|d|1)$/i.test(String(updSt).trim());
+                const keepTxt = extractStatementText(oldObj);
+                return { ...oldObj, id: oldObj.id || defaultId, statement: keepTxt, text: keepTxt, correct: isT };
+            }
+
+            const oldTxt = extractStatementText(oldObj);
+            const newTxt = extractStatementText(updSt);
+            const finalTxt = oldTxt || newTxt;
+
+            let nextCorrect = oldObj.correct;
+            if (updSt.correct !== undefined) nextCorrect = updSt.correct;
+            else if (updSt.answer !== undefined) nextCorrect = updSt.answer;
+            else if (updSt.dapan !== undefined) nextCorrect = updSt.dapan;
+
+            return {
+                ...oldObj,
+                id: oldObj.id || updSt.id || defaultId,
+                statement: finalTxt,
+                text: finalTxt,
+                correct: nextCorrect
             };
         });
     }
@@ -213,7 +265,7 @@
     }
 
     // =========================================================================
-    // GHÉP NHIỀU LÔ JSON SONG SONG (GIỮ THỨ TỰ BATCH + CHỐNG TRÙNG CÂU GỐI TRANG)
+    // GHÉP NHIỀU LÔ JSON SONG SONG (GIỮ THỨ TỰ BATCH + BẢO TOÀN ĐÚNG/SAI KHI CẬP NHẬT ĐÁP ÁN)
     // =========================================================================
     function buildQuestionFingerprint(q) {
         const addr = parseQuestionAddressInfo(q, q.imageKey);
@@ -228,8 +280,13 @@
     function applyAnswerUpdatesToMaster(master, updates) {
         if (!master || !Array.isArray(master.questions) || !Array.isArray(updates) || updates.length === 0) return 0;
         let updated = 0;
+        const masterMaDe = String(master.maDe || "").trim();
+
         updates.forEach(upd => {
             if (!upd || typeof upd !== "object") return;
+            const updMaDe = upd.maDe !== undefined ? String(upd.maDe).trim() : (upd.made !== undefined ? String(upd.made).trim() : "");
+            if (updMaDe && masterMaDe && updMaDe !== masterMaDe) return;
+
             const targetCau = upd.cau !== undefined ? parseInt(upd.cau, 10) : (upd.id !== undefined ? parseInt(upd.id, 10) : null);
             const targetPart = upd.part !== undefined ? parseInt(upd.part, 10) : null;
             const targetNo = upd.no ? String(upd.no).toLowerCase().replace(/\s+/g, "") : "";
@@ -248,7 +305,7 @@
             if (matchQ) {
                 if (upd.correct !== undefined) matchQ.correct = upd.correct;
                 if (Array.isArray(upd.statements)) {
-                    matchQ.statements = upd.statements;
+                    matchQ.statements = mergeStatementsPreserveText(matchQ.statements, upd.statements);
                     normalizeQuestionStatements(matchQ);
                 }
                 if (upd.correctAnswer !== undefined) matchQ.correctAnswer = upd.correctAnswer;
@@ -915,6 +972,7 @@
         getCloudinaryConfig,
         configureCloudinarySettings,
         normalizeQuestionStatements,
+        mergeStatementsPreserveText,
         normalizeExamQuestionTables,
         parseQuestionAddressInfo,
         getQuestionPartNum,
