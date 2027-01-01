@@ -17,10 +17,10 @@
 
     const DEFAULT_MODELS = [
         { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen (gemini-4-hydrogen — Nhanh, Chuẩn mới)" },
-        { id: "gemini-4-neon", label: "Gemini 4 Neon (gemini-4-neon — Giải Toán khó mạnh)" },
-        { id: "gemini-4-carbon", label: "Gemini 4 Carbon (gemini-4-carbon — Suy luận sâu)" },
         { id: "gemini-helium", label: "Gemini Helium (gemini-helium — Đa năng Free/Paid)" },
         { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash (gemini-3.8-flash — Nhanh)" },
+        { id: "gemini-4-neon", label: "Gemini 4 Neon (gemini-4-neon — Giải Toán khó mạnh)" },
+        { id: "gemini-4-carbon", label: "Gemini 4 Carbon (gemini-4-carbon — Suy luận sâu)" },
         { id: "gemini-3.5-flash", label: "Gemini 3.5 Flash (gemini-3.5-flash — Đọc đề ổn định)" },
         { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite (gemini-3.5-flash-lite — Tiết kiệm)" }
     ];
@@ -56,7 +56,7 @@
         '      "wordMediaRefs": [1],',
         '      "options": ["Phương án A", "Phương án B", "Phương án C", "Phương án D"],',
         '      "correct": 0,',
-        '      "explanation": "(ĐA GỐC hoặc Tự giải) Lời giải chi tiết..."',
+        '      "explanation": "(Lời giải gốc hoặc Tự giải) Trình bày lời giải chi tiết từng bước bằng LaTeX..."',
         "    }",
         "  ]",
         "}",
@@ -71,7 +71,11 @@
         '- Nếu nguồn là file Word có đánh dấu [ẢNH_n: ...], hãy điền thêm "wordMediaRefs": [n] vào đúng câu đó để hệ thống lấy chính xác 100% ảnh gốc trong Word.',
         '- Bảng số liệu ghép nhóm / bảng thống kê dạng chữ: xuất trực tiếp bằng HTML <div class="qb-table-scroll"><table class="qb-data-table"><tr><th class="qb-row-label">...</th>...</tr></table></div>.',
         '- Toàn bộ công thức toán BẮT BUỘC viết bằng LaTeX chuẩn bọc trong $...$ hoặc $$...$$ (trong JSON escape dấu gạch chéo ngược thành \\\\, ví dụ "\\\\frac{x^2+1}{x-1}").',
-        '- Nếu đề có BẢNG ĐÁP ÁN / LỜI GIẢI ở các trang sau thì đối chiếu để lấy đúng đáp án và ghi "(ĐA GỐC)"; nếu đề trắng chưa có đáp án thì AI tự giải chi tiết từng bước và ghi "(Tự giải)".'
+        "5. QUY TẮC BẮT BUỘC VỀ LỜI GIẢI CHI TIẾT (ÁP DỤNG CHO 100% CÂU HỎI):",
+        '- MỌI câu hỏi ĐỀU PHẢI có trường "explanation" là LỜI GIẢI CHI TIẾT TỪNG BƯỚC bằng LaTeX (giải thích rõ công thức, phép biến đổi; với câu Đúng/Sai phải giải thích từng ý a), b), c), d)).',
+        '- Nếu trong file đề ĐÃ CÓ SẴN lời giải chi tiết cho câu đó: trích xuất đầy đủ lời giải chi tiết đó và ghi tiền tố "(Lời giải gốc) ...".',
+        '- Nếu câu đó CHỈ CÓ chữ đáp án A/B/C/D ở bảng đáp án cuối file hoặc CHƯA CÓ lời giải chi tiết: BẮT BUỘC AI TỰ GIẢI CHI TIẾT TỪNG BƯỚC dẫn tới đáp án đúng, ghi tiền tố "(Tự giải) ..." (hoặc "(ĐA gốc - AI giải chi tiết) ...").',
+        '- TUYỆT ĐỐI CẤM xuất lời giải cụt lủn kiểu "Đáp án D.", "Chọn A.", "Nguồn TRANG 7... Đáp án B." vào trường "explanation"!'
     ].join("\n");
 
     const DEFAULT_PROMPT_LIBRARY = [
@@ -86,20 +90,17 @@
                 "- Nếu nạp nhiều file đề thì đặt tên nguồn lần lượt là No1, No2, No3... và ghi rõ ở dòng đầu mỗi câu: // No1 - TÊN ĐỀ/TRANG X(trX) - PHẦN ... - CÂU Y.",
                 "- Với các câu có đồ thị, hình vẽ không gian, bảng biến thiên, bảng xét dấu: BẮT BUỘC ghi thêm [CÂU NÀY CÓ ẢNH/ HÌNH VẼ MINH HỌA], đặt needsImage: true và tạo imageKey riêng trong mục images để hệ thống tự cắt ảnh từ trang PDF/Word.",
                 "- Với các bảng số liệu thống kê ghép nhóm: dựng thành bảng HTML class=\"qb-table-scroll\" / \"qb-data-table\".",
-                "- Kiểm tra đáp án ở trang Bảng đáp án / Lời giải (nếu có trong file) và ghi chú (ĐA GỐC); nếu câu nào chưa có đáp án hoặc là đề trắng, hãy tự giải chi tiết, rà soát kỹ phép tính 2 lần rồi điền đáp án chính xác và ghi (Tự giải)."
+                "- BẮT BUỘC 100% CÂU HỎI PHẢI CÓ LỜI GIẢI CHI TIẾT TỪNG BƯỚC: Câu nào trong đề đã có sẵn lời giải chi tiết thì trích xuất đầy đủ và ghi (Lời giải gốc); câu nào chưa có lời giải chi tiết (kể cả khi chỉ có bảng đáp án A/B/C/D cuối file) thì AI BẮT BUỘC tự giải chi tiết từng bước bằng LaTeX và ghi (Tự giải) hoặc (ĐA gốc - AI giải chi tiết). Tuyệt đối không chỉ ghi cụt 'Đáp án A/B/C/D'."
             ].join("\n")
         },
         {
             id: "prompt_default_nhanh",
-            name: "2. Chuyển nhanh giữ nguyên đề & đáp án gốc",
+            name: "2. Chuyển nhanh giữ nguyên đề & giải chi tiết câu thiếu giải",
             isDefault: true,
-            content: "Hãy trích xuất chính xác toàn bộ câu hỏi, phương án, bảng số liệu và đáp án từ tài liệu đính kèm sang đúng cấu trúc JSON chuẩn của hệ thống (không làm thay đổi nội dung đề gốc, chuyển toàn bộ công thức toán sang LaTeX $...$, gắn imageKey & needsImage: true cho các câu có hình vẽ/đồ thị/bảng biến thiên)."
+            content: "Hãy trích xuất chính xác toàn bộ câu hỏi, phương án, bảng số liệu và đáp án từ tài liệu đính kèm sang đúng cấu trúc JSON chuẩn của hệ thống (không làm thay đổi nội dung đề gốc, chuyển toàn bộ công thức toán sang LaTeX $...$, gắn imageKey & needsImage: true cho các câu có hình vẽ/đồ thị/bảng biến thiên; câu nào có lời giải chi tiết sẵn thì giữ nguyên, câu nào chưa có lời giải chi tiết thì tự giải chi tiết từng bước)."
         }
     ];
 
-    // =========================================================================
-    // QUẢN LÝ 5 API KEYS (HỖ TRỢ ĐỂ TRỐNG BẤT KỲ Ô NÀO)
-    // =========================================================================
     function getSavedApiKeys() {
         try {
             const raw = localStorage.getItem(LS_API_KEYS_MULTI);
@@ -396,9 +397,6 @@
         return null;
     }
 
-    // =========================================================================
-    // BÓC TÁCH WORD .DOCX + LẬP BẢN ĐỒ ẢNH THEO TỪNG CÂU HỎI TRONG XML
-    // =========================================================================
     async function extractDocxExamPayloadForAi(file) {
         if (typeof window.JSZip === "undefined") throw new Error("Thiếu thư viện JSZip để đọc file .docx");
         const zip = await window.JSZip.loadAsync(await file.arrayBuffer());
@@ -654,9 +652,10 @@
         usable.sort((a, b) => {
             const score = (id) => {
                 if (/gemini-4-hydrogen/i.test(id)) return 120;
-                if (/gemini-4-neon/i.test(id)) return 115;
-                if (/gemini-4-carbon/i.test(id)) return 110;
-                if (/gemini-helium/i.test(id)) return 105;
+                if (/gemini-helium/i.test(id)) return 115;
+                if (/gemini-3\.8-flash/i.test(id)) return 110;
+                if (/gemini-4-neon/i.test(id)) return 105;
+                if (/gemini-4-carbon/i.test(id)) return 100;
                 if (/flash/i.test(id) && !/lite/i.test(id)) return 95;
                 return 50;
             };
@@ -759,9 +758,6 @@
         return /(api key not valid|api_key_invalid|permission_denied|billing|expired)/i.test(msg);
     }
 
-    // =========================================================================
-    // GỌI GEMINI BẰNG STREAMING SSE (?alt=sse) GIỐNG HỆT Ô CHAT AI STUDIO
-    // =========================================================================
     async function callGeminiGenerateContent(params) {
         const { apiKey, model, thinkingLevel, parts, maxOutputTokens = 65536, signal, onStreamChunk } = params;
         const cleanKey = String(apiKey || "").trim();
@@ -925,9 +921,6 @@
         return { outText, finishReason, rawResponse: lastChunkData, model: cleanModel, thinkingLevel: resolvedThinkingLevel };
     }
 
-    // =========================================================================
-    // VÁ DẤU "\" LATEX TRONG CHUỖI JSON TRƯỚC KHI JSON.parse()
-    // =========================================================================
     function repairInvalidJsonBackslashes(str) {
         const s = String(str || "");
         let out = "";
