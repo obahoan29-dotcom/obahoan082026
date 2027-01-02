@@ -4,8 +4,9 @@
 // - 5 API KEY MỚI TINH ĐỘC LẬP HOÀN TOÀN (KHÔNG LIÊN QUAN 5 KEY CỦA AI STUDIO CŨ)
 // - 2 BỘ MẪU PROMPT ĐỘC LẬP RIÊNG CHO TAB 2 & TAB 3 + GỢI Ý CHI TIẾT + NÚT XÓA GỢI Ý
 // - MẶC ĐỊNH MODEL: gemini-4-hydrogen | THINKING: HIGH | FALLBACK: Hydrogen -> Helium -> 3.8 Flash
-// - LỌC & TUYỂN CHỌN CÂU KHO SIÊU CHẶT THEO ĐÚNG DẠNG TOÁN (PT/BPT, MŨ/LOGA, TXĐ, ĐỒ THỊ, GÓC...)
-// - GIỮ NGUYÊN THỨ TỰ CÂU TỪ TAB 3 SANG CỘT GIỮA, XEM THỬ ĐỀ VÀ NGÂN HÀNG ĐỀ ĐÃ LƯU (customOrderIds)
+// - BỘ ĐỌC & CỨU JSON CHỐNG LỖI LATEX/CẮT CỤT 100% (LOẠI BỎ HOÀN TOÀN new Function GÂY LỖI Unexpected token ')')
+// - TỰ ĐỘNG RETRY JSON + TÁCH NHỎ LÔ 1+1 + GIỮ KẾT QUẢ THÀNH CÔNG & THẺ VÀNG "🔄 Thử lại câu này" + NÚT "⏹️ Dừng chạy"
+// - BƯỚC 1 TỰ DÙNG THINKING MEDIUM ĐỂ TÁCH NHANH | BƯỚC 2 GIỮ NGUYÊN HIGH/XHIGH ĐỂ GIẢI CHÍNH XÁC
 // - TỰ ĐỘNG CẮT HÌNH GỐC TỪ ĐỀ MẪU (.PDF/.DOCX) CHO CÂU AI GIỮ HÌNH CŨ & UP SONG SONG CLOUDINARY + DRIVE GAS
 // - MODAL "➕ Lưu vào Kho gốc" XÒE CÂY THƯ MỤC ĐẦY ĐỦ (THƯ MỤC + PHẦN + MỨC ĐỘ) & TỰ XÓA GỢI Ý VẼ HÌNH
 // - NẠP LƯỜI JSZIP, PDF.JS & AUTO-PDF-SMART-ENGINE CHỈ KHI CẦN (0ms CHẬM TRANG CHỦ)
@@ -21,6 +22,7 @@
     const LS_ACTIVE_P_T2 = "qb_autogen_active_prompt_tab2_v1";
     const LS_PROMPTS_T3 = "qb_autogen_prompts_tab3_v1";
     const LS_ACTIVE_P_T3 = "qb_autogen_active_prompt_tab3_v1";
+    const SS_TAB3_DRAFT = "qb_autogen_tab3_draft_v1";
 
     const DEFAULT_MODEL_ID = "gemini-4-hydrogen";
     const MODEL_FALLBACK_CHAIN = ["gemini-4-hydrogen", "gemini-helium", "gemini-3.8-flash"];
@@ -109,15 +111,96 @@
         tab3File: null,
         tab3FileText: "",
         tab3DocxMediaList: [],
-        tab3DocxMediaBuckets: [],
         tab3PromptEdit: false,
         tab3ShowHint: false,
         tab3ForceAiMode: false,
         tab3ImageStrategy: "keep_original", // "keep_original" | "new_image_desc"
+        tab3Running: false,
+        tab3AbortController: null,
+        tab3Meta: null,
         tab3Results: []
     };
 
+    try {
+        const rawDraft = sessionStorage.getItem(SS_TAB3_DRAFT);
+        if (rawDraft) {
+            const parsedDraft = JSON.parse(rawDraft);
+            if (parsedDraft && Array.isArray(parsedDraft.results) && parsedDraft.results.length > 0) {
+                aiGenState.tab3Results = parsedDraft.results;
+                aiGenState.tab3Meta = parsedDraft.meta || null;
+            }
+        }
+    } catch (e) {}
+
     let _libLoadingPromises = { jszip: null, pdfjs: null, smartEngine: null };
+
+    function ensureExtraAiGenStyles() {
+        if (typeof document === "undefined" || !document.head) return;
+        if (document.getElementById("qb-ai-extra-styles")) return;
+        const style = document.createElement("style");
+        style.id = "qb-ai-extra-styles";
+        style.textContent = `
+            .qb-ai-res-card.is-error-card {
+                background: linear-gradient(135deg, #fefce8 0%, #fef9c3 100%) !important;
+                border: 1.5px dashed #f59e0b !important;
+                border-left: 5px solid #d97706 !important;
+            }
+            .qb-ai-pill-err {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                background: #fef3c7;
+                color: #b45309;
+                border: 1px solid #f59e0b;
+                font-size: 10.5px;
+                font-weight: 900;
+                padding: 1.5px 8px;
+                border-radius: 999px;
+            }
+            .btn-qb-autogen-stop {
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                padding: 8px 13px;
+                border-radius: 10px;
+                border: 1.5px solid #fca5a5;
+                background: linear-gradient(135deg, #fee2e2 0%, #fecaca 100%);
+                color: #b91c1c;
+                font-size: 12px;
+                font-weight: 900;
+                cursor: pointer;
+                font-family: inherit;
+            }
+            .btn-qb-autogen-stop:hover {
+                background: #fecaca;
+                border-color: #ef4444;
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    function persistTab3DraftSession() {
+        try {
+            if (!Array.isArray(aiGenState.tab3Results) || aiGenState.tab3Results.length === 0) {
+                sessionStorage.removeItem(SS_TAB3_DRAFT);
+                return;
+            }
+            const cleanResults = aiGenState.tab3Results.map(r => {
+                if (!r) return null;
+                const copy = { ...r };
+                if (copy.aiQuestion) {
+                    const aqCopy = { ...copy.aiQuestion };
+                    if (aqCopy._tempDataUrl && aqCopy._tempDataUrl.length > 50000) delete aqCopy._tempDataUrl;
+                    copy.aiQuestion = aqCopy;
+                }
+                return copy;
+            }).filter(Boolean);
+            sessionStorage.setItem(SS_TAB3_DRAFT, JSON.stringify({
+                meta: aiGenState.tab3Meta || null,
+                results: cleanResults
+            }));
+        } catch (e) {}
+    }
 
     function escH(s) {
         return (typeof escapeQbankHtml === "function")
@@ -180,6 +263,12 @@
     }
     function saveThinking(lvl) {
         try { localStorage.setItem(LS_THINKING, String(lvl || "HIGH").toUpperCase()); } catch (e) {}
+    }
+
+    function resolveStep1FastThinking(userThink) {
+        const t = String(userThink || "HIGH").toUpperCase();
+        if (t === "LOW" || t === "AUTO" || t === "MEDIUM") return t;
+        return "MEDIUM";
     }
 
     function normalizeThinkingForModel(modelId, rawLevel) {
@@ -560,7 +649,7 @@
         return null;
     }
 
-    async function extractPdfCropsForTab3Items(pdfFile, targetEntries, onStatus = null) {
+    async function extractPdfCropsForTab3Items(pdfFile, targetEntries, onStatus = null, signal = null) {
         const cropFileByGlobalIdx = new Map();
         if (!pdfFile || !Array.isArray(targetEntries) || targetEntries.length === 0) return cropFileByGlobalIdx;
 
@@ -601,6 +690,7 @@
             const RENDER_SCALE = 2.0;
 
             for (let i = 0; i < orderedPages.length; i++) {
+                if (signal && signal.aborted) return cropFileByGlobalIdx;
                 const pNum = orderedPages[i];
                 if (typeof onStatus === "function") onStatus(`✂️ Đang phân tích hình trang PDF ${pNum} (${i + 1}/${orderedPages.length})...`);
                 const page = await pdf.getPage(pNum);
@@ -705,13 +795,42 @@
     }
 
     // =========================================================================
-    // 3. GỌI GEMINI API (SSE STREAM + RETRY + FALLBACK + VÁ JSON LATEX)
+    // 3. BỘ ĐỌC & CỨU JSON CHỐNG LỖI LATEX / CẮT CỤT (KHÔNG DÙNG new Function)
     // =========================================================================
-    function repairJsonBackslashes(str) {
+    function stripTrailingCommasOutsideStrings(str) {
         const s = String(str || "");
         let out = "";
         let inString = false;
-        const latexCmdRe = /^(?:frac|forall|fbox|flat|frown|text|textcolor|textstyle|textbf|textit|textrm|therefore|thickapprox|times|tan|theta|tau|tfrac|tilde|triangle|triangleq|to(?![a-z])|top(?![a-z])|right|rightarrow|Rightarrow|rho|rfloor|rceil|rangle|rm(?![a-z])|beta|begin|binom|boxed|bmatrix|bmod|bold|boldsymbol|bullet|big|bigcap|bigcup|bar(?![a-z])|bot(?![a-z])|because|backslash|neq|notin|nabla|newline|ne(?![a-z])|ni(?![a-z])|not(?![a-z])|nu(?![a-z]))/;
+        let escaped = false;
+        for (let i = 0; i < s.length; i++) {
+            const ch = s[i];
+            if (inString) {
+                out += ch;
+                if (escaped) escaped = false;
+                else if (ch === "\\") escaped = true;
+                else if (ch === '"') inString = false;
+                continue;
+            }
+            if (ch === '"') {
+                inString = true;
+                out += ch;
+                continue;
+            }
+            if (ch === ",") {
+                let j = i + 1;
+                while (j < s.length && /\s/.test(s[j])) j++;
+                if (s[j] === "}" || s[j] === "]") continue;
+            }
+            out += ch;
+        }
+        return out;
+    }
+
+    function repairJsonBackslashesAndNewlines(str) {
+        const s = String(str || "");
+        let out = "";
+        let inString = false;
+        const latexCmdRe = /^(?:frac|forall|fbox|flat|frown|text|textcolor|textstyle|textbf|textit|textrm|therefore|thickapprox|times|tan|tanh|theta|tau|tfrac|tilde|triangle|triangleq|to(?![a-z])|top(?![a-z])|right|rightarrow|Rightarrow|rho|rfloor|rceil|rangle|rm(?![a-z])|root|beta|begin|binom|boxed|bmatrix|bmod|bold|boldsymbol|bullet|big|bigcap|bigcup|bar(?![a-z])|bot(?![a-z])|because|backslash|bowtie|backsim|neq|notin|nabla|newline|ne(?![a-z])|ni(?![a-z])|not(?![a-z])|nu(?![a-z])|neg(?![a-z])|natural|nless|ngtr|nparallel|nrightarrow)/;
 
         for (let i = 0; i < s.length; i++) {
             const ch = s[i];
@@ -733,7 +852,7 @@
                     out += s.slice(i, i + 6); i += 5; continue;
                 }
                 if (next === "f" || next === "t" || next === "r" || next === "b" || next === "n") {
-                    if (latexCmdRe.test(s.slice(i + 1, i + 20))) out += "\\\\";
+                    if (latexCmdRe.test(s.slice(i + 1, i + 24))) out += "\\\\";
                     else { out += "\\" + next; i++; }
                     continue;
                 }
@@ -750,35 +869,190 @@
         return out;
     }
 
-    function parseAiJsonRobust(rawText) {
-        let txt = String(rawText || "").replace(/^\uFEFF/, "").trim();
-        const fence = txt.match(/```(?:json|javascript|js)?\s*([\s\S]*?)```/i);
-        if (fence) txt = fence[1].trim();
-        else txt = txt.replace(/^```(?:json|javascript|js)?\s*/i, "").replace(/```\s*$/, "").trim();
-
-        const firstBrace = txt.indexOf("{");
-        const firstArr = txt.indexOf("[");
-        let start = firstBrace;
-        let end = txt.lastIndexOf("}");
-        if (firstArr !== -1 && (firstBrace === -1 || firstArr < firstBrace)) {
-            start = firstArr;
-            end = txt.lastIndexOf("]");
-        }
-        if (start === -1 || end <= start) throw new Error("AI không trả về đối tượng JSON hợp lệ.");
-        const body = txt.slice(start, end + 1);
-
-        try { return JSON.parse(body); } catch (e1) {
-            const noTrailing = body.replace(/,\s*([}\]])/g, "$1");
-            try { return JSON.parse(noTrailing); } catch (e2) {
-                const fixed = repairJsonBackslashes(noTrailing);
-                try { return JSON.parse(fixed); } catch (e3) {
-                    return new Function("return (\n" + fixed + "\n);")();
-                }
+    function extractBalancedJsonFrom(txt, startIdx) {
+        const openCh = txt[startIdx];
+        const closeCh = openCh === "[" ? "]" : "}";
+        let depth = 0;
+        let inString = false;
+        let escaped = false;
+        for (let i = startIdx; i < txt.length; i++) {
+            const ch = txt[i];
+            if (inString) {
+                if (escaped) escaped = false;
+                else if (ch === "\\") escaped = true;
+                else if (ch === '"') inString = false;
+                continue;
+            }
+            if (ch === '"') { inString = true; continue; }
+            if (ch === openCh) depth++;
+            else if (ch === closeCh) {
+                depth--;
+                if (depth === 0) return { slice: txt.slice(startIdx, i + 1), closed: true };
             }
         }
+        return { slice: txt.slice(startIdx), closed: false };
     }
 
-    async function callGeminiSingleRequest(apiKey, modelId, thinkingLevel, parts, maxTokens = 32768) {
+    function closeTruncatedJson(str) {
+        const s = String(str || "");
+        const stack = [];
+        let inString = false;
+        let escaped = false;
+        for (let i = 0; i < s.length; i++) {
+            const ch = s[i];
+            if (inString) {
+                if (escaped) escaped = false;
+                else if (ch === "\\") escaped = true;
+                else if (ch === '"') inString = false;
+                continue;
+            }
+            if (ch === '"') inString = true;
+            else if (ch === "{" || ch === "[") stack.push(ch);
+            else if (ch === "}" && stack[stack.length - 1] === "{") stack.pop();
+            else if (ch === "]" && stack[stack.length - 1] === "[") stack.pop();
+        }
+        let out = s;
+        if (inString) {
+            if (escaped) out = out.slice(0, -1);
+            out += '"';
+        }
+        out = out.replace(/,\s*$/, "");
+        if (/:\s*$/.test(out)) out += "null";
+        while (stack.length > 0) {
+            const open = stack.pop();
+            out += (open === "{" ? "}" : "]");
+        }
+        return stripTrailingCommasOutsideStrings(out);
+    }
+
+    function salvagePartialArrayResponse(rawBody, expectedKeys = ["results", "items", "rows", "questions"]) {
+        const s = String(rawBody || "");
+        for (let k = 0; k < expectedKeys.length; k++) {
+            const keyName = expectedKeys[k];
+            const keyRe = new RegExp(`"${keyName}"\\s*:\\s*\\[`, "i");
+            const m = s.match(keyRe);
+            if (!m) continue;
+
+            const arrStart = m.index + m[0].length;
+            const salvaged = [];
+            let i = arrStart;
+            let inString = false;
+            let escaped = false;
+
+            while (i < s.length) {
+                const ch = s[i];
+                if (inString) {
+                    if (escaped) escaped = false;
+                    else if (ch === "\\") escaped = true;
+                    else if (ch === '"') inString = false;
+                    i++;
+                    continue;
+                }
+                if (ch === '"') { inString = true; i++; continue; }
+                if (ch === "]") break;
+                if (ch === "{") {
+                    const ext = extractBalancedJsonFrom(s, i);
+                    if (!ext.closed) break;
+                    const itemSlice = ext.slice;
+                    let parsedItem = null;
+                    const candidates = [
+                        itemSlice,
+                        stripTrailingCommasOutsideStrings(itemSlice),
+                        repairJsonBackslashesAndNewlines(stripTrailingCommasOutsideStrings(itemSlice))
+                    ];
+                    for (let c = 0; c < candidates.length; c++) {
+                        try { parsedItem = JSON.parse(candidates[c]); break; } catch (e) {}
+                    }
+                    if (parsedItem && typeof parsedItem === "object") {
+                        salvaged.push(parsedItem);
+                    }
+                    i += itemSlice.length;
+                    continue;
+                }
+                i++;
+            }
+
+            if (salvaged.length > 0) {
+                return { [keyName]: salvaged, _partialSalvaged: true };
+            }
+        }
+        return null;
+    }
+
+    function extractCandidateJsonTexts(rawText, expectedKeys = ["results", "items", "rows", "questions"]) {
+        const txt = String(rawText || "").replace(/^\uFEFF/, "").trim();
+        const candidates = [];
+
+        const fenceRe = /```(?:json|javascript|js)?\s*([\s\S]*?)```/gi;
+        const fencedBlocks = [];
+        let m;
+        while ((m = fenceRe.exec(txt)) !== null) {
+            if (m[1] && m[1].trim()) fencedBlocks.push(m[1].trim());
+        }
+        fencedBlocks.sort((a, b) => {
+            const aHasKey = expectedKeys.some(k => a.includes(`"${k}"`)) ? 1 : 0;
+            const bHasKey = expectedKeys.some(k => b.includes(`"${k}"`)) ? 1 : 0;
+            if (aHasKey !== bHasKey) return bHasKey - aHasKey;
+            return b.length - a.length;
+        });
+        fencedBlocks.forEach(b => candidates.push(b));
+
+        const strippedFence = txt.replace(/^```(?:json|javascript|js)?\s*/i, "").replace(/```\s*$/, "").trim();
+        if (strippedFence && !candidates.includes(strippedFence)) candidates.push(strippedFence);
+
+        return candidates;
+    }
+
+    function parseAiJsonRobust(rawText, expectedKeys = ["results", "items", "rows", "questions"]) {
+        const candidates = extractCandidateJsonTexts(rawText, expectedKeys);
+        let bestBodyForSalvage = "";
+
+        for (let cIdx = 0; cIdx < candidates.length; cIdx++) {
+            const cand = candidates[cIdx];
+            const firstBrace = cand.indexOf("{");
+            const firstArr = cand.indexOf("[");
+            let startIdx = firstBrace;
+            if (startIdx === -1) startIdx = firstArr;
+            if (startIdx === -1) continue;
+
+            const ext = extractBalancedJsonFrom(cand, startIdx);
+            const body = ext.slice;
+            if (body.length > bestBodyForSalvage.length) bestBodyForSalvage = body;
+
+            const tryVariants = [body];
+            const noTrailing = stripTrailingCommasOutsideStrings(body);
+            if (noTrailing !== body) tryVariants.push(noTrailing);
+            const repaired = repairJsonBackslashesAndNewlines(noTrailing);
+            if (repaired !== noTrailing) tryVariants.push(repaired);
+
+            if (!ext.closed) {
+                const closedRaw = closeTruncatedJson(repaired);
+                if (closedRaw) tryVariants.push(closedRaw);
+            }
+
+            for (let v = 0; v < tryVariants.length; v++) {
+                try {
+                    const parsed = JSON.parse(tryVariants[v]);
+                    if (parsed && typeof parsed === "object") return parsed;
+                } catch (e) {}
+            }
+
+            const salvaged = salvagePartialArrayResponse(repaired, expectedKeys) || salvagePartialArrayResponse(body, expectedKeys);
+            if (salvaged) return salvaged;
+        }
+
+        if (bestBodyForSalvage) {
+            const salvagedLast = salvagePartialArrayResponse(repairJsonBackslashesAndNewlines(bestBodyForSalvage), expectedKeys);
+            if (salvagedLast) return salvagedLast;
+        }
+
+        throw new Error("AI trả về JSON chưa đúng định dạng hoặc bị ngắt giữa chừng (đã tự động kích hoạt cứu dữ liệu nhưng chưa đủ cấu trúc).");
+    }
+
+    // =========================================================================
+    // 4. GỌI GEMINI API (SSE STREAM + ABORT SIGNAL + JSON VALIDATION RETRY + FALLBACK)
+    // =========================================================================
+    async function callGeminiSingleRequest(apiKey, modelId, thinkingLevel, parts, maxTokens = 32768, signal = null) {
         const cleanModel = String(modelId || DEFAULT_MODEL_ID).replace(/^models\//, "");
         const resolvedThink = normalizeThinkingForModel(cleanModel, thinkingLevel);
         const generationConfig = { temperature: 0.2, maxOutputTokens: maxTokens };
@@ -789,7 +1063,8 @@
         const res = await fetch(url, {
             method: "POST",
             headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-            body: payload
+            body: payload,
+            signal: signal || undefined
         });
 
         if (!res.ok) {
@@ -805,7 +1080,8 @@
             const fbRes = await fetch(fbUrl, {
                 method: "POST",
                 headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-                body: payload
+                body: payload,
+                signal: signal || undefined
             });
             const fbData = await fbRes.json().catch(() => null);
             if (!fbRes.ok) throw new Error((fbData && fbData.error && fbData.error.message) || `HTTP ${fbRes.status}`);
@@ -821,64 +1097,125 @@
         let buf = "";
         let outText = "";
 
-        while (true) {
-            const { value, done } = await reader.read();
-            if (done) break;
-            buf += decoder.decode(value, { stream: true });
-            const lines = buf.split(/\r?\n/);
-            buf = lines.pop() || "";
-            for (let i = 0; i < lines.length; i++) {
-                const line = lines[i].trim();
-                if (!line.startsWith("data:")) continue;
-                const js = line.slice(5).trim();
-                if (!js || js === "[DONE]") continue;
-                let chunk = null;
-                try { chunk = JSON.parse(js); } catch (e) { continue; }
-                if (chunk && chunk.error && chunk.error.message) {
-                    const err = new Error(chunk.error.message);
-                    err.httpStatus = chunk.error.code || 503;
-                    throw err;
+        try {
+            while (true) {
+                if (signal && signal.aborted) {
+                    try { await reader.cancel(); } catch (e) {}
+                    const abortErr = new Error("Đã dừng theo yêu cầu giáo viên.");
+                    abortErr.name = "AbortError";
+                    throw abortErr;
                 }
-                const cand = chunk && chunk.candidates && chunk.candidates[0];
-                const cParts = cand && cand.content && Array.isArray(cand.content.parts) ? cand.content.parts : [];
-                for (let j = 0; j < cParts.length; j++) {
-                    if (cParts[j] && cParts[j].text && cParts[j].thought !== true) outText += cParts[j].text;
+                const { value, done } = await reader.read();
+                if (done) break;
+                buf += decoder.decode(value, { stream: true });
+                const lines = buf.split(/\r?\n/);
+                buf = lines.pop() || "";
+                for (let i = 0; i < lines.length; i++) {
+                    const line = lines[i].trim();
+                    if (!line.startsWith("data:")) continue;
+                    const js = line.slice(5).trim();
+                    if (!js || js === "[DONE]") continue;
+                    let chunk = null;
+                    try { chunk = JSON.parse(js); } catch (e) { continue; }
+                    if (chunk && chunk.error && chunk.error.message) {
+                        const err = new Error(chunk.error.message);
+                        err.httpStatus = chunk.error.code || 503;
+                        throw err;
+                    }
+                    const cand = chunk && chunk.candidates && chunk.candidates[0];
+                    const cParts = cand && cand.content && Array.isArray(cand.content.parts) ? cand.content.parts : [];
+                    for (let j = 0; j < cParts.length; j++) {
+                        if (cParts[j] && cParts[j].text && cParts[j].thought !== true) outText += cParts[j].text;
+                    }
                 }
             }
+        } catch (streamErr) {
+            if (streamErr && streamErr.name === "AbortError") throw streamErr;
+            if (!outText) throw streamErr;
         }
+
         if (!outText) throw new Error("AI không trả về dữ liệu văn bản.");
         return outText;
     }
 
-    async function callGeminiWithRetryAndFallback({ keys, primaryModel, thinkingLevel, parts, maxTokens = 32768, preferredKeyIdx = 0, onStatus = null }) {
+    function sleepWithAbort(ms, signal = null) {
+        return new Promise((resolve, reject) => {
+            if (signal && signal.aborted) {
+                const abortErr = new Error("Đã dừng theo yêu cầu giáo viên.");
+                abortErr.name = "AbortError";
+                return reject(abortErr);
+            }
+            const timer = setTimeout(() => {
+                if (signal) signal.removeEventListener("abort", onAbort);
+                resolve();
+            }, ms);
+            const onAbort = () => {
+                clearTimeout(timer);
+                const abortErr = new Error("Đã dừng theo yêu cầu giáo viên.");
+                abortErr.name = "AbortError";
+                reject(abortErr);
+            };
+            if (signal) signal.addEventListener("abort", onAbort, { once: true });
+        });
+    }
+
+    async function callGeminiJsonWithRetry({
+        keys,
+        primaryModel,
+        thinkingLevel,
+        parts,
+        maxTokens = 32768,
+        preferredKeyIdx = 0,
+        signal = null,
+        expectedKeys = ["results", "items", "rows", "questions"],
+        onStatus = null
+    }) {
         const activeKeys = (keys && keys.length) ? keys : getActive5Keys();
         if (!activeKeys.length) throw new Error("Vui lòng nhập ít nhất 1 API Key mới ở khung Cấu hình API Key!");
 
         const modelsToTry = Array.from(new Set([primaryModel || getSavedModelId(), ...MODEL_FALLBACK_CHAIN].filter(Boolean)));
         let lastErr = null;
+        let bestSalvagedFallback = null;
 
         for (let mIdx = 0; mIdx < modelsToTry.length; mIdx++) {
             const model = modelsToTry[mIdx];
             for (let kOffset = 0; kOffset < activeKeys.length; kOffset++) {
                 const keyObj = activeKeys[(preferredKeyIdx + kOffset) % activeKeys.length];
                 for (let attempt = 0; attempt < 2; attempt++) {
+                    if (signal && signal.aborted) {
+                        const abortErr = new Error("Đã dừng theo yêu cầu giáo viên.");
+                        abortErr.name = "AbortError";
+                        throw abortErr;
+                    }
                     try {
                         if (typeof onStatus === "function") {
                             onStatus(`🤖 Đang gọi ${model} (${keyObj.label})...`);
                         }
-                        return await callGeminiSingleRequest(keyObj.key, model, thinkingLevel, parts, maxTokens);
+                        const rawText = await callGeminiSingleRequest(keyObj.key, model, thinkingLevel, parts, maxTokens, signal);
+                        const parsed = parseAiJsonRobust(rawText, expectedKeys);
+                        if (parsed && parsed._partialSalvaged) {
+                            bestSalvagedFallback = parsed;
+                            if (attempt === 0) {
+                                await sleepWithAbort(1200, signal);
+                                continue;
+                            }
+                        }
+                        return parsed;
                     } catch (err) {
+                        if (err && err.name === "AbortError") throw err;
                         lastErr = err;
                         const msg = String(err.message || "").toLowerCase();
                         const isFatalKey = (err.httpStatus === 401 || err.httpStatus === 403 || /api key not valid|api_key_invalid/i.test(msg));
                         if (isFatalKey) break;
                         if (attempt === 0) {
-                            await new Promise(r => setTimeout(r, 2500));
+                            await sleepWithAbort(2000, signal);
                         }
                     }
                 }
             }
         }
+
+        if (bestSalvagedFallback) return bestSalvagedFallback;
         throw lastErr || new Error("Tất cả API Key hoặc Model đều đang quá tải!");
     }
 
@@ -894,9 +1231,11 @@
                 }
             } else if (extractedText) {
                 parts.push({ text: `\n--- NỘI DUNG FILE ĐÍNH KÈM (${fileObj.name}) ---\n${extractedText.slice(0, 48000)}` });
-                if (Array.isArray(mediaList) && mediaList.length > 0 && mediaList.length <= 18) {
-                    for (let i = 0; i < mediaList.length; i++) {
+                if (Array.isArray(mediaList) && mediaList.length > 0) {
+                    const maxImgAttach = Math.min(mediaList.length, 25);
+                    for (let i = 0; i < maxImgAttach; i++) {
                         const m = mediaList[i];
+                        if (!m || !m.base64 || m.base64.length < 400) continue;
                         parts.push({ text: `Hình đính kèm [ẢNH_WORD_${m.index}]:` });
                         parts.push({ inline_data: { mime_type: m.mime, data: m.base64 } });
                     }
@@ -907,7 +1246,7 @@
     }
 
     // =========================================================================
-    // 4. GIAO DIỆN CHUNG CHO 5 API KEY ĐỘC LẬP & PROMPT ĐỘC LẬP (TAB 2 & TAB 3)
+    // 5. GIAO DIỆN CHUNG CHO 5 API KEY ĐỘC LẬP & PROMPT ĐỘC LẬP (TAB 2 & TAB 3)
     // =========================================================================
     function build5KeysSectionHtml() {
         const keys = getSaved5Keys();
@@ -966,7 +1305,7 @@
                             <input type="text" id="qb-ai-model-custom" placeholder="VD: gemini-4-hydrogen" onchange="onAgCustomModelChange(this.value)">
                         </div>
                         <div class="qb-autogen-field" style="flex:1;">
-                            <label>🧠 Thinking level:</label>
+                            <label>🧠 Thinking level (Bước 1 tự tối ưu nhanh, Bước 2 giữ nguyên):</label>
                             <select id="qb-ai-thinking-sel" onchange="onAgThinkingChange(this.value)">
                                 ${THINKING_OPTIONS.map(t => `<option value="${escA(t.id)}" ${t.id === curThink ? "selected" : ""}>${escH(t.label)}</option>`).join("")}
                             </select>
@@ -1022,7 +1361,7 @@
                     <button type="button" class="qb-autogen-mini-btn is-danger" onclick="clearAgPromptAndHints('${tabKey}')" title="Xóa sạch nội dung đang viết / gợi ý trong ô Prompt và Ghi chú">
                         🧹 Xóa gợi ý / Xóa trắng
                     </button>
-                    <span style="font-size:10.5px; color:#64748b; font-weight:700;">✨ Nếu KHÔNG upload file, AI sẽ thực hiện 100% theo mô tả trong 2 ô dưới đây!</span>
+                    <span style="font-size:10.5px; color:#64748b; font-weight:700;">✨ Nếu KHÔNG upload file, thầy hãy nhập chi tiết số câu, bài học, dạng toán vào ô mô tả dưới đây!</span>
                 </div>
 
                 <div class="qb-ai-hints-box ${showHints ? "show" : ""}" id="qb-ai-${prefix}-hints-box">
@@ -1044,6 +1383,7 @@
     }
 
     function renderTab2Pane() {
+        ensureExtraAiGenStyles();
         const host = document.getElementById("qb-ag-pane-matrix");
         if (!host) return;
         const f = aiGenState.tab2File;
@@ -1075,12 +1415,13 @@
     }
 
     function renderTab3Pane() {
+        ensureExtraAiGenStyles();
         const host = document.getElementById("qb-ag-pane-sample");
         if (!host) return;
         const f = aiGenState.tab3File;
         const filePill = f
             ? `<div class="qb-ai-file-pill"><span>${/\.pdf$/i.test(f.name) ? "📕" : "📘"} <b>${escH(f.name)}</b> <small>(${Math.max(1, Math.round(f.size / 1024))} KB${aiGenState.tab3DocxMediaList.length ? ` • ${aiGenState.tab3DocxMediaList.length} ảnh Word` : ""})</small></span><button type="button" class="qb-autogen-mini-btn is-danger" onclick="clearAgTabFile('sample')">✕ Bỏ file</button></div>`
-            : `<span style="font-size:11.5px; color:#64748b; font-style:italic;">Chưa chọn file đề mẫu (Có thể bỏ trống để sinh theo Prompt mô tả dạng toán bên dưới).</span>`;
+            : `<span style="font-size:11.5px; color:#64748b; font-style:italic;">Chưa chọn file đề mẫu (Có thể bỏ trống để sinh theo Prompt mô tả dạng bên dưới).</span>`;
 
         host.innerHTML = `
             ${build5KeysSectionHtml()}
@@ -1119,9 +1460,12 @@
             ${buildPromptSectionHtml("sample")}
             <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
                 <span id="qb-ai-t3-status" style="font-size:12px; font-weight:800; color:#4c1d95;"></span>
-                <button type="button" class="btn-qb-autogen-run" id="btn-qb-ai-t3-run" onclick="runTab3AiSimilarExam()">
-                    🚀 Tạo đề tương tự (Kho + AI Sáng tác tương tự)
-                </button>
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                    <button type="button" class="btn-qb-autogen-stop" id="btn-qb-ai-t3-stop" style="display:none;" onclick="stopTab3AiRun()">⏹️ Dừng chạy</button>
+                    <button type="button" class="btn-qb-autogen-run" id="btn-qb-ai-t3-run" onclick="runTab3AiSimilarExam()">
+                        🚀 Tạo đề tương tự (Kho + AI Sáng tác tương tự)
+                    </button>
+                </div>
             </div>
             <div id="qb-ai-t3-results-box"></div>
         `;
@@ -1134,7 +1478,7 @@
     }
 
     // =========================================================================
-    // 5. HÀM TƯƠNG TÁC KEY, MODEL & PROMPT
+    // 6. HÀM TƯƠNG TÁC KEY, MODEL & PROMPT
     // =========================================================================
     function toggleAgKeysDrawer() {
         const body = document.getElementById("qb-ai-keys-body");
@@ -1434,7 +1778,7 @@
     }
 
     // =========================================================================
-    // 6. UPLOAD FILE MA TRẬN / ĐỀ MẪU (TAB 2 & TAB 3)
+    // 7. UPLOAD FILE MA TRẬN / ĐỀ MẪU (TAB 2 & TAB 3)
     // =========================================================================
     async function handleAgTabFileSelected(tabKey, input) {
         const file = input && input.files && input.files[0];
@@ -1492,7 +1836,7 @@
     }
 
     // =========================================================================
-    // 7. TAB 2: PHÂN TÍCH MA TRẬN -> BẢNG KIỂM DUYỆT ĐỦ / THIẾU -> BỐC / AI BÙ
+    // 8. TAB 2: PHÂN TÍCH MA TRẬN -> BẢNG KIỂM DUYỆT ĐỦ / THIẾU -> BỐC / AI BÙ
     // =========================================================================
     function buildCompactTreeInventoryText() {
         if (typeof qbankState === "undefined" || !Array.isArray(qbankState.currentTree)) return "[]";
@@ -1549,6 +1893,18 @@
 
         const promptBase = (document.getElementById("qb-ai-t2-prompt-ta")?.value || "").trim();
         const extraReq = (document.getElementById("qb-ai-t2-extra-ta")?.value || "").trim();
+        if (!aiGenState.tab2File && !extraReq) {
+            const okProceed = confirm(
+                "⚠️ Thầy chưa chọn file Ma trận và chưa nhập mô tả cụ thể vào ô Yêu cầu thêm.\n\n" +
+                "• Bấm [Cancel] để quay lại chọn file hoặc nhập mô tả số câu / chương bài.\n" +
+                "• Bấm [OK] nếu thầy vẫn muốn chạy theo Prompt chung phía trên."
+            );
+            if (!okProceed) {
+                const extraEl = document.getElementById("qb-ai-t2-extra-ta");
+                if (extraEl) extraEl.focus();
+                return;
+            }
+        }
         if (!aiGenState.tab2File && !extraReq && !promptBase) {
             return alert("⚠️ Thầy hãy upload file Ma trận (.pdf/.docx) HOẶC nhập mô tả đề thi vào ô Yêu cầu thêm!");
         }
@@ -1575,16 +1931,16 @@
             ].join("\n\n");
 
             const parts = await buildPartsWithOptionalFile(fullPrompt, aiGenState.tab2File, aiGenState.tab2FileText, []);
-            const rawResp = await callGeminiWithRetryAndFallback({
+            const parsed = await callGeminiJsonWithRetry({
                 keys: activeKeys,
                 primaryModel: getSavedModelId(),
-                thinkingLevel: getSavedThinking(),
+                thinkingLevel: resolveStep1FastThinking(getSavedThinking()),
                 parts,
                 maxTokens: 16384,
+                expectedKeys: ["rows"],
                 onStatus: (s) => { if (stEl) stEl.textContent = s; }
             });
 
-            const parsed = parseAiJsonRobust(rawResp);
             const rows = Array.isArray(parsed && parsed.rows) ? parsed.rows : [];
             if (!rows.length) throw new Error("AI không bóc được dòng yêu cầu nào từ ma trận.");
 
@@ -1728,6 +2084,7 @@
             `- Mức độ: ${level === "any" ? "Thông hiểu / Vận dụng" : level.toUpperCase()}.`,
             `- Chủ đề / Dạng toán bắt buộc (phải đúng tuyệt đối thể loại): ${topicDesc}.`,
             extraNote ? `- Yêu cầu thêm: ${extraNote}` : "",
+            "LƯU Ý JSON: Tất cả dấu \\ trong LaTeX bắt buộc viết thành \\\\ (hai dấu gạch chéo ngược) để JSON hợp lệ 100%, không dùng dấu ngoặc kép \" bên trong nội dung câu hỏi/lời giải.",
             "Trả về ĐÚNG 1 đối tượng JSON:",
             `{ "questions": [ { "part": ${part}, "level": "${level === "any" ? "th" : level}", "question": "Nội dung câu hỏi...", "options": ["A","B","C","D"], "correct": 0, "statements": [{"id":"a","statement":"...","correct":true}], "correctAnswer": "5", "explanation": "(AI tự giải kiểm chứng) Lời giải chi tiết từng bước...", "changeSummary": "Tóm tắt điểm thay số/sáng tác" } ] }`
         ].filter(Boolean).join("\n");
@@ -1803,13 +2160,13 @@
                 shortage, r.part, r.level,
                 `${r.folderName}${r.topicHint ? ` (${r.topicHint})` : ""}`
             );
-            const rawResp = await callGeminiWithRetryAndFallback({
+            const parsed = await callGeminiJsonWithRetry({
                 keys: getActive5Keys(),
                 primaryModel: getSavedModelId(),
                 thinkingLevel: getSavedThinking(),
-                parts: [{ text: pText }]
+                parts: [{ text: pText }],
+                expectedKeys: ["questions"]
             });
-            const parsed = parseAiJsonRobust(rawResp);
             const arr = Array.isArray(parsed && parsed.questions) ? parsed.questions : [];
             if (!arr.length) throw new Error("AI không trả về câu hỏi hợp lệ.");
             arr.slice(0, shortage).forEach(rq => {
@@ -1858,7 +2215,7 @@
     }
 
     // =========================================================================
-    // 8. TAB 3: ĐỀ TƯƠNG TỰ ĐỀ MẪU (LỌC CHẶT ĐÚNG DẠNG + TỰ ĐỘNG CẮT ẢNH + GIỮ THỨ TỰ)
+    // 9. TAB 3: ĐỀ TƯƠNG TỰ ĐỀ MẪU (LỌC CHẶT + TỰ ĐỘNG CẮT ẢNH + CHỐNG MẤT DỮ LIỆU)
     // =========================================================================
     function stripHtmlAndCommentForClassify(raw) {
         return String(raw || "")
@@ -2039,22 +2396,195 @@
         return scored.slice(0, limit).map(x => x.q);
     }
 
+    function buildStep2PromptForSlice(jobSlice, { promptBase, extraReq, imgStrat, forceAi, usedBankIds }) {
+        const payloadDesc = jobSlice.map(({ item, globalIdx }) => {
+            const cands = forceAi ? [] : findTopCandidatesInBankForSample(item, 15).filter(q => !usedBankIds.has(String(q.id)));
+            const candText = cands.length > 0
+                ? cands.map(c => {
+                    const lvlLabel = (typeof getQbankLevelLabel === "function") ? getQbankLevelLabel(c.level || "nb") : (c.level || "nb");
+                    const cHasImg = checkBankCandidateHasImage(c);
+                    const cleanStem = stripLeadingCommentTag(c.question || "").slice(0, 240);
+                    return `  * id="${c.id}" | [Mức: ${lvlLabel}] [${cHasImg ? "CÓ ẢNH" : "KHÔNG ẢNH"}] [Mục: ${c.folderName || ""}] | ${cleanStem}`;
+                }).join("\n")
+                : "  (Không có ứng viên phù hợp đúng dạng trong kho -> BẮT BUỘC đặt matchBankId: null và AI tự sáng tác)";
+
+            let imgInstruction = "";
+            if (item.hasImage) {
+                imgInstruction = (imgStrat === "keep_original")
+                    ? `CÂU NÀY CÓ HÌNH VẼ GỐC: Nếu tự sáng tác, hãy GIỮ NGUYÊN ý nghĩa/cấu trúc/tên đỉnh/số đo gắn trên hình vẽ gốc (chỉ thay đổi câu hỏi hoặc thông số không làm mâu thuẫn hình vẽ cũ), để hệ thống tự động cắt dán hình gốc vào.`
+                    : `CÂU NÀY CẦN HÌNH VẼ MỚI: Nếu tự sáng tác, hãy ra đề tương tự VÀ bắt buộc viết trường "aiImagePrompt" mô tả thật chi tiết hình vẽ/đồ thị/hệ tọa độ/bảng biến thiên để giáo viên copy sang Gemini vẽ ảnh rồi dán vào.`;
+            }
+
+            return [
+                `--- CÂU MẪU #${globalIdx + 1} (Phần ${item.part || 1}, Mức yêu cầu: ${(item.level || "th").toUpperCase()}, Dạng toán bắt buộc: "${item.mathForm || item.topicKeywords || ""}") ---`,
+                `Nội dung/Mô tả mẫu: ${item.sampleText}`,
+                imgInstruction,
+                `Danh sách ứng viên đã lọc sơ bộ từ Ngân hàng:\n${candText}`
+            ].filter(Boolean).join("\n");
+        }).join("\n\n");
+
+        return [
+            "BƯỚC 2 — LUẬT TUYỂN CHỌN SIÊU CHẶT (BẮT BUỘC TUÂN THỦ 100%):",
+            "1. ĐÚNG TUYỆT ĐỐI THỂ LOẠI & ĐỐI TƯỢNG TOÁN HỌC (TUYỆT ĐỐI KHÔNG ĐÁNH TRÁO KHÁI NIỆM):",
+            "   - Yêu cầu PHƯƠNG TRÌNH (=) -> CHỈ chọn câu PHƯƠNG TRÌNH. Cấm chọn bất phương trình, cấm chọn tìm tập xác định, cấm chọn rút gọn biểu thức!",
+            "   - Yêu cầu BẤT PHƯƠNG TRÌNH (<, >, <=, >=) -> CHỈ chọn câu BẤT PHƯƠNG TRÌNH. CẤM TUYỆT ĐỐI chọn phương trình!",
+            "   - Yêu cầu MŨ -> CHỈ chọn câu Mũ. Yêu cầu LÔGARIT -> CHỈ chọn câu Lôgarit (trừ khi đề mẫu ghi rõ 'mũ hoặc logarit').",
+            "   - Yêu cầu TÍNH CHẤT LŨY THỪA / QUY TẮC TÍNH LOGARIT -> CHỈ chọn câu rút gọn/tính giá trị biểu thức, không chọn phương trình.",
+            "   - Yêu cầu TÌM TẬP XÁC ĐỊNH -> CHỈ chọn câu tìm tập xác định.",
+            "   - Yêu cầu NHẬN DẠNG ĐỒ THỊ -> CHỈ chọn câu có đồ thị/bảng biến thiên (CÓ ẢNH) đúng hàm số đó; nếu kho không có ảnh phù hợp thì tự sáng tác mới kèm aiImagePrompt mô tả rõ đồ thị.",
+            "   - Yêu cầu GÓC GIỮA 2 ĐƯỜNG THẲNG -> CHỈ chọn góc giữa 2 đường thẳng (CẤM chọn góc đường-mặt hay góc nhị diện). Yêu cầu GÓC GIỮA ĐƯỜNG THẲNG VÀ MẶT PHẲNG -> CHỈ chọn góc đường-mặt. Yêu cầu ĐƯỜNG THẲNG VUÔNG GÓC MẶT PHẲNG -> CHỈ chọn quan hệ vuông góc đường-mặt.",
+            "2. ĐÚNG MỨC ĐỘ & ĐỘ KHÓ:",
+            "   - Nếu câu mẫu mức Nhận biết (NB) hoặc Thông hiểu (TH) cơ bản mà các ứng viên trong kho toàn là câu chứa tham số m phức tạp hoặc mức Vận dụng / Vận dụng cao -> HÃY TỪ CHỐI ỨNG VIÊN ĐÓ (trả matchBankId: null).",
+            "3. NGUYÊN TẮC VÀNG & QUY TẮC JSON:",
+            "   - Chỉ chọn matchBankId khi ứng viên KHỚP 100% đúng dạng mô tả và hợp mức độ. Nếu không có câu nào thực sự đúng như đề mô tả (hoặc danh sách ứng viên trống), BẮT BUỘC trả về \"matchBankId\": null và TỰ SÁNG TÁC 1 câu mới hoàn toàn đúng hệt dạng toán & mức độ đó, nghiệm đẹp, lời giải chi tiết từng bước bằng LaTeX và tự giải kiểm chứng lại đáp án chính xác 100%!",
+            "   - Tất cả dấu \\ trong LaTeX phải escape thành \\\\ để JSON chuẩn 100%; không gõ dấu ngoặc kép \" trong nội dung câu hỏi/lời giải (hãy dùng ngoặc đơn ' hoặc không cần ngoặc).",
+            `Yêu cầu bổ sung của giáo viên: ${promptBase} ${extraReq}`,
+            payloadDesc,
+            "Trả về ĐÚNG 1 JSON:",
+            `{
+  "results": [
+    {
+      "globalIdx": 0,
+      "matchBankId": "qb_... hoặc null",
+      "question": "Nội dung câu AI sáng tác (nếu matchBankId là null)",
+      "part": 1,
+      "level": "nb",
+      "options": ["A","B","C","D"],
+      "correct": 0,
+      "statements": [{"id":"a","statement":"...","correct":true}],
+      "correctAnswer": "5",
+      "explanation": "(AI tự giải kiểm chứng) Lời giải chi tiết từng bước...",
+      "changeSummary": "Ghi ngắn gọn lý do sáng tác mới đúng dạng / điểm thay số",
+      "aiImagePrompt": "Mô tả chi tiết hình vẽ/đồ thị để vẽ ảnh (nếu chọn ra đề hình mới hoặc đề thiếu hình, ngược lại để chuỗi rỗng)"
+    }
+  ]
+}`
+        ].join("\n\n");
+    }
+
+    function mapMatchedResToSlot({ item, globalIdx }, matchedRes, { forceAi, usedBankIds, imgStrat }) {
+        const matchedId = (!forceAi && matchedRes && matchedRes.matchBankId) ? String(matchedRes.matchBankId).trim() : "";
+        const bankQ = matchedId
+            ? (qbankState.rawQuestions || []).find(q => q && String(q.id) === matchedId && !usedBankIds.has(String(q.id)))
+            : null;
+
+        if (bankQ) {
+            usedBankIds.add(String(bankQ.id));
+            return {
+                idx: globalIdx,
+                sampleTitle: `Câu ${globalIdx + 1} (P${item.part || 1})`,
+                sampleText: item.sampleText,
+                mathForm: item.mathForm || item.topicKeywords || "",
+                part: item.part || 1,
+                level: item.level || "th",
+                matchedFolderId: item.matchedFolderId || bankQ.folderId || "",
+                sourceType: "bank",
+                bankQId: String(bankQ.id),
+                aiQuestion: null,
+                _origItem: item
+            };
+        }
+
+        const matchedFolderNode = (item.matchedFolderId && typeof findNodeInTree === "function" && typeof qbankState !== "undefined")
+            ? findNodeInTree(qbankState.currentTree, item.matchedFolderId)
+            : null;
+        const normAi = normalizeAiGeneratedQuestion(matchedRes || {}, item.part || 1, item.level || "th", {
+            folderId: item.matchedFolderId || "",
+            folderName: (matchedFolderNode && matchedFolderNode.name) || "",
+            hasImage: Boolean(item.hasImage),
+            variantOf: `Câu ${globalIdx + 1} đề mẫu`,
+            changeSummary: (matchedRes && matchedRes.changeSummary) || (item.hasImage && imgStrat === "keep_original" ? "Thay số giữ hình gốc đề mẫu" : `AI Sáng tác đúng dạng: ${item.mathForm || "đề mẫu"}`)
+        });
+        if (item.hasImage && imgStrat === "new_image_desc" && !normAi.aiImagePrompt) {
+            normAi.aiImagePrompt = `Vẽ hình minh họa cho bài toán: ${normAi.question}`;
+        }
+        if (item.hasImage && imgStrat === "keep_original") {
+            normAi.aiImagePrompt = "";
+            normAi.aiKeepOriginalWarning = true;
+        }
+        return {
+            idx: globalIdx,
+            sampleTitle: `Câu ${globalIdx + 1} (P${item.part || 1})`,
+            sampleText: item.sampleText,
+            mathForm: item.mathForm || item.topicKeywords || "",
+            part: normAi.part,
+            level: normAi.level,
+            matchedFolderId: item.matchedFolderId || "",
+            sourceType: "ai",
+            bankQId: "",
+            aiQuestion: normAi,
+            _origItem: item
+        };
+    }
+
+    function stopTab3AiRun() {
+        if (aiGenState.tab3AbortController) {
+            try { aiGenState.tab3AbortController.abort(); } catch (e) {}
+        }
+        const stopBtn = document.getElementById("btn-qb-ai-t3-stop");
+        if (stopBtn) { stopBtn.disabled = true; stopBtn.textContent = "⏳ Đang dừng..."; }
+    }
+
+    function clearTab3ResultsList() {
+        aiGenState.tab3Results = [];
+        aiGenState.tab3Meta = null;
+        persistTab3DraftSession();
+        const stEl = document.getElementById("qb-ai-t3-status");
+        if (stEl) stEl.textContent = "";
+        renderTab3ResultsList();
+    }
+
     async function runTab3AiSimilarExam() {
         const activeKeys = getActive5Keys();
         if (!activeKeys.length) return alert("⚠️ Vui lòng nhập ít nhất 1 API Key ở khung phía trên!");
 
         const promptBase = (document.getElementById("qb-ai-t3-prompt-ta")?.value || "").trim();
         const extraReq = (document.getElementById("qb-ai-t3-extra-ta")?.value || "").trim();
+
         if (!aiGenState.tab3File && !extraReq && !promptBase) {
             return alert("⚠️ Thầy hãy upload Đề mẫu (.pdf/.docx) HOẶC nhập mô tả dạng toán vào ô Yêu cầu thêm!");
         }
 
+        // Phương án A: Cảnh báo xác nhận khi chưa chọn file đề mẫu và ô Yêu cầu thêm đang trống
+        if (!aiGenState.tab3File && !extraReq) {
+            const okProceed = confirm(
+                "⚠️ Thầy chưa chọn file đề mẫu và chưa nhập mô tả cụ thể dạng bài/số câu ở ô Yêu cầu thêm.\n\n" +
+                "Nếu chạy tiếp ngay, AI sẽ chỉ đọc Prompt chung phía trên và tự suy đoán đề (có thể mất nhiều thời gian).\n\n" +
+                "• Bấm [Cancel] để quay lại chọn file đề mẫu hoặc nhập rõ số câu / dạng toán.\n" +
+                "• Bấm [OK] nếu thầy vẫn muốn chạy theo Prompt chung phía trên."
+            );
+            if (!okProceed) {
+                const extraEl = document.getElementById("qb-ai-t3-extra-ta");
+                if (extraEl) extraEl.focus();
+                return;
+            }
+        }
+
         const stEl = document.getElementById("qb-ai-t3-status");
         const btn = document.getElementById("btn-qb-ai-t3-run");
+        const stopBtn = document.getElementById("btn-qb-ai-t3-stop");
         const resBox = document.getElementById("qb-ai-t3-results-box");
+
+        const abortCtrl = new AbortController();
+        aiGenState.tab3AbortController = abortCtrl;
+        aiGenState.tab3Running = true;
+
         if (btn) { btn.disabled = true; btn.textContent = "⏳ AI đang phân tích đề mẫu..."; }
+        if (stopBtn) { stopBtn.style.display = "inline-flex"; stopBtn.disabled = false; stopBtn.textContent = "⏹️ Dừng chạy"; }
+
         aiGenState.tab3Results = [];
-        if (resBox) resBox.innerHTML = `<div class="qb-ai-card" style="text-align:center; padding:22px; color:#5b21b6; font-weight:800;">⏳ Đang phân tích cấu trúc đề mẫu &amp; tuyển chọn chặt từng câu...</div>`;
+        persistTab3DraftSession();
+        if (resBox) resBox.innerHTML = `<div class="qb-ai-card" style="text-align:center; padding:22px; color:#5b21b6; font-weight:800;">⏳ Bước 1/2: Đang đọc cấu trúc đề mẫu...</div>`;
+
+        const startedAt = Date.now();
+        let phaseLabel = "Bước 1/2: AI đang tách danh sách câu hỏi...";
+        const updateStatusTimer = () => {
+            if (!stEl || !aiGenState.tab3Running) return;
+            const sec = Math.round((Date.now() - startedAt) / 1000);
+            stEl.textContent = `⏳ ${phaseLabel} (${sec}s)`;
+        };
+        updateStatusTimer();
+        const ticker = setInterval(updateStatusTimer, 1000);
 
         try {
             const treeTxt = buildCompactTreeInventoryText();
@@ -2091,16 +2621,17 @@
             ].join("\n\n");
 
             const step1Parts = await buildPartsWithOptionalFile(step1Prompt, aiGenState.tab3File, aiGenState.tab3FileText, aiGenState.tab3DocxMediaList);
-            const rawStep1 = await callGeminiWithRetryAndFallback({
+            const parsed1 = await callGeminiJsonWithRetry({
                 keys: activeKeys,
                 primaryModel: getSavedModelId(),
-                thinkingLevel: getSavedThinking(),
+                thinkingLevel: resolveStep1FastThinking(getSavedThinking()),
                 parts: step1Parts,
                 maxTokens: 24576,
-                onStatus: (s) => { if (stEl) stEl.textContent = `Bước 1/2: ${s}`; }
+                signal: abortCtrl.signal,
+                expectedKeys: ["items"],
+                onStatus: (s) => { phaseLabel = `Bước 1/2: ${s}`; updateStatusTimer(); }
             });
 
-            const parsed1 = parseAiJsonRobust(rawStep1);
             const items = Array.isArray(parsed1 && parsed1.items) ? parsed1.items : [];
             if (!items.length) throw new Error("AI không tách được câu hỏi nào từ đề mẫu / mô tả.");
 
@@ -2115,156 +2646,92 @@
                 jobs.push(items.slice(i, i + CHUNK_SIZE).map((it, offset) => ({ item: it, globalIdx: i + offset })));
             }
 
-            let doneJobs = 0;
+            let doneItems = 0;
             let cursor = 0;
             const workerCount = Math.min(activeKeys.length, jobs.length);
+            phaseLabel = `Bước 2/2: Đã xong 0/${items.length} câu`;
+            updateStatusTimer();
 
-            const processOneJob = async (jobSlice, workerIdx) => {
-                const payloadDesc = jobSlice.map(({ item, globalIdx }) => {
-                    const cands = forceAi ? [] : findTopCandidatesInBankForSample(item, 15).filter(q => !usedBankIds.has(String(q.id)));
-                    const candText = cands.length > 0
-                        ? cands.map(c => {
-                            const lvlLabel = (typeof getQbankLevelLabel === "function") ? getQbankLevelLabel(c.level || "nb") : (c.level || "nb");
-                            const cHasImg = checkBankCandidateHasImage(c);
-                            const cleanStem = stripLeadingCommentTag(c.question || "").slice(0, 240);
-                            return `  * id="${c.id}" | [Mức: ${lvlLabel}] [${cHasImg ? "CÓ ẢNH" : "KHÔNG ẢNH"}] [Mục: ${c.folderName || ""}] | ${cleanStem}`;
-                        }).join("\n")
-                        : "  (Không có ứng viên phù hợp đúng dạng trong kho -> BẮT BUỘC đặt matchBankId: null và AI tự sáng tác)";
+            const runSliceRecursive = async (jobSlice, workerIdx) => {
+                if (abortCtrl.signal.aborted) return;
+                const step2Prompt = buildStep2PromptForSlice(jobSlice, { promptBase, extraReq, imgStrat, forceAi, usedBankIds });
 
-                    let imgInstruction = "";
-                    if (item.hasImage) {
-                        imgInstruction = (imgStrat === "keep_original")
-                            ? `CÂU NÀY CÓ HÌNH VẼ GỐC: Nếu tự sáng tác, hãy GIỮ NGUYÊN ý nghĩa/cấu trúc/tên đỉnh/số đo gắn trên hình vẽ gốc (chỉ thay đổi câu hỏi hoặc thông số không làm mâu thuẫn hình vẽ cũ), để hệ thống tự động cắt dán hình gốc vào.`
-                            : `CÂU NÀY CẦN HÌNH VẼ MỚI: Nếu tự sáng tác, hãy ra đề tương tự VÀ bắt buộc viết trường "aiImagePrompt" mô tả thật chi tiết hình vẽ/đồ thị/hệ tọa độ/bảng biến thiên để giáo viên copy sang Gemini vẽ ảnh rồi dán vào.`;
+                try {
+                    const parsed2 = await callGeminiJsonWithRetry({
+                        keys: activeKeys,
+                        primaryModel: getSavedModelId(),
+                        thinkingLevel: getSavedThinking(),
+                        parts: [{ text: step2Prompt }],
+                        preferredKeyIdx: workerIdx,
+                        signal: abortCtrl.signal,
+                        expectedKeys: ["results"],
+                        onStatus: (s) => {
+                            if (btn) btn.textContent = `⏳ ${doneItems}/${items.length} câu • ${s.slice(0, 26)}`;
+                        }
+                    });
+
+                    const resArr = Array.isArray(parsed2 && parsed2.results) ? parsed2.results : [];
+                    const missingInSlice = [];
+
+                    jobSlice.forEach((entry, sIdx) => {
+                        let matchedRes = resArr.find(r => r && Number(r.globalIdx) === entry.globalIdx);
+                        if (!matchedRes && !parsed2._partialSalvaged && resArr.length === jobSlice.length) {
+                            matchedRes = resArr[sIdx];
+                        }
+                        if (matchedRes) {
+                            results[entry.globalIdx] = mapMatchedResToSlot(entry, matchedRes, { forceAi, usedBankIds, imgStrat });
+                            doneItems++;
+                        } else {
+                            missingInSlice.push(entry);
+                        }
+                    });
+
+                    phaseLabel = `Bước 2/2: Đã xong ${doneItems}/${items.length} câu`;
+                    updateStatusTimer();
+
+                    for (let m = 0; m < missingInSlice.length; m++) {
+                        if (abortCtrl.signal.aborted) break;
+                        await runSliceRecursive([missingInSlice[m]], (workerIdx + m + 1) % activeKeys.length);
                     }
-
-                    return [
-                        `--- CÂU MẪU #${globalIdx + 1} (Phần ${item.part || 1}, Mức yêu cầu: ${(item.level || "th").toUpperCase()}, Dạng toán bắt buộc: "${item.mathForm || item.topicKeywords || ""}") ---`,
-                        `Nội dung/Mô tả mẫu: ${item.sampleText}`,
-                        imgInstruction,
-                        `Danh sách ứng viên đã lọc sơ bộ từ Ngân hàng:\n${candText}`
-                    ].filter(Boolean).join("\n");
-                }).join("\n\n");
-
-                const step2Prompt = [
-                    "BƯỚC 2 — LUẬT TUYỂN CHỌN SIÊU CHẶT (BẮT BUỘC TUÂN THỦ 100%):",
-                    "1. ĐÚNG TUYỆT ĐỐI THỂ LOẠI & ĐỐI TƯỢNG TOÁN HỌC (TUYỆT ĐỐI KHÔNG ĐÁNH TRÁO KHÁI NIỆM):",
-                    "   - Yêu cầu PHƯƠNG TRÌNH (=) -> CHỈ chọn câu PHƯƠNG TRÌNH. Cấm chọn bất phương trình, cấm chọn tìm tập xác định, cấm chọn rút gọn biểu thức!",
-                    "   - Yêu cầu BẤT PHƯƠNG TRÌNH (<, >, <=, >=) -> CHỈ chọn câu BẤT PHƯƠNG TRÌNH. CẤM TUYỆT ĐỐI chọn phương trình!",
-                    "   - Yêu cầu MŨ -> CHỈ chọn câu Mũ. Yêu cầu LÔGARIT -> CHỈ chọn câu Lôgarit (trừ khi đề mẫu ghi rõ 'mũ hoặc logarit').",
-                    "   - Yêu cầu TÍNH CHẤT LŨY THỪA / QUY TẮC TÍNH LOGARIT -> CHỈ chọn câu rút gọn/tính giá trị biểu thức, không chọn phương trình.",
-                    "   - Yêu cầu TÌM TẬP XÁC ĐỊNH -> CHỈ chọn câu tìm tập xác định.",
-                    "   - Yêu cầu NHẬN DẠNG ĐỒ THỊ -> CHỈ chọn câu có đồ thị/bảng biến thiên (CÓ ẢNH) đúng hàm số đó; nếu kho không có ảnh phù hợp thì tự sáng tác mới kèm aiImagePrompt mô tả rõ đồ thị.",
-                    "   - Yêu cầu GÓC GIỮA 2 ĐƯỜNG THẲNG -> CHỈ chọn góc giữa 2 đường thẳng (CẤM chọn góc đường-mặt hay góc nhị diện). Yêu cầu GÓC GIỮA ĐƯỜNG THẲNG VÀ MẶT PHẲNG -> CHỈ chọn góc đường-mặt. Yêu cầu ĐƯỜNG THẲNG VUÔNG GÓC MẶT PHẲNG -> CHỈ chọn quan hệ vuông góc đường-mặt.",
-                    "2. ĐÚNG MỨC ĐỘ & ĐỘ KHÓ:",
-                    "   - Nếu câu mẫu mức Nhận biết (NB) hoặc Thông hiểu (TH) cơ bản mà các ứng viên trong kho toàn là câu chứa tham số m phức tạp hoặc mức Vận dụng / Vận dụng cao -> HÃY TỪ CHỐI ỨNG VIÊN ĐÓ (trả matchBankId: null).",
-                    "3. NGUYÊN TẮC VÀNG:",
-                    "   - Chỉ chọn matchBankId khi ứng viên KHỚP 100% đúng dạng mô tả và hợp mức độ. Nếu không có câu nào thực sự đúng như đề mô tả (hoặc danh sách ứng viên trống), BẮT BUỘC trả về \"matchBankId\": null và TỰ SÁNG TÁC 1 câu mới hoàn toàn đúng hệt dạng toán & mức độ đó, nghiệm đẹp, lời giải chi tiết từng bước bằng LaTeX và tự giải kiểm chứng lại đáp án chính xác 100%!",
-                    `Yêu cầu bổ sung của giáo viên: ${promptBase} ${extraReq}`,
-                    payloadDesc,
-                    "Trả về ĐÚNG 1 JSON:",
-                    `{
-  "results": [
-    {
-      "globalIdx": 0,
-      "matchBankId": "qb_... hoặc null",
-      "question": "Nội dung câu AI sáng tác (nếu matchBankId là null)",
-      "part": 1,
-      "level": "nb",
-      "options": ["A","B","C","D"],
-      "correct": 0,
-      "statements": [{"id":"a","statement":"...","correct":true}],
-      "correctAnswer": "5",
-      "explanation": "(AI tự giải kiểm chứng) Lời giải chi tiết từng bước...",
-      "changeSummary": "Ghi ngắn gọn lý do sáng tác mới đúng dạng / điểm thay số",
-      "aiImagePrompt": "Mô tả chi tiết hình vẽ/đồ thị để vẽ ảnh (nếu chọn ra đề hình mới hoặc đề thiếu hình, ngược lại để chuỗi rỗng)"
-    }
-  ]
-}`
-                ].join("\n\n");
-
-                const rawStep2 = await callGeminiWithRetryAndFallback({
-                    keys: activeKeys,
-                    primaryModel: getSavedModelId(),
-                    thinkingLevel: getSavedThinking(),
-                    parts: [{ text: step2Prompt }],
-                    preferredKeyIdx: workerIdx
-                });
-
-                const parsed2 = parseAiJsonRobust(rawStep2);
-                const resArr = Array.isArray(parsed2 && parsed2.results) ? parsed2.results : [];
-
-                jobSlice.forEach(({ item, globalIdx }, sIdx) => {
-                    const matchedRes = resArr.find(r => Number(r.globalIdx) === globalIdx) || resArr[sIdx] || {};
-                    const matchedId = (!forceAi && matchedRes.matchBankId) ? String(matchedRes.matchBankId).trim() : "";
-                    const bankQ = matchedId
-                        ? (qbankState.rawQuestions || []).find(q => q && String(q.id) === matchedId && !usedBankIds.has(String(q.id)))
-                        : null;
-
-                    if (bankQ) {
-                        usedBankIds.add(String(bankQ.id));
-                        results[globalIdx] = {
-                            idx: globalIdx,
-                            sampleTitle: `Câu ${globalIdx + 1} (P${item.part || 1})`,
-                            sampleText: item.sampleText,
-                            mathForm: item.mathForm || item.topicKeywords || "",
-                            part: item.part || 1,
-                            level: item.level || "th",
-                            matchedFolderId: item.matchedFolderId || bankQ.folderId || "",
-                            sourceType: "bank",
-                            bankQId: String(bankQ.id),
-                            aiQuestion: null
-                        };
+                } catch (err) {
+                    if (err && err.name === "AbortError") throw err;
+                    if (jobSlice.length > 1) {
+                        for (let s = 0; s < jobSlice.length; s++) {
+                            if (abortCtrl.signal.aborted) break;
+                            await runSliceRecursive([jobSlice[s]], (workerIdx + s) % activeKeys.length);
+                        }
                     } else {
-                        const matchedFolderNode = (item.matchedFolderId && typeof findNodeInTree === "function" && typeof qbankState !== "undefined")
-                            ? findNodeInTree(qbankState.currentTree, item.matchedFolderId)
-                            : null;
-                        const normAi = normalizeAiGeneratedQuestion(matchedRes, item.part || 1, item.level || "th", {
-                            folderId: item.matchedFolderId || "",
-                            folderName: (matchedFolderNode && matchedFolderNode.name) || "",
-                            hasImage: Boolean(item.hasImage),
-                            variantOf: `Câu ${globalIdx + 1} đề mẫu`,
-                            changeSummary: matchedRes.changeSummary || (item.hasImage && imgStrat === "keep_original" ? "Thay số giữ hình gốc đề mẫu" : `AI Sáng tác đúng dạng: ${item.mathForm || "đề mẫu"}`)
-                        });
-                        if (item.hasImage && imgStrat === "new_image_desc" && !normAi.aiImagePrompt) {
-                            normAi.aiImagePrompt = `Vẽ hình minh họa cho bài toán: ${normAi.question}`;
-                        }
-                        if (item.hasImage && imgStrat === "keep_original") {
-                            normAi.aiImagePrompt = "";
-                            normAi.aiKeepOriginalWarning = true;
-                        }
-                        results[globalIdx] = {
-                            idx: globalIdx,
-                            sampleTitle: `Câu ${globalIdx + 1} (P${item.part || 1})`,
-                            sampleText: item.sampleText,
-                            mathForm: item.mathForm || item.topicKeywords || "",
-                            part: normAi.part,
-                            level: normAi.level,
-                            matchedFolderId: item.matchedFolderId || "",
-                            sourceType: "ai",
+                        const entry = jobSlice[0];
+                        results[entry.globalIdx] = {
+                            idx: entry.globalIdx,
+                            sampleTitle: `Câu ${entry.globalIdx + 1} (P${entry.item.part || 1})`,
+                            sampleText: entry.item.sampleText,
+                            mathForm: entry.item.mathForm || entry.item.topicKeywords || "",
+                            part: entry.item.part || 1,
+                            level: entry.item.level || "th",
+                            matchedFolderId: entry.item.matchedFolderId || "",
+                            sourceType: "error",
                             bankQId: "",
-                            aiQuestion: normAi,
-                            _origItem: item
+                            aiQuestion: null,
+                            errorMessage: (err && err.message) || "AI quá tải hoặc JSON lỗi",
+                            _origItem: entry.item
                         };
+                        doneItems++;
+                        phaseLabel = `Bước 2/2: Đã xong ${doneItems}/${items.length} câu`;
+                        updateStatusTimer();
                     }
-                });
-
-                doneJobs++;
-                if (stEl) stEl.textContent = `Bước 2/2: Đang xử lý song song (${doneJobs}/${jobs.length} lô)...`;
+                }
             };
 
             await Promise.all(Array.from({ length: workerCount }, async (_, wIdx) => {
-                while (cursor < jobs.length) {
+                while (cursor < jobs.length && !abortCtrl.signal.aborted) {
                     const jIdx = cursor++;
-                    await processOneJob(jobs[jIdx], wIdx);
+                    await runSliceRecursive(jobs[jIdx], wIdx);
                 }
             }));
 
-            // =================================================================
-            // BƯỚC BỔ SUNG: TỰ ĐỘNG CẮT & UPLOAD HÌNH GỐC (CLOUDINARY + DRIVE GAS)
-            // CHO TẤT CẢ CÂU AI GIỮ HÌNH CŨ (keep_original)
-            // =================================================================
-            if (imgStrat === "keep_original" && aiGenState.tab3File) {
+            // Tự động cắt & lưu hình gốc (Cloudinary + Drive GAS) cho câu AI giữ hình cũ
+            if (!abortCtrl.signal.aborted && imgStrat === "keep_original" && aiGenState.tab3File) {
                 const keepOrigImgItems = results
                     .map((r, gIdx) => ({ r, gIdx }))
                     .filter(x => x.r && x.r.sourceType === "ai" && x.r.aiQuestion && x.r._origItem && x.r._origItem.hasImage);
@@ -2276,8 +2743,9 @@
                     if (/\.pdf$/i.test(sampleFile.name)) {
                         const pdfCropTargets = keepOrigImgItems.map(x => ({ globalIdx: x.gIdx, item: x.r._origItem }));
                         const croppedMap = await extractPdfCropsForTab3Items(sampleFile, pdfCropTargets, (s) => {
-                            if (stEl) stEl.textContent = s;
-                        });
+                            phaseLabel = s;
+                            updateStatusTimer();
+                        }, abortCtrl.signal);
                         croppedMap.forEach((fObj, gIdx) => fileMapByGlobalIdx.set(gIdx, fObj));
                     } else if (/\.docx$/i.test(sampleFile.name) && aiGenState.tab3DocxMediaList.length > 0) {
                         keepOrigImgItems.forEach(({ r, gIdx }) => {
@@ -2299,11 +2767,13 @@
                     if (fileMapByGlobalIdx.size > 0) {
                         const uploadTargets = keepOrigImgItems.filter(x => fileMapByGlobalIdx.has(x.gIdx));
                         for (let uIdx = 0; uIdx < uploadTargets.length; uIdx++) {
+                            if (abortCtrl.signal.aborted) break;
                             const { r, gIdx } = uploadTargets[uIdx];
                             const fObj = fileMapByGlobalIdx.get(gIdx);
                             const aq = r.aiQuestion;
                             const ctxName = aq.suggestedFolderName || (parsed1 && parsed1.examTitle) || "AI_Sang_Tac_Tuong_Tu";
-                            if (stEl) stEl.textContent = `☁️ Đang tự động lưu ảnh gốc câu #${gIdx + 1} lên Cloudinary & Google Drive (${uIdx + 1}/${uploadTargets.length})...`;
+                            phaseLabel = `☁️ Đang lưu ảnh gốc câu #${gIdx + 1} lên Cloudinary & Drive (${uIdx + 1}/${uploadTargets.length})`;
+                            updateStatusTimer();
                             try {
                                 await uploadSampleImageFileDualToCloudAndDrive(fObj, aq, ctxName);
                             } catch (upErr) {
@@ -2314,26 +2784,128 @@
                 }
             }
 
-            results.forEach(r => { if (r) delete r._origItem; });
-
             aiGenState.tab3Results = results.filter(Boolean);
             aiGenState.tab3Meta = {
                 examTitle: parsed1.examTitle || "Đề tương tự đề mẫu",
                 grade: parsed1.grade || "Lop_11"
             };
-            const bankCnt = aiGenState.tab3Results.filter(x => x.sourceType === "bank").length;
-            const aiCnt = aiGenState.tab3Results.filter(x => x.sourceType === "ai").length;
-            const autoImgCnt = aiGenState.tab3Results.filter(x => x.sourceType === "ai" && x.aiQuestion && x.aiQuestion.imageUrl).length;
-            if (stEl) {
-                stEl.innerHTML = `<span style="color:#15803d;">✅ Hoàn tất ${aiGenState.tab3Results.length} câu (giữ thứ tự 1→${aiGenState.tab3Results.length}): 🟢 <b>${bankCnt}</b> Ngân hàng • 🟠 <b>${aiCnt}</b> AI${autoImgCnt > 0 ? ` • 🖼️ Đã tự cắt &amp; lưu Cloud/Drive <b>${autoImgCnt}</b> ảnh gốc` : ""}!</span>`;
+            persistTab3DraftSession();
+            renderTab3ResultsList();
+            updateTab3FinalStatusBanner(startedAt);
+        } catch (err) {
+            const partialList = (aiGenState.tab3Results || []).filter(Boolean);
+            if (err && err.name === "AbortError") {
+                if (stEl) stEl.innerHTML = `<span style="color:#d97706;">⏹️ Đã dừng chạy theo yêu cầu${partialList.length ? ` (đang giữ ${partialList.length} câu đã hoàn thành)` : ""}.</span>`;
+            } else {
+                if (stEl) stEl.innerHTML = `<span style="color:#dc2626;">❌ Lỗi: ${escH(err.message)}</span>`;
+                alert("❌ Lỗi tạo đề tương tự: " + err.message);
             }
             renderTab3ResultsList();
-        } catch (err) {
-            if (stEl) stEl.innerHTML = `<span style="color:#dc2626;">❌ Lỗi: ${escH(err.message)}</span>`;
-            renderTab3ResultsList();
-            alert("❌ Lỗi tạo đề tương tự: " + err.message);
         } finally {
+            clearInterval(ticker);
+            aiGenState.tab3Running = false;
+            aiGenState.tab3AbortController = null;
             if (btn) { btn.disabled = false; btn.textContent = "🚀 Tạo đề tương tự (Kho + AI Sáng tác tương tự)"; }
+            if (stopBtn) { stopBtn.style.display = "none"; stopBtn.disabled = false; stopBtn.textContent = "⏹️ Dừng chạy"; }
+        }
+    }
+
+    function updateTab3FinalStatusBanner(startedAt = null) {
+        const stEl = document.getElementById("qb-ai-t3-status");
+        if (!stEl) return;
+        const list = aiGenState.tab3Results || [];
+        const bankCnt = list.filter(x => x.sourceType === "bank").length;
+        const aiCnt = list.filter(x => x.sourceType === "ai").length;
+        const errCnt = list.filter(x => x.sourceType === "error").length;
+        const autoImgCnt = list.filter(x => x.sourceType === "ai" && x.aiQuestion && x.aiQuestion.imageUrl).length;
+        const secStr = startedAt ? ` trong ${Math.round((Date.now() - startedAt) / 1000)}s` : "";
+
+        if (errCnt > 0) {
+            stEl.innerHTML = `<span style="color:#b45309;">⚠️ Xong ${list.length - errCnt}/${list.length} câu${secStr}: 🟢 <b>${bankCnt}</b> Kho • 🟠 <b>${aiCnt}</b> AI • 🟨 <b>${errCnt}</b> câu lỗi (bấm <b>🔄 Thử lại câu này</b> ở thẻ vàng bên dưới)</span>`;
+        } else {
+            stEl.innerHTML = `<span style="color:#15803d;">✅ Hoàn tất ${list.length} câu${secStr} (giữ thứ tự 1→${list.length}): 🟢 <b>${bankCnt}</b> Ngân hàng • 🟠 <b>${aiCnt}</b> AI${autoImgCnt > 0 ? ` • 🖼️ Đã tự cắt &amp; lưu Cloud/Drive <b>${autoImgCnt}</b> ảnh gốc` : ""}!</span>`;
+        }
+    }
+
+    async function retryTab3ErrorItem(idx, btnEl) {
+        const curItem = aiGenState.tab3Results[idx];
+        if (!curItem) return;
+        const activeKeys = getActive5Keys();
+        if (!activeKeys.length) return alert("⚠️ Vui lòng nhập ít nhất 1 API Key!");
+
+        const oldTxt = btnEl ? btnEl.textContent : "";
+        if (btnEl) { btnEl.disabled = true; btnEl.textContent = "⏳ Đang thử lại..."; }
+
+        try {
+            const promptBase = (document.getElementById("qb-ai-t3-prompt-ta")?.value || "").trim();
+            const extraReq = (document.getElementById("qb-ai-t3-extra-ta")?.value || "").trim();
+            const imgStrat = aiGenState.tab3ImageStrategy;
+            const forceAi = Boolean(aiGenState.tab3ForceAiMode);
+
+            const usedBankIds = new Set();
+            (aiGenState.tab3Results || []).forEach((r, i) => {
+                if (i !== idx && r && r.sourceType === "bank" && r.bankQId) usedBankIds.add(String(r.bankQId));
+            });
+
+            const origItem = curItem._origItem || {
+                stt: idx + 1,
+                part: curItem.part || 1,
+                level: curItem.level || "th",
+                matchedFolderId: curItem.matchedFolderId || "",
+                mathForm: curItem.mathForm || "",
+                sampleText: curItem.sampleText || "",
+                hasImage: false
+            };
+
+            const entry = { item: origItem, globalIdx: idx };
+            const step2Prompt = buildStep2PromptForSlice([entry], { promptBase, extraReq, imgStrat, forceAi, usedBankIds });
+
+            const parsed2 = await callGeminiJsonWithRetry({
+                keys: activeKeys,
+                primaryModel: getSavedModelId(),
+                thinkingLevel: getSavedThinking(),
+                parts: [{ text: step2Prompt }],
+                expectedKeys: ["results"]
+            });
+
+            const resArr = Array.isArray(parsed2 && parsed2.results) ? parsed2.results : [];
+            const matchedRes = resArr.find(r => r && Number(r.globalIdx) === idx) || resArr[0];
+            if (!matchedRes) throw new Error("AI chưa trả về dữ liệu cho câu này.");
+
+            const updatedSlot = mapMatchedResToSlot(entry, matchedRes, { forceAi, usedBankIds, imgStrat });
+
+            if (updatedSlot.sourceType === "ai" && updatedSlot.aiQuestion && imgStrat === "keep_original" && origItem.hasImage && aiGenState.tab3File) {
+                const sampleFile = aiGenState.tab3File;
+                let fObj = null;
+                if (/\.pdf$/i.test(sampleFile.name)) {
+                    const croppedMap = await extractPdfCropsForTab3Items(sampleFile, [{ globalIdx: idx, item: origItem }]);
+                    fObj = croppedMap.get(idx) || null;
+                } else if (/\.docx$/i.test(sampleFile.name) && aiGenState.tab3DocxMediaList.length > 0) {
+                    let wIdx = Number(origItem.wordMediaIndex) || 0;
+                    if (!wIdx) {
+                        const m1 = String(origItem.sampleText || "").match(/\[ẢNH_WORD_(\d+)\]/i);
+                        if (m1) wIdx = Number(m1[1]);
+                    }
+                    const mediaObj = wIdx ? aiGenState.tab3DocxMediaList.find(m => m.index === wIdx) : null;
+                    if (mediaObj && mediaObj.base64) {
+                        fObj = base64ToFileObj(mediaObj.base64, mediaObj.mime, mediaObj.filename || `word_img_q${idx + 1}.png`);
+                    }
+                }
+                if (fObj) {
+                    const ctxName = updatedSlot.aiQuestion.suggestedFolderName || (aiGenState.tab3Meta && aiGenState.tab3Meta.examTitle) || "AI_Sang_Tac_Tuong_Tu";
+                    try { await uploadSampleImageFileDualToCloudAndDrive(fObj, updatedSlot.aiQuestion, ctxName); } catch (e) {}
+                }
+            }
+
+            aiGenState.tab3Results[idx] = updatedSlot;
+            persistTab3DraftSession();
+            renderTab3ResultsList();
+            updateTab3FinalStatusBanner();
+            if (typeof showQbankToast === "function") showQbankToast(`✅ Đã khôi phục xong Câu ${idx + 1}!`, "success");
+        } catch (err) {
+            alert(`❌ Thử lại Câu ${idx + 1} chưa thành công: ${err.message}`);
+        } finally {
+            if (btnEl && btnEl.isConnected) { btnEl.disabled = false; btnEl.textContent = oldTxt; }
         }
     }
 
@@ -2345,8 +2917,26 @@
 
         const bankCnt = list.filter(x => x.sourceType === "bank").length;
         const aiCnt = list.filter(x => x.sourceType === "ai").length;
+        const errCnt = list.filter(x => x.sourceType === "error").length;
+        const okCnt = bankCnt + aiCnt;
 
         const cardsHtml = list.map((item, idx) => {
+            if (item.sourceType === "error") {
+                return `
+                    <div class="qb-ai-res-card is-error-card">
+                        <div class="qb-ai-res-head">
+                            <div>
+                                <span class="qb-ai-res-num" style="background:#d97706;">Câu ${idx + 1}</span>
+                                <span class="qb-ai-pill-err">🟨 Chưa tạo được (${escH(item.errorMessage || "Lỗi AI")})</span>
+                                <span style="font-size:10.5px; color:#78350f;">P${item.part}${item.mathForm ? ` • ${escH(item.mathForm)}` : ""}</span>
+                            </div>
+                            <button type="button" class="qb-autogen-mini-btn is-active" onclick="retryTab3ErrorItem(${idx}, this)" title="Gọi lại AI riêng cho đúng Câu ${idx + 1} này (giữ nguyên toàn bộ câu khác)">🔄 Thử lại câu này</button>
+                        </div>
+                        <div class="qb-ai-res-body" style="color:#78350f;">${escH(String(item.sampleText || "").slice(0, 240))}${String(item.sampleText || "").length > 240 ? "..." : ""}</div>
+                    </div>
+                `;
+            }
+
             if (item.sourceType === "bank") {
                 const bq = (qbankState.rawQuestions || []).find(q => q && String(q.id) === String(item.bankQId));
                 const txt = bq ? String(bq.question || "").slice(0, 260) : "(Đã xóa khỏi kho)";
@@ -2395,8 +2985,11 @@
         box.innerHTML = `
             <div class="qb-ai-card" style="border-color:#f59e0b; background:#fffbeb;">
                 <div class="qb-ai-card-head">
-                    <span>📑 <b>Kết quả: ${list.length} câu (🟢 ${bankCnt} Ngân hàng • 🟠 ${aiCnt} AI Sáng tác tương tự • Giữ đúng thứ tự Câu 1→${list.length})</b></span>
-                    <button type="button" class="btn-qb-autogen-run" onclick="applyTab3ResultsToExam()">✅ Đưa toàn bộ ${list.length} câu vào Đề thi</button>
+                    <span>📑 <b>Kết quả: ${okCnt}/${list.length} câu (🟢 ${bankCnt} Ngân hàng • 🟠 ${aiCnt} AI${errCnt ? ` • 🟨 ${errCnt} lỗi` : ""} • Giữ đúng thứ tự Câu 1→${list.length})</b></span>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                        <button type="button" class="qb-autogen-mini-btn is-danger" onclick="clearTab3ResultsList()" title="Xóa danh sách kết quả hiện tại">🗑️ Xóa kết quả</button>
+                        <button type="button" class="btn-qb-autogen-run" onclick="applyTab3ResultsToExam()">✅ Đưa ${okCnt} câu vào Đề thi</button>
+                    </div>
                 </div>
                 <div style="display:flex; flex-direction:column; gap:7px; margin-top:8px;">
                     ${cardsHtml}
@@ -2418,22 +3011,24 @@
                 topicInfo || "Bài toán tương tự",
                 "Giữ đúng 100% dạng toán và mức độ đã mô tả, chọn bộ số liệu KHÁC HOÀN TOÀN so với câu cũ, nghiệm đẹp."
             );
-            const rawResp = await callGeminiWithRetryAndFallback({
+            const parsed = await callGeminiJsonWithRetry({
                 keys: getActive5Keys(),
                 primaryModel: getSavedModelId(),
                 thinkingLevel: getSavedThinking(),
-                parts: [{ text: pText }]
+                parts: [{ text: pText }],
+                expectedKeys: ["questions"]
             });
-            const parsed = parseAiJsonRobust(rawResp);
             const arr = Array.isArray(parsed && parsed.questions) ? parsed.questions : [];
             if (!arr.length) throw new Error("AI không trả về câu mới.");
             item.sourceType = "ai";
             item.bankQId = "";
+            delete item.errorMessage;
             item.aiQuestion = normalizeAiGeneratedQuestion(arr[0], item.part, item.level, {
                 folderId: item.matchedFolderId || "",
                 variantOf: item.sampleTitle,
                 keepOriginalImgUrl: prevImgUrl
             });
+            persistTab3DraftSession();
             renderTab3ResultsList();
         } catch (err) {
             alert("❌ Lỗi sinh lại câu: " + err.message);
@@ -2445,10 +3040,21 @@
     function applyTab3ResultsToExam() {
         const list = aiGenState.tab3Results || [];
         if (!list.length) return;
+
+        const errCnt = list.filter(x => x.sourceType === "error").length;
+        const okList = list.filter(x => x.sourceType === "bank" || (x.sourceType === "ai" && x.aiQuestion));
+        if (okList.length === 0) {
+            return alert("⚠️ Chưa có câu nào hợp lệ! Thầy hãy bấm nút 🔄 Thử lại câu này ở các thẻ màu vàng.");
+        }
+        if (errCnt > 0) {
+            const go = confirm(`⚠️ Hiện còn ${errCnt} câu đang báo lỗi chưa tạo lại.\n\n• Bấm [OK] để bỏ qua ${errCnt} câu lỗi và đưa ${okList.length} câu đã xong vào Đề thi.\n• Bấm [Cancel] để ở lại bấm 🔄 Thử lại câu lỗi.`);
+            if (!go) return;
+        }
+
         const bankIds = [];
         const aiQuestions = [];
         const orderedIds = [];
-        list.forEach(item => {
+        okList.forEach(item => {
             if (item.sourceType === "bank" && item.bankQId) {
                 const bid = String(item.bankQId);
                 bankIds.push(bid);
@@ -2468,7 +3074,7 @@
     }
 
     // =========================================================================
-    // 9. ĐẨY KẾT QUẢ SANG WORKSPACE & MODAL "➕ LƯU VÀO KHO GỐC" ĐẦY ĐỦ CÂY THƯ MỤC
+    // 10. ĐẨY KẾT QUẢ SANG WORKSPACE & MODAL "➕ LƯU VÀO KHO GỐC" ĐẦY ĐỦ CÂY THƯ MỤC
     // =========================================================================
     function pushGeneratedResultToQbankWorkspace({ bankIds = [], aiQuestions = [], orderedIds = null, examTitle = "", grade = "Lop_11" }) {
         if (typeof qbankState === "undefined") return;
@@ -2556,13 +3162,13 @@
                 target.question || "Bài toán tương tự",
                 "Giữ đúng 100% dạng toán và mức độ, thay bộ số liệu khác hẳn câu cũ & trình bày lời giải chi tiết."
             );
-            const rawResp = await callGeminiWithRetryAndFallback({
+            const parsed = await callGeminiJsonWithRetry({
                 keys: activeKeys,
                 primaryModel: getSavedModelId(),
                 thinkingLevel: getSavedThinking(),
-                parts: [{ text: pText }]
+                parts: [{ text: pText }],
+                expectedKeys: ["questions"]
             });
-            const parsed = parseAiJsonRobust(rawResp);
             const arr = Array.isArray(parsed && parsed.questions) ? parsed.questions : [];
             if (!arr.length) throw new Error("AI không trả về câu hỏi mới.");
 
@@ -2797,6 +3403,9 @@
     window.aiGenerateMissingForTab2Row = aiGenerateMissingForTab2Row;
     window.applyTab2MatrixToExam = applyTab2MatrixToExam;
     window.runTab3AiSimilarExam = runTab3AiSimilarExam;
+    window.stopTab3AiRun = stopTab3AiRun;
+    window.retryTab3ErrorItem = retryTab3ErrorItem;
+    window.clearTab3ResultsList = clearTab3ResultsList;
     window.regenerateTab3ItemWithAi = regenerateTab3ItemWithAi;
     window.applyTab3ResultsToExam = applyTab3ResultsToExam;
     window.copyAiImagePromptText = copyAiImagePromptText;
