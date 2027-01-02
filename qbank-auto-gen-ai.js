@@ -4,13 +4,12 @@
 // - 5 API KEY MỚI TINH ĐỘC LẬP HOÀN TOÀN (KHÔNG LIÊN QUAN 5 KEY CỦA AI STUDIO CŨ)
 // - 2 BỘ MẪU PROMPT ĐỘC LẬP RIÊNG CHO TAB 2 & TAB 3 + GỢI Ý CHI TIẾT + NÚT XÓA GỢI Ý
 // - MẶC ĐỊNH MODEL: gemini-4-hydrogen | THINKING: HIGH | FALLBACK: Hydrogen -> Helium -> 3.8 Flash
-// - BỘ ĐỌC & CỨU JSON CHỐNG LỖI LATEX/CẮT CỤT 100% (LOẠI BỎ HOÀN TOÀN new Function GÂY LỖI Unexpected token ')')
-// - TỰ ĐỘNG RETRY JSON + TÁCH NHỎ LÔ 1+1 + GIỮ KẾT QUẢ THÀNH CÔNG & THẺ VÀNG "🔄 Thử lại câu này" + NÚT "⏹️ Dừng chạy"
-// - BƯỚC 1 TỰ DÙNG THINKING MEDIUM ĐỂ TÁCH NHANH | BƯỚC 2 GIỮ NGUYÊN HIGH/XHIGH ĐỂ GIẢI CHÍNH XÁC
-// - HIỂN THỊ THỜI GIAN DẠNG "X phút YY giây" (VD: 15 phút 20 giây) & CẬP NHẬT KHUNG TIẾN ĐỘ BƯỚC 1/2 -> BƯỚC 2/2
+// - THANH TRƯỢT 3 CẤP ĐỘ YÊU CẦU AI SÁNG TÁC TAB 3 (CẤP 1: 50% GIỐNG | CẤP 2: 75% GIỐNG | CẤP 3: ÉP GIỐNG DẠNG TUYỆT ĐỐI)
+// - KIỂM DUYỆT ĐỦ NỘI DUNG + TỰ PHỤC HỒI BÙ NẾU TRÙNG ID KHO HOẶC CÂU RỖNG (CHỐNG TUYỆT ĐỐI THẺ AI RỖNG)
+// - BỘ ĐỌC & CỨU JSON CHỐNG LỖI LATEX/CẮT CỤT 100% (KHÔNG DÙNG new Function)
+// - TỰ ĐỘNG RETRY JSON + TÁCH NHỎ LÔ 1+1 + THẺ VÀNG "🔄 Thử lại câu này" + NÚT "⏹️ Dừng chạy"
+// - HIỂN THỊ THỜI GIAN DẠNG "X phút YY giây" (VD: 15 phút 20 giây)
 // - TỰ ĐỘNG CẮT HÌNH GỐC TỪ ĐỀ MẪU (.PDF/.DOCX) CHO CÂU AI GIỮ HÌNH CŨ & UP SONG SONG CLOUDINARY + DRIVE GAS
-// - MODAL "➕ Lưu vào Kho gốc" XÒE CÂY THƯ MỤC ĐẦY ĐỦ (THƯ MỤC + PHẦN + MỨC ĐỘ) & TỰ XÓA GỢI Ý VẼ HÌNH
-// - NẠP LƯỜI JSZIP, PDF.JS & AUTO-PDF-SMART-ENGINE CHỈ KHI CẦN (0ms CHẬM TRANG CHỦ)
 // =========================================================
 
 (function initQbankAutoGenAiModule() {
@@ -23,6 +22,7 @@
     const LS_ACTIVE_P_T2 = "qb_autogen_active_prompt_tab2_v1";
     const LS_PROMPTS_T3 = "qb_autogen_prompts_tab3_v1";
     const LS_ACTIVE_P_T3 = "qb_autogen_active_prompt_tab3_v1";
+    const LS_T3_STRICTNESS = "qb_autogen_t3_strictness_v1";
     const SS_TAB3_DRAFT = "qb_autogen_tab3_draft_v1";
 
     const DEFAULT_MODEL_ID = "gemini-4-hydrogen";
@@ -43,6 +43,33 @@
         { id: "LOW", label: "LOW — Phản hồi nhanh" },
         { id: "AUTO", label: "AUTO — Mặc định theo từng Model" }
     ];
+
+    const STRICTNESS_LEVEL_META = {
+        1: {
+            level: 1,
+            shortLabel: "Cấp 1: ~50% giống",
+            badge: "50% giống • Linh hoạt",
+            color: "#0284c7",
+            bg: "#e0f2fe",
+            desc: "Khoảng 50% câu giữ đúng khuôn mẫu, 50% còn lại cho phép biến đổi gần giống trong cùng chủ đề & mức độ."
+        },
+        2: {
+            level: 2,
+            shortLabel: "Cấp 2: ~75% giống",
+            badge: "75% giống y hệt • Cân bằng",
+            color: "#7c3aed",
+            bg: "#ede9fe",
+            desc: "Khoảng 75% câu giữ giống y hệt cấu trúc & cách hỏi câu mẫu (chỉ đổi số), 25% câu còn lại gần giống."
+        },
+        3: {
+            level: 3,
+            shortLabel: "Cấp 3: Giống tuyệt đối 100%",
+            badge: "100% Tuyệt đối • Ép đúng khuôn",
+            color: "#c2410c",
+            bg: "#ffedd5",
+            desc: "ÉP BUỘC 100% mọi câu giống dạng tuyệt đối: giữ nguyên loại hình, đại lượng cần tính và cấu trúc câu mẫu (chỉ đổi số liệu)."
+        }
+    };
 
     const TAB_HINTS = {
         matrix: [
@@ -97,6 +124,19 @@
         }
     ];
 
+    function getSavedTab3Strictness() {
+        try {
+            const v = parseInt(localStorage.getItem(LS_T3_STRICTNESS) || "2", 10);
+            return (v === 1 || v === 2 || v === 3) ? v : 2;
+        } catch (e) { return 2; }
+    }
+
+    function saveTab3Strictness(v) {
+        const clean = (Number(v) === 1 || Number(v) === 3) ? Number(v) : 2;
+        try { localStorage.setItem(LS_T3_STRICTNESS, String(clean)); } catch (e) {}
+        return clean;
+    }
+
     const aiGenState = {
         keysVisible: false,
         availableModels: [...DEFAULT_MODELS],
@@ -116,6 +156,7 @@
         tab3ShowHint: false,
         tab3ForceAiMode: false,
         tab3ImageStrategy: "keep_original", // "keep_original" | "new_image_desc"
+        tab3Strictness: getSavedTab3Strictness(), // 1 | 2 | 3
         tab3Running: false,
         tab3AbortController: null,
         tab3Meta: null,
@@ -183,6 +224,81 @@
             .btn-qb-autogen-stop:hover {
                 background: #fecaca;
                 border-color: #ef4444;
+            }
+            .qb-ai-strictness-box {
+                margin-top: 8px;
+                padding: 9px 11px;
+                border-radius: 10px;
+                border: 1.5px solid #c4b5fd;
+                background: linear-gradient(135deg, #f5f3ff 0%, #eff6ff 100%);
+                display: flex;
+                flex-direction: column;
+                gap: 7px;
+            }
+            .qb-ai-strictness-head {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                flex-wrap: wrap;
+                font-size: 11.5px;
+                font-weight: 900;
+                color: #4c1d95;
+            }
+            .qb-ai-strictness-badge {
+                padding: 2px 9px;
+                border-radius: 999px;
+                font-size: 10.5px;
+                font-weight: 900;
+                border: 1px solid currentColor;
+            }
+            .qb-ai-strictness-slider-row {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+            }
+            .qb-ai-strictness-range {
+                flex: 1;
+                accent-color: #7c3aed;
+                height: 7px;
+                cursor: pointer;
+            }
+            .qb-ai-strictness-steps {
+                display: grid;
+                grid-template-columns: repeat(3, 1fr);
+                gap: 6px;
+            }
+            @media (max-width: 720px) {
+                .qb-ai-strictness-steps { grid-template-columns: 1fr; }
+            }
+            .qb-ai-strictness-step-btn {
+                padding: 5px 8px;
+                border-radius: 8px;
+                border: 1.3px solid #cbd5e1;
+                background: #ffffff;
+                color: #334155;
+                font-size: 10.5px;
+                font-weight: 800;
+                cursor: pointer;
+                text-align: left;
+                font-family: inherit;
+                transition: all 0.14s ease;
+            }
+            .qb-ai-strictness-step-btn:hover {
+                border-color: #8b5cf6;
+                background: #faf5ff;
+            }
+            .qb-ai-strictness-step-btn.active {
+                border-color: #7c3aed;
+                background: #ede9fe;
+                color: #4c1d95;
+                box-shadow: 0 2px 6px rgba(124, 58, 237, 0.18);
+            }
+            .qb-ai-strictness-step-btn.active.lvl-3 {
+                border-color: #ea580c;
+                background: #ffedd5;
+                color: #9a3412;
+                box-shadow: 0 2px 6px rgba(234, 88, 12, 0.2);
             }
         `;
         document.head.appendChild(style);
@@ -1391,6 +1507,37 @@
         `;
     }
 
+    function buildTab3StrictnessSliderHtml() {
+        const curLvl = Number(aiGenState.tab3Strictness) || 2;
+        const meta = STRICTNESS_LEVEL_META[curLvl] || STRICTNESS_LEVEL_META[2];
+        return `
+            <div class="qb-ai-strictness-box">
+                <div class="qb-ai-strictness-head">
+                    <span>🎚️ Mức độ yêu cầu AI sáng tác giống dạng đề mẫu:</span>
+                    <span class="qb-ai-strictness-badge" id="qb-ai-t3-strict-badge" style="color:${meta.color}; background:${meta.bg};">${escH(meta.badge)}</span>
+                </div>
+                <div class="qb-ai-strictness-slider-row">
+                    <span style="font-size:10.5px; font-weight:800; color:#0284c7; white-space:nowrap;">50%</span>
+                    <input type="range" min="1" max="3" step="1" value="${curLvl}" id="qb-ai-t3-strict-range" class="qb-ai-strictness-range"
+                        oninput="onAgTab3StrictnessChange(this.value, false)" onchange="onAgTab3StrictnessChange(this.value, true)">
+                    <span style="font-size:10.5px; font-weight:900; color:#c2410c; white-space:nowrap;">100% Tuyệt đối</span>
+                </div>
+                <div class="qb-ai-strictness-steps">
+                    <button type="button" class="qb-ai-strictness-step-btn ${curLvl === 1 ? "active" : ""}" onclick="onAgTab3StrictnessChange(1, true)">
+                        <b>Cấp độ 1 (~50% giống)</b><br><span style="font-weight:600; color:#64748b;">50% giống y hệt + 50% gần giống</span>
+                    </button>
+                    <button type="button" class="qb-ai-strictness-step-btn ${curLvl === 2 ? "active" : ""}" onclick="onAgTab3StrictnessChange(2, true)">
+                        <b>Cấp độ 2 (~75% giống)</b><br><span style="font-weight:600; color:#64748b;">75% giống y hệt + 25% gần giống</span>
+                    </button>
+                    <button type="button" class="qb-ai-strictness-step-btn lvl-3 ${curLvl === 3 ? "active" : ""}" onclick="onAgTab3StrictnessChange(3, true)">
+                        <b>Cấp độ 3 (100% Tuyệt đối)</b><br><span style="font-weight:600; color:#64748b;">Ép AI sáng tác giống dạng tuyệt đối</span>
+                    </button>
+                </div>
+                <div id="qb-ai-t3-strict-desc" style="font-size:10.5px; font-weight:700; color:#475569;">💡 ${escH(meta.desc)}</div>
+            </div>
+        `;
+    }
+
     function renderTab2Pane() {
         ensureExtraAiGenStyles();
         const host = document.getElementById("qb-ag-pane-matrix");
@@ -1465,6 +1612,7 @@
                         <span>✨ Bỏ qua kho gốc — Bắt buộc AI sáng tác thay số mới 100% tất cả các câu</span>
                     </label>
                 </div>
+                ${buildTab3StrictnessSliderHtml()}
             </div>
             ${buildPromptSectionHtml("sample")}
             <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
@@ -1487,8 +1635,28 @@
     }
 
     // =========================================================================
-    // 6. HÀM TƯƠNG TÁC KEY, MODEL & PROMPT
+    // 6. HÀM TƯƠNG TÁC KEY, MODEL, MỨC ĐỘ GIỐNG & PROMPT
     // =========================================================================
+    function onAgTab3StrictnessChange(val, reRenderFull = true) {
+        const clean = saveTab3Strictness(val);
+        aiGenState.tab3Strictness = clean;
+        const meta = STRICTNESS_LEVEL_META[clean] || STRICTNESS_LEVEL_META[2];
+        const rangeEl = document.getElementById("qb-ai-t3-strict-range");
+        const badgeEl = document.getElementById("qb-ai-t3-strict-badge");
+        const descEl = document.getElementById("qb-ai-t3-strict-desc");
+        if (rangeEl) rangeEl.value = String(clean);
+        if (badgeEl) {
+            badgeEl.textContent = meta.badge;
+            badgeEl.style.color = meta.color;
+            badgeEl.style.background = meta.bg;
+        }
+        if (descEl) descEl.textContent = `💡 ${meta.desc}`;
+        if (reRenderFull) {
+            const stepBtns = document.querySelectorAll(".qb-ai-strictness-step-btn");
+            stepBtns.forEach((b, idx) => b.classList.toggle("active", idx + 1 === clean));
+        }
+    }
+
     function toggleAgKeysDrawer() {
         const body = document.getElementById("qb-ai-keys-body");
         const caret = document.getElementById("qb-ai-keys-caret");
@@ -2094,8 +2262,9 @@
             `- Chủ đề / Dạng toán bắt buộc (phải đúng tuyệt đối thể loại): ${topicDesc}.`,
             extraNote ? `- Yêu cầu thêm: ${extraNote}` : "",
             "LƯU Ý JSON: Tất cả dấu \\ trong LaTeX bắt buộc viết thành \\\\ (hai dấu gạch chéo ngược) để JSON hợp lệ 100%, không dùng dấu ngoặc kép \" bên trong nội dung câu hỏi/lời giải.",
+            "BẮT BUỘC điền đầy đủ nội dung câu hỏi, các phương án A/B/C/D (hoặc 4 ý a/b/c/d hoặc đáp số) và lời giải chi tiết — TUYỆT ĐỐI không để trống.",
             "Trả về ĐÚNG 1 đối tượng JSON:",
-            `{ "questions": [ { "part": ${part}, "level": "${level === "any" ? "th" : level}", "question": "Nội dung câu hỏi...", "options": ["A","B","C","D"], "correct": 0, "statements": [{"id":"a","statement":"...","correct":true}], "correctAnswer": "5", "explanation": "(AI tự giải kiểm chứng) Lời giải chi tiết từng bước...", "changeSummary": "Tóm tắt điểm thay số/sáng tác" } ] }`
+            `{ "questions": [ { "part": ${part}, "level": "${level === "any" ? "th" : level}", "question": "Nội dung câu hỏi đầy đủ...", "options": ["Phương án A","Phương án B","Phương án C","Phương án D"], "correct": 0, "statements": [{"id":"a","statement":"Nội dung ý a","correct":true},{"id":"b","statement":"Nội dung ý b","correct":false},{"id":"c","statement":"Nội dung ý c","correct":true},{"id":"d","statement":"Nội dung ý d","correct":false}], "correctAnswer": "5", "explanation": "(AI tự giải kiểm chứng) Lời giải chi tiết từng bước...", "changeSummary": "Tóm tắt điểm thay số/sáng tác" } ] }`
         ].filter(Boolean).join("\n");
     }
 
@@ -2132,7 +2301,7 @@
         }
         if (p === 1) {
             q.type = "multiple_choice";
-            q.options = Array.isArray(rawQ.options) ? rawQ.options.slice(0, 4).map(o => String(o ?? "")) : ["A", "B", "C", "D"];
+            q.options = Array.isArray(rawQ.options) ? rawQ.options.slice(0, 4).map(o => String(o ?? "").trim()) : [];
             while (q.options.length < 4) q.options.push("");
             if (typeof rawQ.correct === "string") {
                 const idx = letters.indexOf(rawQ.correct.trim().toUpperCase());
@@ -2144,15 +2313,37 @@
             q.type = "true_false";
             q.statements = Array.isArray(rawQ.statements) ? rawQ.statements.slice(0, 4).map((st, idx) => ({
                 id: (st && st.id) || ["a", "b", "c", "d"][idx],
-                statement: String((st && (st.statement ?? st.text)) || ""),
+                statement: String((st && (st.statement ?? st.text)) || "").trim(),
                 correct: Boolean(st && (st.correct === true || String(st.correct).toLowerCase() === "true" || String(st.correct).toLowerCase() === "đúng"))
             })) : [];
         } else {
             q.type = p === 4 ? "essay" : "short_answer";
-            q.correctAnswer = String(rawQ.correctAnswer !== undefined ? rawQ.correctAnswer : (rawQ.correct !== undefined ? rawQ.correct : "0"));
+            const rawAns = rawQ.correctAnswer !== undefined ? rawQ.correctAnswer : rawQ.answer;
+            q.correctAnswer = rawAns !== undefined && rawAns !== null ? String(rawAns).trim() : "";
         }
         if (typeof normalizeQbankQuestionTables === "function") normalizeQbankQuestionTables(q);
         return q;
+    }
+
+    function isValidAiQuestionPayload(q) {
+        if (!q || typeof q !== "object") return false;
+        const cleanStem = stripLeadingCommentTag(q.question || "");
+        if (cleanStem.length < 6) return false;
+        const p = parseInt(q.part, 10) || 1;
+        if (p === 1) {
+            if (!Array.isArray(q.options) || q.options.length < 4) return false;
+            const nonEmpty = q.options.filter(o => String(o || "").trim() !== "");
+            if (nonEmpty.length < 4) return false;
+            const allPlaceholders = q.options.every((o, i) => String(o || "").trim().toUpperCase() === ["A", "B", "C", "D"][i]);
+            if (allPlaceholders) return false;
+        } else if (p === 2) {
+            if (!Array.isArray(q.statements) || q.statements.length < 4) return false;
+            const nonEmptySt = q.statements.filter(st => st && String(st.statement || "").trim().length >= 2);
+            if (nonEmptySt.length < 4) return false;
+        } else {
+            if (q.correctAnswer === undefined || q.correctAnswer === null || String(q.correctAnswer).trim() === "") return false;
+        }
+        return true;
     }
 
     async function aiGenerateMissingForTab2Row(rowId, btnEl) {
@@ -2177,16 +2368,17 @@
                 expectedKeys: ["questions"]
             });
             const arr = Array.isArray(parsed && parsed.questions) ? parsed.questions : [];
-            if (!arr.length) throw new Error("AI không trả về câu hỏi hợp lệ.");
-            arr.slice(0, shortage).forEach(rq => {
-                r.aiFilledQuestions.push(normalizeAiGeneratedQuestion(rq, r.part, r.level, {
+            const validList = arr
+                .map(rq => normalizeAiGeneratedQuestion(rq, r.part, r.level, {
                     folderId: r.folderId,
                     folderName: r.folderName,
                     variantOf: `Ma trận: ${r.folderName}`
-                }));
-            });
+                }))
+                .filter(isValidAiQuestionPayload);
+            if (!validList.length) throw new Error("AI không trả về câu hỏi đầy đủ hợp lệ.");
+            validList.slice(0, shortage).forEach(vq => r.aiFilledQuestions.push(vq));
             renderTab2ReviewTable();
-            if (typeof showQbankToast === "function") showQbankToast(`🤖 AI đã sáng tác bù ${Math.min(arr.length, shortage)} câu cho "${r.folderName}"!`, "success");
+            if (typeof showQbankToast === "function") showQbankToast(`🤖 AI đã sáng tác bù ${Math.min(validList.length, shortage)} câu cho "${r.folderName}"!`, "success");
         } catch (err) {
             alert("❌ Lỗi AI tạo bù: " + err.message);
         } finally {
@@ -2224,7 +2416,7 @@
     }
 
     // =========================================================================
-    // 9. TAB 3: ĐỀ TƯƠNG TỰ ĐỀ MẪU (LỌC CHẶT + TỰ ĐỘNG CẮT ẢNH + CHỐNG MẤT DỮ LIỆU)
+    // 9. TAB 3: ĐỀ TƯƠNG TỰ ĐỀ MẪU (LỌC CHẶT THEO 3 CẤP ĐỘ + CHỐNG RỖNG + CẮT ẢNH)
     // =========================================================================
     function stripHtmlAndCommentForClassify(raw) {
         return String(raw || "")
@@ -2273,28 +2465,29 @@
         const isLinePlaneAngle = /góc\s*giữa\s*đường\s*thẳng\s*(?:và|với)\s*mặt\s*phẳng/i.test(fullLow);
         const isDihedralAngle = /góc\s*nhị\s*diện|góc\s*giữa\s*(?:hai|2)\s*mặt\s*phẳng/i.test(fullLow);
         const isPerpLinePlane = /đường\s*thẳng\s*vuông\s*góc\s*(?:với\s*)?mặt\s*phẳng|vuông\s*góc\s*với\s*mặt\s*phẳng/i.test(fullLow);
-        const isPerpTwoLines = /(?:hai|2)\s*đường\s*thẳng\s*vuông\s*góc/i.test(fullLow);
         const isDistance = /khoảng\s*cách/i.test(fullLow);
         const isVolume = /thể\s*tích/i.test(fullLow);
         const hasParamM = /tham\s*số\s*m\b|chứa\s*(?:tham\s*số\s*)?m\b|\bm\s*để\b/i.test(fullLow);
 
+        // Đặc trưng chi tiết giúp phân biệt chính xác dạng ở Cấp độ 2 & 3
+        const isSquare = /hình\s*vuông/i.test(fullLow);
+        const isRectangle = /hình\s*chữ\s*nhật/i.test(fullLow);
+        const isParallelogram = /hình\s*bình\s*hành/i.test(fullLow);
+        const isEquilateralTri = /tam\s*giác\s*đều/i.test(fullLow);
+        const isTriangle = /tam\s*giác|\\Delta\s*[A-Z]{3}/i.test(fullNoHtml);
+        const isAltitude = /đường\s*cao/i.test(fullLow);
+        const isDotProduct = /tích\s*vô\s*hướng|\\cdot/i.test(fullLow);
+        const isRounding = /làm\s*tròn|số\s*gần\s*đúng|hàng\s*phần\s*(?:mười|trăm|nghìn)/i.test(fullLow);
+        const isSetOps = /tập\s*hợp|\\cap|\\cup|\\setminus/i.test(fullLow);
+        const isSysBpt = /hệ\s*bất\s*phương\s*trình/i.test(fullLow);
+        const isSineRule = /định\s*l[íý]\s*sin|tỉ\s*số\s*[A-Z]{2}\s*\/\s*[A-Z]{2}|\\frac\{[A-Z]{2}\}\{[A-Z]{2}\}/i.test(fullNoHtml);
+
         return {
-            isInequality,
-            isEquation,
-            isDomain,
-            isGraph,
-            isDerivative,
-            isValueExpr,
-            hasLog,
-            hasExp,
-            isLineLineAngle,
-            isLinePlaneAngle,
-            isDihedralAngle,
-            isPerpLinePlane,
-            isPerpTwoLines,
-            isDistance,
-            isVolume,
-            hasParamM
+            isInequality, isEquation, isDomain, isGraph, isDerivative, isValueExpr,
+            hasLog, hasExp, isLineLineAngle, isLinePlaneAngle, isDihedralAngle,
+            isPerpLinePlane, isDistance, isVolume, hasParamM,
+            isSquare, isRectangle, isParallelogram, isEquilateralTri, isTriangle,
+            isAltitude, isDotProduct, isRounding, isSetOps, isSysBpt, isSineRule
         };
     }
 
@@ -2305,7 +2498,7 @@
         return /\[CÂU NÀY CÓ ẢNH/i.test(q.question || "");
     }
 
-    function findTopCandidatesInBankForSample(sampleItem, limit = 18) {
+    function findTopCandidatesInBankForSample(sampleItem, limit = 15, strictness = 2) {
         if (typeof qbankState === "undefined") return [];
         const allAssigned = (qbankState.rawQuestions || []).filter(q => q && q.folderId);
         const targetPart = parseInt(sampleItem.part, 10) || 1;
@@ -2346,18 +2539,10 @@
                 if (cTraits.isInequality || cTraits.isDomain || cTraits.isGraph || cTraits.isDerivative) return false;
                 if (!cTraits.isEquation) return false;
             }
-            if (sTraits.isDomain) {
-                if (!cTraits.isDomain) return false;
-            }
-            if (sTraits.isGraph) {
-                if (!cTraits.isGraph && !cHasImg) return false;
-            }
-            if (sTraits.isDerivative) {
-                if (!cTraits.isDerivative) return false;
-            }
-            if (sTraits.isValueExpr) {
-                if (cTraits.isEquation || cTraits.isInequality || cTraits.isDomain || cTraits.isGraph) return false;
-            }
+            if (sTraits.isDomain && !cTraits.isDomain) return false;
+            if (sTraits.isGraph && !cTraits.isGraph && !cHasImg) return false;
+            if (sTraits.isDerivative && !cTraits.isDerivative) return false;
+            if (sTraits.isValueExpr && (cTraits.isEquation || cTraits.isInequality || cTraits.isDomain || cTraits.isGraph)) return false;
 
             if (!sampleWantsOrAllowedBothExpLog) {
                 if (sTraits.hasLog && !sTraits.hasExp && !cTraits.hasLog) return false;
@@ -2370,6 +2555,19 @@
             if (sTraits.isLinePlaneAngle && (cTraits.isLineLineAngle || cTraits.isDihedralAngle)) return false;
             if (sTraits.isDihedralAngle && (cTraits.isLineLineAngle || cTraits.isLinePlaneAngle)) return false;
             if (sTraits.isPerpLinePlane && (cTraits.isLineLineAngle || cTraits.isLinePlaneAngle || cTraits.isDistance || cTraits.isVolume)) return false;
+
+            // Cấp độ 3 (Ép giống tuyệt đối) & kiểm tra đối tượng hình học/đại số đặc thù
+            if (strictness >= 3) {
+                if (sTraits.isSquare && !cTraits.isSquare) return false;
+                if (sTraits.isRectangle && !cTraits.isRectangle) return false;
+                if (sTraits.isParallelogram && !cTraits.isParallelogram) return false;
+                if (sTraits.isAltitude && !cTraits.isAltitude) return false;
+                if (sTraits.isDotProduct && !cTraits.isDotProduct) return false;
+                if (sTraits.isRounding && !cTraits.isRounding) return false;
+                if (sTraits.isSetOps && !cTraits.isSetOps) return false;
+                if (sTraits.isSysBpt && !cTraits.isSysBpt) return false;
+                if (sTraits.isSineRule && !cTraits.isSineRule) return false;
+            }
 
             const isPureAlgebraNoImg = !sampleItem.hasImage && !sTraits.isGraph && !sTraits.isLineLineAngle && !sTraits.isLinePlaneAngle && !sTraits.isDihedralAngle && !sTraits.isPerpLinePlane && !sTraits.isDistance && !sTraits.isVolume;
             if (isPureAlgebraNoImg && cHasImg) return false;
@@ -2397,17 +2595,59 @@
             if (sTraits.isLineLineAngle && cTraits.isLineLineAngle) score += 8;
             if (sTraits.isLinePlaneAngle && cTraits.isLinePlaneAngle) score += 8;
             if (sTraits.isPerpLinePlane && cTraits.isPerpLinePlane) score += 8;
+            if (sTraits.isSquare && cTraits.isSquare) score += 8;
+            if (sTraits.isAltitude && cTraits.isAltitude) score += 8;
+            if (sTraits.isDotProduct && cTraits.isDotProduct) score += 8;
+            if (sTraits.isRounding && cTraits.isRounding) score += 8;
+            if (sTraits.isSetOps && cTraits.isSetOps) score += 8;
 
             return { q, score };
         });
 
         scored.sort((a, b) => b.score - a.score);
-        return scored.slice(0, limit).map(x => x.q);
+        const minAcceptScore = strictness >= 3 ? 8 : (strictness === 2 ? 4 : 0);
+        return scored.filter(x => x.score >= minAcceptScore).slice(0, limit).map(x => x.q);
     }
 
-    function buildStep2PromptForSlice(jobSlice, { promptBase, extraReq, imgStrat, forceAi, usedBankIds }) {
+    function resolveBankCandidateById(rawMatchId, usedBankIds) {
+        if (!rawMatchId || typeof qbankState === "undefined") return null;
+        let cleanId = String(rawMatchId).trim().replace(/^id\s*=\s*/i, "").replace(/^["']+|["']+$/g, "").trim();
+        if (!cleanId || /^(null|none|undefined)$/i.test(cleanId)) return null;
+
+        const list = qbankState.rawQuestions || [];
+        let found = list.find(q => q && String(q.id) === cleanId);
+        if (!found) {
+            found = list.find(q => q && q.matrixId && String(q.matrixId).trim() === cleanId);
+        }
+        if (!found) return null;
+        if (usedBankIds && usedBankIds.has(String(found.id))) return null;
+        return found;
+    }
+
+    function getStrictnessInstructionBlock(strictness) {
+        if (strictness === 1) {
+            return [
+                "🎚️ MỨC ĐỘ YÊU CẦU (CẤP ĐỘ 1 — ~50% GIỐNG Y HỆT, 50% GẦN GIỐNG):",
+                "   - Khoảng 50% số câu giữ giống sát cấu trúc đề mẫu; 50% câu còn lại cho phép lấy câu trong kho hoặc sáng tác câu biến đổi linh hoạt gần giống cùng chuyên đề và mức độ."
+            ].join("\n");
+        }
+        if (strictness === 3) {
+            return [
+                "🎚️ MỨC ĐỘ YÊU CẦU (CẤP ĐỘ 3 — ÉP GIỐNG DẠNG TUYỆT ĐỐI 100%):",
+                "   - BẮT BUỘC TUYỆT ĐỐI 100% mọi câu phải khớp khít cấu trúc, đối tượng toán học và câu hỏi cần tìm của đề mẫu!",
+                "   - Ví dụ bắt buộc: đề mẫu cho 'hình vuông ABCD tính tích vô hướng' thì KHÔNG ĐƯỢC chọn 'tam giác đều'; đề mẫu hỏi 'độ dài đường cao tam giác' thì PHẢI ra đúng câu hỏi 'độ dài đường cao tam giác'; đề mẫu hỏi 'tỉ số AB/AC theo định lí sin' thì PHẢI giữ đúng dạng tỉ số cạnh theo 2 góc; đề mẫu hỏi 'làm tròn số gần đúng đến hàng phần trăm' thì PHẢI giữ đúng dạng làm tròn số gần đúng!",
+                "   - Nếu ứng viên trong kho chỉ gần giống (khác hình khối hoặc khác đại lượng cần tính) -> CẤM chọn matchBankId, BẮT BUỘC đặt matchBankId: null và AI tự sáng tác câu mới GIỐNG HỆT 100% cấu trúc đề mẫu, chỉ đổi số liệu/tên gọi cho nghiệm đẹp!"
+            ].join("\n");
+        }
+        return [
+            "🎚️ MỨC ĐỘ YÊU CẦU (CẤP ĐỘ 2 — ~75% GIỐNG Y HỆT, 25% GẦN GIỐNG):",
+            "   - Khoảng 75% số câu (đặc biệt các câu Nhận biết, Thông hiểu và câu trọng tâm) phải giữ giống y hệt cấu trúc & cách hỏi của đề mẫu (nếu kho không có câu giống y hệt -> AI tự sáng tác thay số giống hệt); tối đa 25% câu có thể lấy/biến tấu gần giống cùng phương pháp & mức độ."
+        ].join("\n");
+    }
+
+    function buildStep2PromptForSlice(jobSlice, { promptBase, extraReq, imgStrat, forceAi, usedBankIds, strictness = 2 }) {
         const payloadDesc = jobSlice.map(({ item, globalIdx }) => {
-            const cands = forceAi ? [] : findTopCandidatesInBankForSample(item, 15).filter(q => !usedBankIds.has(String(q.id)));
+            const cands = forceAi ? [] : findTopCandidatesInBankForSample(item, 15, strictness).filter(q => !usedBankIds.has(String(q.id)));
             const candText = cands.length > 0
                 ? cands.map(c => {
                     const lvlLabel = (typeof getQbankLevelLabel === "function") ? getQbankLevelLabel(c.level || "nb") : (c.level || "nb");
@@ -2415,7 +2655,7 @@
                     const cleanStem = stripLeadingCommentTag(c.question || "").slice(0, 240);
                     return `  * id="${c.id}" | [Mức: ${lvlLabel}] [${cHasImg ? "CÓ ẢNH" : "KHÔNG ẢNH"}] [Mục: ${c.folderName || ""}] | ${cleanStem}`;
                 }).join("\n")
-                : "  (Không có ứng viên phù hợp đúng dạng trong kho -> BẮT BUỘC đặt matchBankId: null và AI tự sáng tác)";
+                : "  (Không có ứng viên phù hợp đúng dạng trong kho -> BẮT BUỘC đặt matchBankId: null và AI tự sáng tác đầy đủ)";
 
             let imgInstruction = "";
             if (item.hasImage) {
@@ -2425,28 +2665,24 @@
             }
 
             return [
-                `--- CÂU MẪU #${globalIdx + 1} (Phần ${item.part || 1}, Mức yêu cầu: ${(item.level || "th").toUpperCase()}, Dạng toán bắt buộc: "${item.mathForm || item.topicKeywords || ""}") ---`,
+                `--- CÂU MẪU #${globalIdx + 1} (globalIdx=${globalIdx}, Phần ${item.part || 1}, Mức yêu cầu: ${(item.level || "th").toUpperCase()}, Dạng toán bắt buộc: "${item.mathForm || item.topicKeywords || ""}") ---`,
                 `Nội dung/Mô tả mẫu: ${item.sampleText}`,
                 imgInstruction,
-                `Danh sách ứng viên đã lọc sơ bộ từ Ngân hàng:\n${candText}`
+                forceAi ? "CHẾ ĐỘ BẮT BUỘC: Phải tự sáng tác câu mới hoàn toàn (matchBankId: null), KHÔNG được bỏ trống nội dung câu hỏi!" : `Danh sách ứng viên đã lọc sơ bộ từ Ngân hàng:\n${candText}`
             ].filter(Boolean).join("\n");
         }).join("\n\n");
 
         return [
-            "BƯỚC 2 — LUẬT TUYỂN CHỌN SIÊU CHẶT (BẮT BUỘC TUÂN THỦ 100%):",
-            "1. ĐÚNG TUYỆT ĐỐI THỂ LOẠI & ĐỐI TƯỢNG TOÁN HỌC (TUYỆT ĐỐI KHÔNG ĐÁNH TRÁO KHÁI NIỆM):",
-            "   - Yêu cầu PHƯƠNG TRÌNH (=) -> CHỈ chọn câu PHƯƠNG TRÌNH. Cấm chọn bất phương trình, cấm chọn tìm tập xác định, cấm chọn rút gọn biểu thức!",
-            "   - Yêu cầu BẤT PHƯƠNG TRÌNH (<, >, <=, >=) -> CHỈ chọn câu BẤT PHƯƠNG TRÌNH. CẤM TUYỆT ĐỐI chọn phương trình!",
-            "   - Yêu cầu MŨ -> CHỈ chọn câu Mũ. Yêu cầu LÔGARIT -> CHỈ chọn câu Lôgarit (trừ khi đề mẫu ghi rõ 'mũ hoặc logarit').",
-            "   - Yêu cầu TÍNH CHẤT LŨY THỪA / QUY TẮC TÍNH LOGARIT -> CHỈ chọn câu rút gọn/tính giá trị biểu thức, không chọn phương trình.",
-            "   - Yêu cầu TÌM TẬP XÁC ĐỊNH -> CHỈ chọn câu tìm tập xác định.",
-            "   - Yêu cầu NHẬN DẠNG ĐỒ THỊ -> CHỈ chọn câu có đồ thị/bảng biến thiên (CÓ ẢNH) đúng hàm số đó; nếu kho không có ảnh phù hợp thì tự sáng tác mới kèm aiImagePrompt mô tả rõ đồ thị.",
-            "   - Yêu cầu GÓC GIỮA 2 ĐƯỜNG THẲNG -> CHỈ chọn góc giữa 2 đường thẳng (CẤM chọn góc đường-mặt hay góc nhị diện). Yêu cầu GÓC GIỮA ĐƯỜNG THẲNG VÀ MẶT PHẲNG -> CHỈ chọn góc đường-mặt. Yêu cầu ĐƯỜNG THẲNG VUÔNG GÓC MẶT PHẲNG -> CHỈ chọn quan hệ vuông góc đường-mặt.",
-            "2. ĐÚNG MỨC ĐỘ & ĐỘ KHÓ:",
-            "   - Nếu câu mẫu mức Nhận biết (NB) hoặc Thông hiểu (TH) cơ bản mà các ứng viên trong kho toàn là câu chứa tham số m phức tạp hoặc mức Vận dụng / Vận dụng cao -> HÃY TỪ CHỐI ỨNG VIÊN ĐÓ (trả matchBankId: null).",
-            "3. NGUYÊN TẮC VÀNG & QUY TẮC JSON:",
-            "   - Chỉ chọn matchBankId khi ứng viên KHỚP 100% đúng dạng mô tả và hợp mức độ. Nếu không có câu nào thực sự đúng như đề mô tả (hoặc danh sách ứng viên trống), BẮT BUỘC trả về \"matchBankId\": null và TỰ SÁNG TÁC 1 câu mới hoàn toàn đúng hệt dạng toán & mức độ đó, nghiệm đẹp, lời giải chi tiết từng bước bằng LaTeX và tự giải kiểm chứng lại đáp án chính xác 100%!",
-            "   - Tất cả dấu \\ trong LaTeX phải escape thành \\\\ để JSON chuẩn 100%; không gõ dấu ngoặc kép \" trong nội dung câu hỏi/lời giải (hãy dùng ngoặc đơn ' hoặc không cần ngoặc).",
+            "BƯỚC 2 — LUẬT TUYỂN CHỌN & SÁNG TÁC SIÊU CHẶT (BẮT BUỘC TUÂN THỦ 100%):",
+            getStrictnessInstructionBlock(strictness),
+            "1. ĐÚNG TUYỆT ĐỐI THỂ LOẠI & ĐỐI TƯỢNG TOÁN HỌC:",
+            "   - Yêu cầu PHƯƠNG TRÌNH (=) -> CHỈ chọn PHƯƠNG TRÌNH; BẤT PHƯƠNG TRÌNH -> CHỈ chọn BẤT PHƯƠNG TRÌNH; TẬP XÁC ĐỊNH -> CHỈ chọn TẬP XÁC ĐỊNH; ĐỒ THỊ -> CHỈ chọn ĐỒ THỊ (CÓ ẢNH).",
+            "   - Yêu cầu MŨ -> CHỈ Mũ; LÔGARIT -> CHỈ Lôgarit; GÓC 2 ĐƯỜNG THẲNG / ĐƯỜNG-MẶT / NHỊ DIỆN phải tách bạch tuyệt đối.",
+            "2. CHỐNG TRÙNG & CHỐNG RỖNG (QUAN TRỌNG NHẤT):",
+            "   - Nếu có nhiều câu trong cùng 1 lượt, TUYỆT ĐỐI KHÔNG chọn cùng 1 matchBankId cho 2 câu khác nhau!",
+            "   - KHI matchBankId LÀ null (tự sáng tác): BẮT BUỘC phải viết ĐẦY ĐỦ 100% trường \"question\", đủ 4 chuỗi trong \"options\" (nếu Phần 1), đủ 4 ý trong \"statements\" (nếu Phần 2), đủ \"correctAnswer\" (nếu Phần 3/4) và \"explanation\" chi tiết từng bước. TUYỆT ĐỐI KHÔNG BAO GIỜ ĐỂ RỖNG \"question\"!",
+            "3. QUY TẮC JSON:",
+            "   - Tất cả dấu \\ trong LaTeX phải escape thành \\\\ để JSON chuẩn 100%; không dùng dấu ngoặc kép \" bên trong nội dung câu hỏi/lời giải.",
             `Yêu cầu bổ sung của giáo viên: ${promptBase} ${extraReq}`,
             payloadDesc,
             "Trả về ĐÚNG 1 JSON:",
@@ -2455,16 +2691,16 @@
     {
       "globalIdx": 0,
       "matchBankId": "qb_... hoặc null",
-      "question": "Nội dung câu AI sáng tác (nếu matchBankId là null)",
+      "question": "Nội dung câu AI sáng tác ĐẦY ĐỦ (bắt buộc không được rỗng nếu matchBankId là null)",
       "part": 1,
       "level": "nb",
-      "options": ["A","B","C","D"],
+      "options": ["Phương án A","Phương án B","Phương án C","Phương án D"],
       "correct": 0,
-      "statements": [{"id":"a","statement":"...","correct":true}],
+      "statements": [{"id":"a","statement":"Nội dung ý a","correct":true},{"id":"b","statement":"Nội dung ý b","correct":false},{"id":"c","statement":"Nội dung ý c","correct":true},{"id":"d","statement":"Nội dung ý d","correct":false}],
       "correctAnswer": "5",
       "explanation": "(AI tự giải kiểm chứng) Lời giải chi tiết từng bước...",
-      "changeSummary": "Ghi ngắn gọn lý do sáng tác mới đúng dạng / điểm thay số",
-      "aiImagePrompt": "Mô tả chi tiết hình vẽ/đồ thị để vẽ ảnh (nếu chọn ra đề hình mới hoặc đề thiếu hình, ngược lại để chuỗi rỗng)"
+      "changeSummary": "Ghi ngắn gọn điểm thay số / lý do sáng tác",
+      "aiImagePrompt": "Mô tả chi tiết hình vẽ/đồ thị để vẽ ảnh (nếu chọn ra đề hình mới, ngược lại để chuỗi rỗng)"
     }
   ]
 }`
@@ -2472,25 +2708,25 @@
     }
 
     function mapMatchedResToSlot({ item, globalIdx }, matchedRes, { forceAi, usedBankIds, imgStrat }) {
-        const matchedId = (!forceAi && matchedRes && matchedRes.matchBankId) ? String(matchedRes.matchBankId).trim() : "";
-        const bankQ = matchedId
-            ? (qbankState.rawQuestions || []).find(q => q && String(q.id) === matchedId && !usedBankIds.has(String(q.id)))
-            : null;
+        const bankQ = forceAi ? null : resolveBankCandidateById(matchedRes && matchedRes.matchBankId, usedBankIds);
 
         if (bankQ) {
             usedBankIds.add(String(bankQ.id));
             return {
-                idx: globalIdx,
-                sampleTitle: `Câu ${globalIdx + 1} (P${item.part || 1})`,
-                sampleText: item.sampleText,
-                mathForm: item.mathForm || item.topicKeywords || "",
-                part: item.part || 1,
-                level: item.level || "th",
-                matchedFolderId: item.matchedFolderId || bankQ.folderId || "",
-                sourceType: "bank",
-                bankQId: String(bankQ.id),
-                aiQuestion: null,
-                _origItem: item
+                ok: true,
+                slot: {
+                    idx: globalIdx,
+                    sampleTitle: `Câu ${globalIdx + 1} (P${item.part || 1})`,
+                    sampleText: item.sampleText,
+                    mathForm: item.mathForm || item.topicKeywords || "",
+                    part: item.part || 1,
+                    level: item.level || "th",
+                    matchedFolderId: item.matchedFolderId || bankQ.folderId || "",
+                    sourceType: "bank",
+                    bankQId: String(bankQ.id),
+                    aiQuestion: null,
+                    _origItem: item
+                }
             };
         }
 
@@ -2504,6 +2740,17 @@
             variantOf: `Câu ${globalIdx + 1} đề mẫu`,
             changeSummary: (matchedRes && matchedRes.changeSummary) || (item.hasImage && imgStrat === "keep_original" ? "Thay số giữ hình gốc đề mẫu" : `AI Sáng tác đúng dạng: ${item.mathForm || "đề mẫu"}`)
         });
+
+        // CHẶN TUYỆT ĐỐI THẺ AI RỖNG!
+        if (!isValidAiQuestionPayload(normAi)) {
+            return {
+                ok: false,
+                reason: (matchedRes && matchedRes.matchBankId)
+                    ? "Trùng ID kho hoặc ID không tồn tại mà AI chưa viết đề thay thế"
+                    : "AI trả về câu hỏi bị rỗng hoặc thiếu phương án/đáp số"
+            };
+        }
+
         if (item.hasImage && imgStrat === "new_image_desc" && !normAi.aiImagePrompt) {
             normAi.aiImagePrompt = `Vẽ hình minh họa cho bài toán: ${normAi.question}`;
         }
@@ -2512,17 +2759,20 @@
             normAi.aiKeepOriginalWarning = true;
         }
         return {
-            idx: globalIdx,
-            sampleTitle: `Câu ${globalIdx + 1} (P${item.part || 1})`,
-            sampleText: item.sampleText,
-            mathForm: item.mathForm || item.topicKeywords || "",
-            part: normAi.part,
-            level: normAi.level,
-            matchedFolderId: item.matchedFolderId || "",
-            sourceType: "ai",
-            bankQId: "",
-            aiQuestion: normAi,
-            _origItem: item
+            ok: true,
+            slot: {
+                idx: globalIdx,
+                sampleTitle: `Câu ${globalIdx + 1} (P${item.part || 1})`,
+                sampleText: item.sampleText,
+                mathForm: item.mathForm || item.topicKeywords || "",
+                part: normAi.part,
+                level: normAi.level,
+                matchedFolderId: item.matchedFolderId || "",
+                sourceType: "ai",
+                bankQId: "",
+                aiQuestion: normAi,
+                _origItem: item
+            }
         };
     }
 
@@ -2554,7 +2804,6 @@
             return alert("⚠️ Thầy hãy upload Đề mẫu (.pdf/.docx) HOẶC nhập mô tả dạng toán vào ô Yêu cầu thêm!");
         }
 
-        // Phương án A: Cảnh báo xác nhận khi chưa chọn file đề mẫu và ô Yêu cầu thêm đang trống
         if (!aiGenState.tab3File && !extraReq) {
             const okProceed = confirm(
                 "⚠️ Thầy chưa chọn file đề mẫu và chưa nhập mô tả cụ thể dạng bài/số câu ở ô Yêu cầu thêm.\n\n" +
@@ -2604,12 +2853,12 @@
             const treeTxt = buildCompactTreeInventoryText();
             const step1Prompt = [
                 "BƯỚC 1: Phân tích đề mẫu đính kèm (HOẶC mô tả chi tiết nếu không có file đính kèm) thành danh sách từng câu hỏi theo ĐÚNG THỨ TỰ từ Câu 1 đến hết.",
-                "CHÚ Ý QUAN TRỌNG VỚI ĐỀ MINH HỌA / ĐỀ CƯƠNG CÓ DÒNG MÔ TẢ DẠNG BÀI:",
-                "- Đọc thật kỹ cả dòng tiêu đề dạng toán (VD: 'Câu 6. Bất phương trình mũ(NB-T)', 'Câu 4. Phương trình lôgarit(NB-T)', 'Câu 5. Nhận dạng đồ thị hàm số mũ hoặc logarit(TH-T)') lẫn đề bài cụ thể bên dưới nếu có.",
-                "- Ghi rõ 'mathForm' chuẩn xác (VD: 'Bất phương trình mũ', 'Phương trình lôgarit', 'Tìm tập xác định hàm số lôgarit', 'Quy tắc tính logarit', 'Tính chất lũy thừa', 'Nhận dạng đồ thị hàm số mũ hoặc logarit', 'Góc giữa 2 đường thẳng', 'Đường thẳng vuông góc mặt phẳng', 'Góc giữa đường thẳng và mặt phẳng').",
+                "CHÚ Ý QUAN TRỌNG:",
+                "- Đọc thật kỹ cả dòng tiêu đề dạng toán lẫn đề bài cụ thể (kể cả đủ 4 ý a,b,c,d nếu là Đúng/Sai).",
+                "- Ghi rõ 'mathForm' chuẩn xác (VD: 'Bất phương trình mũ', 'Phương trình lôgarit', 'Làm tròn số gần đúng đến hàng phần trăm', 'Mệnh đề chứa biến', 'Định lí sin tính tỉ số cạnh tam giác', 'Rút gọn biểu thức vectơ', 'Tích vô hướng hình vuông', 'Tính độ dài đường cao tam giác biết 2 cạnh và góc xen giữa', 'Hệ bất phương trình bậc nhất hai ẩn'...).",
                 "- Nhận diện mức độ chuẩn từ ký hiệu: (NB)/(NB-T) -> 'nb', (TH)/(TH-T) -> 'th', (VD)/(VD-T) -> 'vdt', (VDC) -> 'vdc'.",
                 "- Đặt 'hasImage': true nếu câu mẫu có hình vẽ/ảnh đính kèm, có [ẢNH_WORD_X], hoặc mô tả yêu cầu nhận dạng đồ thị, bảng biến thiên, tham khảo hình vẽ. Ghi rõ 'pageNum' (số trang 1, 2, 3...) nếu là file PDF và 'wordMediaIndex' (số nguyên X từ [ẢNH_WORD_X]) nếu là file Word.",
-                "- Trường 'sampleText' phải trích NGUYÊN VĂN nội dung câu mẫu từ file/mô tả để hệ thống tự đối chiếu cắt đúng hình vẽ từ PDF nếu cần.",
+                "- Trường 'sampleText' phải trích NGUYÊN VĂN nội dung câu mẫu từ file/mô tả để hệ thống tự đối chiếu chuẩn dạng & cắt đúng hình vẽ từ PDF nếu cần.",
                 `YÊU CẦU GIÁO VIÊN:\n${promptBase}\n${extraReq ? "MÔ TẢ / YÊU CẦU THÊM:\n" + extraReq : ""}`,
                 `DANH SÁCH THƯ MỤC NGÂN HÀNG:\n${treeTxt}`,
                 "Trả về ĐÚNG 1 JSON:",
@@ -2650,7 +2899,8 @@
             if (!items.length) throw new Error("AI không tách được câu hỏi nào từ đề mẫu / mô tả.");
 
             const imgStrat = aiGenState.tab3ImageStrategy;
-            const forceAi = Boolean(aiGenState.tab3ForceAiMode);
+            const forceAiGlobal = Boolean(aiGenState.tab3ForceAiMode);
+            const strictness = Number(aiGenState.tab3Strictness) || 2;
             const usedBankIds = new Set();
             const results = new Array(items.length);
 
@@ -2666,9 +2916,15 @@
             phaseLabel = `Bước 2/2: Đã xong 0/${items.length} câu`;
             updateStatusTimer();
 
-            const runSliceRecursive = async (jobSlice, workerIdx) => {
+            const runSliceRecursive = async (jobSlice, workerIdx, forceAiOverride = false) => {
                 if (abortCtrl.signal.aborted) return;
-                const step2Prompt = buildStep2PromptForSlice(jobSlice, { promptBase, extraReq, imgStrat, forceAi, usedBankIds });
+                const effectiveForceAi = forceAiGlobal || forceAiOverride;
+                const step2Prompt = buildStep2PromptForSlice(jobSlice, {
+                    promptBase, extraReq, imgStrat,
+                    forceAi: effectiveForceAi,
+                    usedBankIds,
+                    strictness
+                });
 
                 try {
                     const parsed2 = await callGeminiJsonWithRetry({
@@ -2685,34 +2941,61 @@
                     });
 
                     const resArr = Array.isArray(parsed2 && parsed2.results) ? parsed2.results : [];
-                    const missingInSlice = [];
+                    const needRecoveryEntries = [];
 
                     jobSlice.forEach((entry, sIdx) => {
                         let matchedRes = resArr.find(r => r && Number(r.globalIdx) === entry.globalIdx);
                         if (!matchedRes && !parsed2._partialSalvaged && resArr.length === jobSlice.length) {
                             matchedRes = resArr[sIdx];
                         }
-                        if (matchedRes) {
-                            results[entry.globalIdx] = mapMatchedResToSlot(entry, matchedRes, { forceAi, usedBankIds, imgStrat });
+                        if (!matchedRes) {
+                            needRecoveryEntries.push({ entry, reason: "AI bỏ sót câu này trong lô" });
+                            return;
+                        }
+                        const mapped = mapMatchedResToSlot(entry, matchedRes, { forceAi: effectiveForceAi, usedBankIds, imgStrat });
+                        if (mapped.ok) {
+                            results[entry.globalIdx] = mapped.slot;
                             doneItems++;
                         } else {
-                            missingInSlice.push(entry);
+                            needRecoveryEntries.push({ entry, reason: mapped.reason });
                         }
                     });
 
                     phaseLabel = `Bước 2/2: Đã xong ${doneItems}/${items.length} câu`;
                     updateStatusTimer();
 
-                    for (let m = 0; m < missingInSlice.length; m++) {
+                    for (let m = 0; m < needRecoveryEntries.length; m++) {
                         if (abortCtrl.signal.aborted) break;
-                        await runSliceRecursive([missingInSlice[m]], (workerIdx + m + 1) % activeKeys.length);
+                        const rec = needRecoveryEntries[m];
+                        if (!forceAiOverride) {
+                            // Tự động gọi bù riêng 1 câu ép forceAi=true để KHÔNG BAO GIỜ tạo thẻ rỗng!
+                            await runSliceRecursive([rec.entry], (workerIdx + m + 1) % activeKeys.length, true);
+                        } else {
+                            results[rec.entry.globalIdx] = {
+                                idx: rec.entry.globalIdx,
+                                sampleTitle: `Câu ${rec.entry.globalIdx + 1} (P${rec.entry.item.part || 1})`,
+                                sampleText: rec.entry.item.sampleText,
+                                mathForm: rec.entry.item.mathForm || rec.entry.item.topicKeywords || "",
+                                part: rec.entry.item.part || 1,
+                                level: rec.entry.item.level || "th",
+                                matchedFolderId: rec.entry.item.matchedFolderId || "",
+                                sourceType: "error",
+                                bankQId: "",
+                                aiQuestion: null,
+                                errorMessage: rec.reason || "AI trả về câu rỗng/thiếu đáp án",
+                                _origItem: rec.entry.item
+                            };
+                            doneItems++;
+                            phaseLabel = `Bước 2/2: Đã xong ${doneItems}/${items.length} câu`;
+                            updateStatusTimer();
+                        }
                     }
                 } catch (err) {
                     if (err && err.name === "AbortError") throw err;
                     if (jobSlice.length > 1) {
                         for (let s = 0; s < jobSlice.length; s++) {
                             if (abortCtrl.signal.aborted) break;
-                            await runSliceRecursive([jobSlice[s]], (workerIdx + s) % activeKeys.length);
+                            await runSliceRecursive([jobSlice[s]], (workerIdx + s) % activeKeys.length, forceAiOverride);
                         }
                     } else {
                         const entry = jobSlice[0];
@@ -2740,7 +3023,7 @@
             await Promise.all(Array.from({ length: workerCount }, async (_, wIdx) => {
                 while (cursor < jobs.length && !abortCtrl.signal.aborted) {
                     const jIdx = cursor++;
-                    await runSliceRecursive(jobs[jIdx], wIdx);
+                    await runSliceRecursive(jobs[jIdx], wIdx, false);
                 }
             }));
 
@@ -2854,7 +3137,7 @@
             const promptBase = (document.getElementById("qb-ai-t3-prompt-ta")?.value || "").trim();
             const extraReq = (document.getElementById("qb-ai-t3-extra-ta")?.value || "").trim();
             const imgStrat = aiGenState.tab3ImageStrategy;
-            const forceAi = Boolean(aiGenState.tab3ForceAiMode);
+            const strictness = Number(aiGenState.tab3Strictness) || 2;
 
             const usedBankIds = new Set();
             (aiGenState.tab3Results || []).forEach((r, i) => {
@@ -2872,7 +3155,13 @@
             };
 
             const entry = { item: origItem, globalIdx: idx };
-            const step2Prompt = buildStep2PromptForSlice([entry], { promptBase, extraReq, imgStrat, forceAi, usedBankIds });
+            // Khi thử lại câu bị lỗi/rỗng, ép forceAi=true để AI viết đầy đủ đề + đáp án mới
+            const step2Prompt = buildStep2PromptForSlice([entry], {
+                promptBase, extraReq, imgStrat,
+                forceAi: true,
+                usedBankIds,
+                strictness
+            });
 
             const parsed2 = await callGeminiJsonWithRetry({
                 keys: activeKeys,
@@ -2886,7 +3175,10 @@
             const matchedRes = resArr.find(r => r && Number(r.globalIdx) === idx) || resArr[0];
             if (!matchedRes) throw new Error("AI chưa trả về dữ liệu cho câu này.");
 
-            const updatedSlot = mapMatchedResToSlot(entry, matchedRes, { forceAi, usedBankIds, imgStrat });
+            const mapped = mapMatchedResToSlot(entry, matchedRes, { forceAi: true, usedBankIds, imgStrat });
+            if (!mapped.ok) throw new Error(mapped.reason || "AI vẫn trả về nội dung thiếu.");
+
+            const updatedSlot = mapped.slot;
 
             if (updatedSlot.sourceType === "ai" && updatedSlot.aiQuestion && imgStrat === "keep_original" && origItem.hasImage && aiGenState.tab3File) {
                 const sampleFile = aiGenState.tab3File;
@@ -3020,10 +3312,13 @@
         try {
             const prevImgUrl = item.aiQuestion && item.aiQuestion.imageUrl ? item.aiQuestion.imageUrl : "";
             const topicInfo = [item.mathForm, item.sampleText, (item.aiQuestion && item.aiQuestion.question)].filter(Boolean).join(" | ");
+            const strictNote = Number(aiGenState.tab3Strictness) >= 3
+                ? "ÉP GIỐNG DẠNG TUYỆT ĐỐI 100% với bài mẫu, chỉ thay bộ số liệu khác hẳn câu cũ, nghiệm đẹp & trình bày lời giải chi tiết."
+                : "Giữ đúng 100% dạng toán và mức độ đã mô tả, chọn bộ số liệu KHÁC HOÀN TOÀN so với câu cũ, nghiệm đẹp.";
             const pText = buildSingleAiQuestionSchemaPrompt(
                 1, item.part, item.level,
                 topicInfo || "Bài toán tương tự",
-                "Giữ đúng 100% dạng toán và mức độ đã mô tả, chọn bộ số liệu KHÁC HOÀN TOÀN so với câu cũ, nghiệm đẹp."
+                strictNote
             );
             const parsed = await callGeminiJsonWithRetry({
                 keys: getActive5Keys(),
@@ -3034,14 +3329,18 @@
             });
             const arr = Array.isArray(parsed && parsed.questions) ? parsed.questions : [];
             if (!arr.length) throw new Error("AI không trả về câu mới.");
-            item.sourceType = "ai";
-            item.bankQId = "";
-            delete item.errorMessage;
-            item.aiQuestion = normalizeAiGeneratedQuestion(arr[0], item.part, item.level, {
+            const candidateAi = normalizeAiGeneratedQuestion(arr[0], item.part, item.level, {
                 folderId: item.matchedFolderId || "",
                 variantOf: item.sampleTitle,
                 keepOriginalImgUrl: prevImgUrl
             });
+            if (!isValidAiQuestionPayload(candidateAi)) {
+                throw new Error("AI trả về câu hỏi chưa đầy đủ nội dung/đáp án. Vui lòng thử lại!");
+            }
+            item.sourceType = "ai";
+            item.bankQId = "";
+            delete item.errorMessage;
+            item.aiQuestion = candidateAi;
             persistTab3DraftSession();
             renderTab3ResultsList();
         } catch (err) {
@@ -3056,7 +3355,7 @@
         if (!list.length) return;
 
         const errCnt = list.filter(x => x.sourceType === "error").length;
-        const okList = list.filter(x => x.sourceType === "bank" || (x.sourceType === "ai" && x.aiQuestion));
+        const okList = list.filter(x => x.sourceType === "bank" || (x.sourceType === "ai" && x.aiQuestion && isValidAiQuestionPayload(x.aiQuestion)));
         if (okList.length === 0) {
             return alert("⚠️ Chưa có câu nào hợp lệ! Thầy hãy bấm nút 🔄 Thử lại câu này ở các thẻ màu vàng.");
         }
@@ -3173,7 +3472,7 @@
             const prevImgUrl = target.imageUrl || "";
             const pText = buildSingleAiQuestionSchemaPrompt(
                 1, target.part || 1, target.level || "th",
-                target.question || "Bài toán tương tự",
+                target.question || target.changeSummary || "Bài toán tương tự",
                 "Giữ đúng 100% dạng toán và mức độ, thay bộ số liệu khác hẳn câu cũ & trình bày lời giải chi tiết."
             );
             const parsed = await callGeminiJsonWithRetry({
@@ -3192,6 +3491,9 @@
                 variantOf: target.aiVariantOf || "",
                 keepOriginalImgUrl: prevImgUrl
             });
+            if (!isValidAiQuestionPayload(fresh)) {
+                throw new Error("AI trả về câu mới bị thiếu nội dung hoặc đáp án. Vui lòng thử lại!");
+            }
             if (prevImgUrl) {
                 fresh.imageKey = target.imageKey || fresh.imageKey;
                 fresh.imageLockId = target.imageLockId || fresh.imageLockId;
@@ -3283,7 +3585,7 @@
         document.body.appendChild(div);
     }
 
-    function executeSaveAiDraftToOriginalBank(qId) {
+  function executeSaveAiDraftToOriginalBank(qId) {
         if (typeof qbankState === "undefined") return;
         const aiList = Array.isArray(qbankState.aiDraftQuestions) ? qbankState.aiDraftQuestions : [];
         const idx = aiList.findIndex(x => x && String(x.id) === String(qId));
@@ -3389,6 +3691,7 @@
         mountTabs2And3IfActive
     };
 
+    window.onAgTab3StrictnessChange = onAgTab3StrictnessChange;
     window.toggleAgKeysDrawer = toggleAgKeysDrawer;
     window.onAgAiKeyInput = onAgAiKeyInput;
     window.saveAgAll5Keys = saveAgAll5Keys;
