@@ -4,6 +4,7 @@
 // - POPOVER XUẤT FILE (PDF / WORD) THEO CÂY THƯ MỤC KIẾN THỨC
 // - CỘT 3: TRÍCH XUẤT & LƯU ĐỀ THI MỚI / CẬP NHẬT ĐỀ ĐANG SỬA VÀO NGÂN HÀNG
 //   + HỖ TRỢ ĐẦY ĐỦ CÂU AI SÁNG TÁC TƯƠNG TỰ (aiDraftQuestions) & GIỮ THỨ TỰ customOrderIds
+//   + XÓA SẠCH GỢI Ý VẼ HÌNH (aiImagePrompt) & CẢNH BÁO GIỮ HÌNH KHI LƯU ĐỀ / XUẤT BẢN LỚP THI
 //   + MỞ NHANH NGÂN HÀNG ĐỀ (ĐÃ LƯU) TỪ CỘT 3
 // - MODAL NGÂN HÀNG ĐỀ ĐÃ LƯU:
 //   + PHÓNG TO 90% TOÀN MÀN HÌNH (90vw × 90vh)
@@ -958,6 +959,8 @@ function normalizeQuestionForExamOutput(rawQ, idx, imagesMap, sourceImagesMap = 
     const q = JSON.parse(JSON.stringify(rawQ));
     const p = getQbankQuestionPart(q);
     delete q._tempDataUrl;
+    delete q.aiImagePrompt;
+    delete q.aiKeepOriginalWarning;
 
     if (rawQ._isSavedOrphan) {
         if (rawQ.sourceBankQId) q.sourceBankQId = String(rawQ.sourceBankQId);
@@ -968,8 +971,6 @@ function normalizeQuestionForExamOutput(rawQ, idx, imagesMap, sourceImagesMap = 
         q.aiModeLabel = rawQ.aiModeLabel || "AI Sáng tác tương tự";
         if (rawQ.changeSummary) q.changeSummary = rawQ.changeSummary;
         if (rawQ.aiVariantOf) q.aiVariantOf = rawQ.aiVariantOf;
-        if (rawQ.aiImagePrompt) q.aiImagePrompt = rawQ.aiImagePrompt;
-        if (rawQ.aiKeepOriginalWarning) q.aiKeepOriginalWarning = true;
         if (rawQ.suggestedFolderId) q.suggestedFolderId = rawQ.suggestedFolderId;
         if (rawQ.suggestedFolderName) q.suggestedFolderName = rawQ.suggestedFolderName;
     } else {
@@ -1018,6 +1019,7 @@ function normalizeQuestionForExamOutput(rawQ, idx, imagesMap, sourceImagesMap = 
             delete q.imageSources;
             delete q.preferredImageSource;
             delete q.imageZoom;
+            delete q.needsImage;
         }
     }
 
