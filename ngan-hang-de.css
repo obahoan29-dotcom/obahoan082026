@@ -1,8 +1,7 @@
 /* =========================================================
    FILE: ngan-hang-de.css
    GIAO DIỆN NÚT TRIGGER, DROPDOWN & MA TRẬN 3 CỘT CO GIÃN
-   (CẬP NHẬT: THU NHỎ TỐI ĐA & ÉP 1 DÒNG CHO "ĐỀ GỐC ĐANG XỬ LÝ"
-    TRÊN CẢ PC VÀ ĐIỆN THOẠI, GIỮ NGUYÊN 100% TÍNH NĂNG CŨ)
+   (CẬP NHẬT: KHÓA CỨNG MÀU CHỮ ĐẬM SẮC NÉT TRÊN MỌI THEME GIAO DIỆN)
 ========================================================= */
 
 /* =========================================
@@ -45,6 +44,7 @@
     display: none; 
     position: fixed !important; 
     background: #ffffff !important; 
+    color: #0f172a !important;
     border-radius: 16px !important; 
     padding: 8px !important; 
     width: 285px !important; 
@@ -113,9 +113,11 @@
     justify-content: center; 
     padding: 8px; 
     box-sizing: border-box;
+    color: #0f172a;
 }
 .qbank-modal-container { 
     background: #f8fafc; 
+    color: #0f172a !important;
     border-radius: 16px; 
     width: 99vw; 
     height: 98vh; 
@@ -234,6 +236,7 @@
     overflow: hidden; 
     width: 100%;
     min-height: 0;
+    color: #0f172a;
 }
 .qbank-body-3cols.is-resizing {
     user-select: none;
@@ -275,6 +278,7 @@
 ========================================= */
 .qbank-col-left { 
     background: #ffffff; 
+    color: #0f172a;
     display: flex; 
     flex-direction: column; 
     height: 100%;
@@ -354,6 +358,7 @@
     width: 268px;
     max-width: 90vw;
     background: #ffffff;
+    color: #0f172a;
     border-radius: 12px;
     border: 1.6px solid #0284c7;
     box-shadow: 0 14px 34px rgba(15, 23, 42, 0.32);
@@ -468,6 +473,7 @@
     border: 1.2px solid transparent; 
     margin-bottom: 2px; 
     background: #ffffff; 
+    color: #0f172a;
     line-height: 1.35;
 }
 .tree-item:hover { background: #f1f5f9; border-color: #cbd5e1; }
@@ -588,6 +594,7 @@
     display: flex; 
     flex-direction: column; 
     background: #f1f5f9; 
+    color: #0f172a;
     overflow: hidden; 
     height: 100%;
     flex: 1 1 auto;
@@ -595,6 +602,7 @@
 }
 .qbank-stats-bar { 
     background: #ffffff; 
+    color: #0f172a;
     padding: 4px 8px; 
     border-bottom: 1.5px solid #e2e8f0; 
     display: flex; 
@@ -645,6 +653,7 @@
     width: 300px;
     max-width: 92vw;
     background: #ffffff;
+    color: #0f172a;
     border-radius: 12px;
     border: 1.6px solid #0284c7;
     box-shadow: 0 14px 36px rgba(15, 23, 42, 0.34);
@@ -716,6 +725,7 @@
     width: 315px;
     max-width: 92vw;
     background: #ffffff;
+    color: #0f172a;
     border-radius: 13px;
     border: 1.6px solid #0284c7;
     box-shadow: 0 16px 38px rgba(15, 23, 42, 0.34);
@@ -840,6 +850,7 @@
     width: 460px;
     max-width: 96vw;
     background: #ffffff;
+    color: #0f172a;
     border-radius: 16px;
     border: 1.8px solid #f59e0b;
     box-shadow: 0 20px 50px rgba(15, 23, 42, 0.42);
@@ -1363,6 +1374,7 @@
     width: 288px;
     max-width: 92vw;
     background: #ffffff;
+    color: #0f172a;
     border-radius: 13px;
     border: 1.6px solid #ef4444;
     box-shadow: 0 16px 38px rgba(15, 23, 42, 0.34);
@@ -1480,6 +1492,7 @@
     min-height: 0;
     overflow: hidden;
     background: #ffffff;
+    color: #0f172a;
 }
 .qbank-mid-edit-workspace.show {
     display: flex !important;
@@ -1582,6 +1595,7 @@
     overflow-y: auto;
     overflow-x: hidden;
     background: #f8fafc;
+    color: #0f172a;
     padding: 8px 10px;
     box-sizing: border-box;
     border-right: 1px solid #cbd5e1;
@@ -1624,6 +1638,7 @@
     overflow-y: auto;
     overflow-x: hidden;
     background: #ffffff;
+    color: #0f172a;
     padding: 8px 10px;
     box-sizing: border-box;
     display: flex;
@@ -1762,6 +1777,7 @@
     max-width: 94vw;
     max-height: 78vh;
     background: #ffffff;
+    color: #0f172a;
     border-radius: 14px;
     border: 1.8px solid #0d9488;
     box-shadow: 0 18px 44px rgba(15, 23, 42, 0.38);
@@ -1975,6 +1991,7 @@
     top: calc(100% + 6px);
     width: 240px;
     background: #ffffff;
+    color: #0f172a;
     border-radius: 12px;
     border: 1.5px solid #0284c7;
     box-shadow: 0 14px 32px rgba(15, 23, 42, 0.32);
@@ -2172,6 +2189,7 @@
     align-items: center; 
     gap: 2px 5px; 
     background: #f8fafc; 
+    color: #0f172a;
     padding: 2px 6px; 
     border-radius: 6px; 
     border: 1px solid #e2e8f0; 
@@ -2242,6 +2260,7 @@
     display: flex; 
     flex-direction: column; 
     gap: 6px; 
+    color: #0f172a;
     scrollbar-width: thin;
     scrollbar-color: #cbd5e1 transparent;
 }
@@ -2250,6 +2269,7 @@
 
 .qbank-q-card { 
     background: #ffffff; 
+    color: #0f172a !important;
     border-radius: 10px; 
     padding: 9px 11px; 
     border: 1.5px solid #cbd5e1; 
@@ -2324,6 +2344,7 @@
 }
 .qbank-opt-item {
     background: #f8fafc;
+    color: #0f172a;
     border: 1px solid #e2e8f0;
     border-radius: 6px;
     padding: 4px 6px;
@@ -2379,6 +2400,7 @@
 ========================================= */
 .qbank-col-right { 
     background: #ffffff; 
+    color: #0f172a;
     display: flex; 
     flex-direction: column; 
     padding: 12px; 
@@ -2402,6 +2424,8 @@
     outline: none; 
     font-family: inherit; 
     box-sizing: border-box;
+    background: #ffffff;
+    color: #0f172a;
 }
 .qbank-exam-builder-form input:focus, 
 .qbank-exam-builder-form select:focus { border-color: #0284c7; }
@@ -2428,9 +2452,11 @@
     overflow-y: auto; 
     flex: 1; 
     background: #f1f5f9; 
+    color: #0f172a;
 }
 .saved-exam-item { 
     background: #ffffff; 
+    color: #0f172a;
     border: 1.5px solid #cbd5e1; 
     border-radius: 10px; 
     padding: 10px 12px; 
