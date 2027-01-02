@@ -1,0 +1,2168 @@
+// =========================================================
+// FILE: qbank-auto-gen-ai.js
+// ENGINE AI ĐỘC LẬP CHO TAB 2 (MA TRẬN PDF/WORD/PROMPT) & TAB 3 (ĐỀ MẪU TƯƠNG TỰ / AI THAY SỐ)
+// - 5 API KEY MỚI TINH ĐỘC LẬP HOÀN TOÀN (KHÔNG LIÊN QUAN 5 KEY CỦA AI STUDIO CŨ)
+// - 2 BỘ MẪU PROMPT ĐỘC LẬP RIÊNG CHO TAB 2 & TAB 3 + GỢI Ý CHI TIẾT + NÚT XÓA GỢI Ý
+// - MẶC ĐỊNH MODEL: gemini-4-hydrogen | THINKING: HIGH | FALLBACK: Hydrogen -> Helium -> 3.8 Flash
+// - NẠP LƯỜI JSZIP & PDF.JS CHỈ KHI UPLOAD FILE .DOCX / .PDF (0ms CHẬM TRANG CHỦ)
+// =========================================================
+
+(function initQbankAutoGenAiModule() {
+    if (typeof window === "undefined") return;
+
+    const LS_KEYS = "qb_autogen_5keys_v1";
+    const LS_MODEL = "qb_autogen_model_v1";
+    const LS_THINKING = "qb_autogen_thinking_v1";
+    const LS_PROMPTS_T2 = "qb_autogen_prompts_tab2_v1";
+    const LS_ACTIVE_P_T2 = "qb_autogen_active_prompt_tab2_v1";
+    const LS_PROMPTS_T3 = "qb_autogen_prompts_tab3_v1";
+    const LS_ACTIVE_P_T3 = "qb_autogen_active_prompt_tab3_v1";
+
+    const DEFAULT_MODEL_ID = "gemini-4-hydrogen";
+    const MODEL_FALLBACK_CHAIN = ["gemini-4-hydrogen", "gemini-helium", "gemini-3.8-flash"];
+
+    const DEFAULT_MODELS = [
+        { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen (gemini-4-hydrogen — Nhanh, Chuẩn mới)" },
+        { id: "gemini-helium", label: "Gemini Helium (gemini-helium — Dự phòng ổn định)" },
+        { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash (gemini-3.8-flash — Siêu nhanh)" },
+        { id: "gemini-4-neon", label: "Gemini 4 Neon (gemini-4-neon — Giải Toán khó mạnh)" },
+        { id: "gemini-4-carbon", label: "Gemini 4 Carbon (gemini-4-carbon — Suy luận sâu)" }
+    ];
+
+    const THINKING_OPTIONS = [
+        { id: "HIGH", label: "HIGH — Suy luận sâu (Khuyên dùng giải Toán chính xác)" },
+        { id: "XHIGH", label: "XHIGH — Suy luận tối đa (Hydrogen / Neon / Helium)" },
+        { id: "MEDIUM", label: "MEDIUM — Cân bằng tốc độ & độ chính xác" },
+        { id: "LOW", label: "LOW — Phản hồi nhanh" },
+        { id: "AUTO", label: "AUTO — Mặc định theo từng Model" }
+    ];
+
+    const TAB_HINTS = {
+        matrix: [
+            {
+                label: "📋 Gợi ý 1: Không cần file — Mô tả đề GK1/HK1 chi tiết",
+                text: "Tạo ma trận đề kiểm tra Toán 11 (tổng 22 câu, thời gian 90 phút) gồm:\n- Phần I (12 câu Trắc nghiệm 4 lựa chọn): Chương 1 (6 câu: 4 NB, 2 TH), Chương 2 (6 câu: 3 NB, 2 TH, 1 VD).\n- Phần II (4 câu Đúng/Sai): Mỗi chương 2 câu (mức Thông hiểu & Vận dụng).\n- Phần III (6 câu Trả lời ngắn): Trải đều các bài trọng tâm của Chương 1 và Chương 2 (mức Vận dụng & Vận dụng cao).\nƯu tiên lấy câu mới chưa xuất hiện trong các đề đã lưu."
+            },
+            {
+                label: "📎 Gợi ý 2: Đọc file Ma trận đính kèm (.docx/.pdf)",
+                text: "Hãy đọc chính xác toàn bộ bảng ma trận đặc tả trong file đính kèm, ánh xạ từng dòng kiến thức sang đúng thư mục bài học hiện có trong Ngân hàng câu hỏi, giữ đúng số lượng câu theo từng Phần (I, II, III, IV) và mức độ (NB, TH, VD, VDC)."
+            }
+        ],
+        sample: [
+            {
+                label: "🧬 Gợi ý 1: Có file Đề mẫu — Giữ cấu trúc, kho thiếu AI thay số",
+                text: "Phân tích toàn bộ đề mẫu đính kèm (giữ đúng số câu, thứ tự Phần I/II/III/IV và dạng toán từng câu). Với mỗi câu: ưu tiên tìm câu cùng dạng toán trong Ngân hàng câu hỏi; nếu kho chưa có thì AI tự sáng tác câu mới bằng cách thay đổi số liệu cho nghiệm đẹp, viết lời giải chi tiết từng bước bằng LaTeX và giải kiểm chứng lại kết quả cuối cùng."
+            },
+            {
+                label: "✍️ Gợi ý 2: Không cần file — Mô tả chi tiết các dạng toán cần sinh",
+                text: "Sinh bộ 15 câu Toán 11 theo cấu trúc:\n- Câu 1–6 (Phần I): Tìm tập xác định, tính chẵn lẻ, chu kỳ và giá trị lớn nhất/nhỏ nhất của hàm số lượng giác.\n- Câu 7–10 (Phần I): Giải phương trình lượng giác cơ bản và chứa tham số m.\n- Câu 11–12 (Phần II Đúng/Sai): Khảo sát nghiệm phương trình lượng giác trên đoạn [0; 2pi] và bài toán thực tế dao động điều hòa.\n- Câu 13–15 (Phần III Trả lời ngắn): Cấp số cộng, cấp số nhân và bài toán thực tế lãi kép / tăng trưởng.\nTìm trong Ngân hàng trước, dạng nào kho không có thì AI tự sáng tác câu mới kèm lời giải chi tiết."
+            }
+        ]
+    };
+
+    const DEFAULT_PROMPTS_TAB2 = [
+        {
+            id: "t2_p1",
+            name: "1. Đọc ma trận Word/PDF hoặc Mô tả -> Ánh xạ Ngân hàng",
+            isDefault: true,
+            content: "Hãy phân tích bảng ma trận (hoặc yêu cầu mô tả của giáo viên) và ánh xạ chính xác từng dòng sang ID thư mục (folderId) tương ứng trong cây thư mục Ngân hàng câu hỏi. Trả về đúng cấu trúc JSON để hệ thống kiểm duyệt đủ/thiếu trước khi bốc đề."
+        },
+        {
+            id: "t2_p2",
+            name: "2. Ưu tiên chia đều câu qua các bài trong cùng chương",
+            isDefault: true,
+            content: "Phân tích yêu cầu đề thi và chia đều số lượng câu qua tất cả các bài học trong chương được chỉ định. Nếu ma trận ghi gộp cả chương thì ưu tiên chọn những bài trọng tâm có nhiều câu trong kho."
+        }
+    ];
+
+    const DEFAULT_PROMPTS_TAB3 = [
+        {
+            id: "t3_p1",
+            name: "1. Tương tự đề mẫu (Kho trước, thiếu thì AI thay số + giải chi tiết)",
+            isDefault: true,
+            content: "Với mỗi câu hỏi trong đề mẫu (hoặc mô tả), hãy chọn câu tương đồng nhất về dạng toán trong danh sách ứng viên từ Ngân hàng. Nếu không có câu cùng dạng, hãy tự sáng tác câu thay số liệu sao cho tính toán ra số đẹp, rõ ràng và trình bày lời giải chi tiết từng bước bằng LaTeX."
+        },
+        {
+            id: "t3_p2",
+            name: "2. Sáng tác mới toàn bộ theo hướng thay số (Nghiệm đẹp)",
+            isDefault: true,
+            content: "Dựa vào đề mẫu / mô tả, hãy sáng tác phiên bản mới hoàn toàn bằng cách thay đổi số liệu, hàm số hoặc bối cảnh thực tế nhưng giữ nguyên độ khó và chuẩn kiến thức. Mọi câu đều phải tự giải kiểm tra lại đáp án chính xác 100%."
+        }
+    ];
+
+    const aiGenState = {
+        keysVisible: false,
+        availableModels: [...DEFAULT_MODELS],
+        isBusy: false,
+        // Tab 2 state
+        tab2File: null,
+        tab2FileText: "",
+        tab2PromptEdit: false,
+        tab2ShowHint: false,
+        tab2PlanMeta: null,   // { examTitle, grade }
+        tab2Rows: [],         // [{ rowId, folderId, folderName, part, level, needCount, topicHint, relaxLevel, expandChapter, aiFilledQuestions: [] }]
+        // Tab 3 state
+        tab3File: null,
+        tab3FileText: "",
+        tab3DocxMediaList: [],
+        tab3DocxMediaBuckets: [],
+        tab3PromptEdit: false,
+        tab3ShowHint: false,
+        tab3ForceAiMode: false,
+        tab3ImageStrategy: "keep_original", // "keep_original" | "new_image_desc"
+        tab3Results: []       // [{ idx, sampleTitle, sampleText, part, level, matchedFolderId, sourceType: "bank"|"ai", bankQId, aiQuestion, hasImage, statusMsg }]
+    };
+
+    let _libLoadingPromises = { jszip: null, pdfjs: null };
+
+    function escH(s) {
+        return (typeof escapeQbankHtml === "function")
+            ? escapeQbankHtml(s)
+            : String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+    function escA(s) {
+        return (typeof escapeQbankAttr === "function")
+            ? escapeQbankAttr(s)
+            : String(s ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#39;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+    function safeJs(s) {
+        return (typeof safeQbankJsArg === "function")
+            ? safeQbankJsArg(s)
+            : String(s ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+    }
+
+    // =========================================================================
+    // 1. QUẢN LÝ 5 API KEY ĐỘC LẬP MỚI TINH + MODEL + THINKING + PROMPT RIÊNG
+    // =========================================================================
+    function getSaved5Keys() {
+        try {
+            const raw = localStorage.getItem(LS_KEYS);
+            if (raw) {
+                const arr = JSON.parse(raw);
+                if (Array.isArray(arr)) return [0, 1, 2, 3, 4].map(i => String(arr[i] || "").trim());
+            }
+        } catch (e) {}
+        return ["", "", "", "", ""];
+    }
+
+    function save5Keys(arr) {
+        const clean = [0, 1, 2, 3, 4].map(i => String((arr && arr[i]) || "").trim());
+        try { localStorage.setItem(LS_KEYS, JSON.stringify(clean)); } catch (e) {}
+        return clean;
+    }
+
+    function getActive5Keys() {
+        const keys = getSaved5Keys();
+        const out = [];
+        const seen = new Set();
+        keys.forEach((k, idx) => {
+            if (k && !seen.has(k)) {
+                seen.add(k);
+                out.push({ slotIdx: idx, label: `Key ${idx + 1}`, key: k });
+            }
+        });
+        return out;
+    }
+
+    function getSavedModelId() {
+        try { return localStorage.getItem(LS_MODEL) || DEFAULT_MODEL_ID; } catch (e) { return DEFAULT_MODEL_ID; }
+    }
+    function saveModelId(m) {
+        try { localStorage.setItem(LS_MODEL, String(m || DEFAULT_MODEL_ID).trim()); } catch (e) {}
+    }
+
+    function getSavedThinking() {
+        try { return localStorage.getItem(LS_THINKING) || "HIGH"; } catch (e) { return "HIGH"; }
+    }
+    function saveThinking(lvl) {
+        try { localStorage.setItem(LS_THINKING, String(lvl || "HIGH").toUpperCase()); } catch (e) {}
+    }
+
+    function normalizeThinkingForModel(modelId, rawLevel) {
+        const m = String(modelId || "").toLowerCase();
+        const lvl = String(rawLevel || "HIGH").trim().toUpperCase();
+        if (!lvl || lvl === "AUTO") return null;
+        if (/gemini-2\.|gemini-1\.|gemma/i.test(m)) return null;
+        if (/carbon|argon/i.test(m)) return ["LOW", "MEDIUM", "HIGH"].includes(lvl) ? lvl : "HIGH";
+        if (/hydrogen|neon/i.test(m)) return ["LOW", "MEDIUM", "HIGH", "XHIGH"].includes(lvl) ? lvl : "HIGH";
+        if (/helium/i.test(m)) return ["MINIMAL", "LOW", "MEDIUM", "HIGH", "XHIGH"].includes(lvl) ? lvl : "HIGH";
+        return ["LOW", "MEDIUM", "HIGH"].includes(lvl) ? lvl : "HIGH";
+    }
+
+    function getPromptStorageKeys(tabKey) {
+        return tabKey === "matrix"
+            ? { libKey: LS_PROMPTS_T2, actKey: LS_ACTIVE_P_T2, defaults: DEFAULT_PROMPTS_TAB2 }
+            : { libKey: LS_PROMPTS_T3, actKey: LS_ACTIVE_P_T3, defaults: DEFAULT_PROMPTS_TAB3 };
+    }
+
+    function getPromptLibForTab(tabKey) {
+        const cfg = getPromptStorageKeys(tabKey);
+        try {
+            const raw = localStorage.getItem(cfg.libKey);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+            }
+        } catch (e) {}
+        return cfg.defaults.map(x => ({ ...x }));
+    }
+
+    function savePromptLibForTab(tabKey, list) {
+        const cfg = getPromptStorageKeys(tabKey);
+        try { localStorage.setItem(cfg.libKey, JSON.stringify(list || [])); } catch (e) {}
+    }
+
+    function getActivePromptIdForTab(tabKey) {
+        const cfg = getPromptStorageKeys(tabKey);
+        try { return localStorage.getItem(cfg.actKey) || cfg.defaults[0].id; } catch (e) { return cfg.defaults[0].id; }
+    }
+
+    function setActivePromptIdForTab(tabKey, id) {
+        const cfg = getPromptStorageKeys(tabKey);
+        try { localStorage.setItem(cfg.actKey, String(id || "")); } catch (e) {}
+    }
+
+    // =========================================================================
+    // 2. NẠP LƯỜI THƯ VIỆN ĐỌC .DOCX (JSZIP) & .PDF (PDF.JS) + BÓC XML/ẢNH
+    // =========================================================================
+    function loadScriptOnce(url) {
+        return new Promise((resolve, reject) => {
+            const s = document.createElement("script");
+            s.src = url;
+            s.onload = resolve;
+            s.onerror = () => reject(new Error(`Không tải được thư viện: ${url}`));
+            document.head.appendChild(s);
+        });
+    }
+
+    async function ensureDocLibrariesLoaded({ needZip = false, needPdf = false } = {}) {
+        if (needZip && typeof window.JSZip === "undefined") {
+            if (!_libLoadingPromises.jszip) {
+                _libLoadingPromises.jszip = loadScriptOnce("https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js")
+                    .catch(err => { _libLoadingPromises.jszip = null; throw err; });
+            }
+            await _libLoadingPromises.jszip;
+        }
+        if (needPdf && typeof window.pdfjsLib === "undefined") {
+            if (!_libLoadingPromises.pdfjs) {
+                _libLoadingPromises.pdfjs = loadScriptOnce("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js")
+                    .then(() => {
+                        if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
+                            window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+                        }
+                    })
+                    .catch(err => { _libLoadingPromises.pdfjs = null; throw err; });
+            }
+            await _libLoadingPromises.pdfjs;
+        }
+    }
+
+    function arrayBufferToBase64(buffer) {
+        const bytes = new Uint8Array(buffer);
+        const chunk = 0x8000;
+        let binary = "";
+        for (let i = 0; i < bytes.length; i += chunk) {
+            binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+        }
+        return btoa(binary);
+    }
+
+    function getDirectChild(el, localName) {
+        if (!el || !el.childNodes) return null;
+        for (let i = 0; i < el.childNodes.length; i++) {
+            const c = el.childNodes[i];
+            if (c.nodeType === 1 && c.localName === localName) return c;
+        }
+        return null;
+    }
+
+    function getDirectChildren(el, localName) {
+        const res = [];
+        if (!el || !el.childNodes) return res;
+        for (let i = 0; i < el.childNodes.length; i++) {
+            const c = el.childNodes[i];
+            if (c.nodeType === 1 && c.localName === localName) res.push(c);
+        }
+        return res;
+    }
+
+    function getOmmlAttr(pr, name) {
+        const ch = getDirectChild(pr, name);
+        return ch ? (ch.getAttribute("m:val") || ch.getAttribute("w:val") || ch.getAttribute("val") || "") : "";
+    }
+
+    function ommlToLatex(node) {
+        if (!node) return "";
+        if (node.nodeType === 3) return node.nodeValue || "";
+        if (node.nodeType !== 1) return "";
+        const ln = node.localName;
+        if (["oMathPara", "oMath", "e", "num", "den", "sup", "sub", "deg", "lim", "fName"].includes(ln)) {
+            let s = ""; for (let i = 0; i < node.childNodes.length; i++) s += ommlToLatex(node.childNodes[i]); return s;
+        }
+        if (ln === "r") {
+            const ts = node.getElementsByTagNameNS("*", "t");
+            let s = ""; for (let i = 0; i < ts.length; i++) s += ts[i].textContent || ""; return s;
+        }
+        if (ln === "f") return `\\frac{${ommlToLatex(getDirectChild(node, "num")).trim()}}{${ommlToLatex(getDirectChild(node, "den")).trim()}}`;
+        if (ln === "rad") {
+            const d = ommlToLatex(getDirectChild(node, "deg")).trim(), e = ommlToLatex(getDirectChild(node, "e")).trim();
+            return d ? `\\sqrt[${d}]{${e}}` : `\\sqrt{${e}}`;
+        }
+        if (ln === "sSup") return `${ommlToLatex(getDirectChild(node, "e")).trim()}^{${ommlToLatex(getDirectChild(node, "sup")).trim()}}`;
+        if (ln === "sSub") return `${ommlToLatex(getDirectChild(node, "e")).trim()}_{${ommlToLatex(getDirectChild(node, "sub")).trim()}}`;
+        if (ln === "sSubSup") return `${ommlToLatex(getDirectChild(node, "e")).trim()}_{${ommlToLatex(getDirectChild(node, "sub")).trim()}}^{${ommlToLatex(getDirectChild(node, "sup")).trim()}}`;
+        if (ln === "d") {
+            const pr = getDirectChild(node, "dPr"), beg = getOmmlAttr(pr, "begChr") || "(", end = getOmmlAttr(pr, "endChr") || ")";
+            const eNodes = getDirectChildren(node, "e");
+            if (eNodes.length === 1 && getDirectChild(eNodes[0], "eqArr") && beg === "{") {
+                const rows = getDirectChildren(getDirectChild(eNodes[0], "eqArr"), "e").map(r => ommlToLatex(r).trim());
+                return `\\begin{cases} ${rows.join(" \\\\ ")} \\end{cases}`;
+            }
+            return `\\left${beg === "{" ? "\\{" : beg}${eNodes.map(e => ommlToLatex(e).trim()).join(", ")}\\right${end === "}" ? "\\}" : (end || ".")}`;
+        }
+        let s = ""; for (let i = 0; i < node.childNodes.length; i++) s += ommlToLatex(node.childNodes[i]); return s;
+    }
+
+    async function extractDocxTextAndMedia(file, includeImages = false) {
+        await ensureDocLibrariesLoaded({ needZip: true });
+        const zip = await window.JSZip.loadAsync(await file.arrayBuffer());
+        const xmlFile = zip.file("word/document.xml");
+        if (!xmlFile) throw new Error(`File "${file.name}" không phải .docx hợp lệ.`);
+
+        const docXml = new DOMParser().parseFromString(await xmlFile.async("string"), "application/xml");
+        const relsStr = zip.file("word/_rels/document.xml.rels") ? await zip.file("word/_rels/document.xml.rels").async("string") : "";
+        const relsMap = {};
+        if (relsStr) {
+            const relsXml = new DOMParser().parseFromString(relsStr, "application/xml");
+            const relNodes = relsXml.getElementsByTagName("Relationship");
+            for (let i = 0; i < relNodes.length; i++) {
+                const id = relNodes[i].getAttribute("Id"), target = relNodes[i].getAttribute("Target");
+                if (id && target) relsMap[id] = target.replace(/^\/+/, "");
+            }
+        }
+
+        const mediaMap = {};
+        const mediaList = [];
+        if (includeImages) {
+            const sortedPaths = Object.keys(zip.files).sort();
+            for (const path of sortedPaths) {
+                if (/^word\/media\//i.test(path)) {
+                    const ext = (path.split(".").pop() || "").toLowerCase();
+                    if (["png", "jpg", "jpeg", "gif", "webp", "bmp"].includes(ext)) {
+                        const b64 = await zip.file(path).async("base64");
+                        const mime = (ext === "jpg" || ext === "jpeg") ? "image/jpeg" : `image/${ext}`;
+                        const idx = mediaList.length + 1;
+                        const item = {
+                            index: idx,
+                            path,
+                            filename: path.split("/").pop(),
+                            mime,
+                            base64: b64,
+                            dataUrl: `data:${mime};base64,${b64}`
+                        };
+                        mediaMap[path] = item;
+                        mediaList.push(item);
+                    }
+                }
+            }
+        }
+
+        const body = docXml.getElementsByTagNameNS("*", "body")[0];
+        const lines = [];
+        const walkP = (p) => {
+            let txt = "";
+            const rec = (n) => {
+                if (!n || n.nodeType !== 1) return;
+                const ln = n.localName;
+                if (ln === "oMathPara" || ln === "oMath") { txt += `$${ommlToLatex(n).trim()}$`; return; }
+                if (includeImages && (ln === "drawing" || ln === "pict")) {
+                    const blips = n.getElementsByTagNameNS("*", "blip");
+                    const imgDatas = n.getElementsByTagNameNS("*", "imagedata");
+                    const ids = [];
+                    for (let i = 0; i < blips.length; i++) ids.push(blips[i].getAttribute("r:embed") || blips[i].getAttribute("embed"));
+                    for (let i = 0; i < imgDatas.length; i++) ids.push(imgDatas[i].getAttribute("r:id") || imgDatas[i].getAttribute("id"));
+                    ids.filter(Boolean).forEach(rId => {
+                        const target = relsMap[rId];
+                        if (!target) return;
+                        const fullPath = target.startsWith("word/") ? target : `word/${target}`;
+                        const m = mediaMap[fullPath];
+                        if (m) txt += ` [ẢNH_WORD_${m.index}] `;
+                    });
+                    return;
+                }
+                if (ln === "t") { txt += n.textContent || ""; return; }
+                if (ln === "tab") { txt += " "; return; }
+                if (ln === "br") { txt += "\n"; return; }
+                for (let i = 0; i < n.childNodes.length; i++) rec(n.childNodes[i]);
+            };
+            rec(p);
+            return txt.trim();
+        };
+
+        if (body) {
+            for (let i = 0; i < body.childNodes.length; i++) {
+                const ch = body.childNodes[i];
+                if (ch.nodeType !== 1) continue;
+                if (ch.localName === "p") {
+                    const l = walkP(ch);
+                    if (l) lines.push(l);
+                } else if (ch.localName === "tbl") {
+                    getDirectChildren(ch, "tr").forEach(tr => {
+                        const row = getDirectChildren(tr, "tc").map(tc => getDirectChildren(tc, "p").map(walkP).filter(Boolean).join(" ")).join(" | ");
+                        if (row.trim()) lines.push("| " + row + " |");
+                    });
+                }
+            }
+        }
+
+        return { text: lines.join("\n").trim(), mediaList };
+    }
+
+    async function extractPdfTextPreview(file, maxPages = 35) {
+        try {
+            await ensureDocLibrariesLoaded({ needPdf: true });
+            const doc = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+            const total = Math.min(doc.numPages || 0, maxPages);
+            const pagesText = [];
+            for (let p = 1; p <= total; p++) {
+                const page = await doc.getPage(p);
+                const tc = await page.getTextContent();
+                const items = (tc && Array.isArray(tc.items)) ? tc.items : [];
+                let line = "";
+                let prevY = null;
+                items.forEach(it => {
+                    const y = it.transform ? it.transform[5] : 0;
+                    if (prevY !== null && Math.abs(y - prevY) > 6) line += "\n";
+                    line += (it.str || "") + " ";
+                    prevY = y;
+                });
+                if (line.trim()) pagesText.push(`--- TRANG ${p} ---\n${line.trim()}`);
+            }
+            return { text: pagesText.join("\n\n"), numPages: doc.numPages || total };
+        } catch (e) {
+            return { text: "", numPages: 0 };
+        }
+    }
+
+    // =========================================================================
+    // 3. GỌI GEMINI API (SSE STREAM + RETRY + FALLBACK + VÁ JSON LATEX)
+    // =========================================================================
+    function repairJsonBackslashes(str) {
+        const s = String(str || "");
+        let out = "";
+        let inString = false;
+        const latexCmdRe = /^(?:frac|forall|fbox|flat|frown|text|textcolor|textstyle|textbf|textit|textrm|therefore|thickapprox|times|tan|theta|tau|tfrac|tilde|triangle|triangleq|to(?![a-z])|top(?![a-z])|right|rightarrow|Rightarrow|rho|rfloor|rceil|rangle|rm(?![a-z])|beta|begin|binom|boxed|bmatrix|bmod|bold|boldsymbol|bullet|big|bigcap|bigcup|bar(?![a-z])|bot(?![a-z])|because|backslash|neq|notin|nabla|newline|ne(?![a-z])|ni(?![a-z])|not(?![a-z])|nu(?![a-z]))/;
+
+        for (let i = 0; i < s.length; i++) {
+            const ch = s[i];
+            if (!inString) {
+                if (ch === '"') inString = true;
+                out += ch;
+                continue;
+            }
+            if (ch === '"') {
+                inString = false;
+                out += '"';
+                continue;
+            }
+            if (ch === "\\") {
+                const next = s[i + 1];
+                if (next === undefined) { out += "\\\\"; continue; }
+                if (next === '"' || next === "\\" || next === "/") { out += "\\" + next; i++; continue; }
+                if (next === "u" && /^[0-9a-fA-F]{4}$/.test(s.slice(i + 2, i + 6))) {
+                    out += s.slice(i, i + 6); i += 5; continue;
+                }
+                if (next === "f" || next === "t" || next === "r" || next === "b" || next === "n") {
+                    if (latexCmdRe.test(s.slice(i + 1, i + 20))) out += "\\\\";
+                    else { out += "\\" + next; i++; }
+                    continue;
+                }
+                out += "\\\\";
+                continue;
+            }
+            const code = ch.charCodeAt(0);
+            if (code < 0x20) {
+                out += (ch === "\n" ? "\\n" : (ch === "\r" ? "\\r" : (ch === "\t" ? "\\t" : " ")));
+                continue;
+            }
+            out += ch;
+        }
+        return out;
+    }
+
+    function parseAiJsonRobust(rawText) {
+        let txt = String(rawText || "").replace(/^\uFEFF/, "").trim();
+        const fence = txt.match(/```(?:json|javascript|js)?\s*([\s\S]*?)```/i);
+        if (fence) txt = fence[1].trim();
+        else txt = txt.replace(/^```(?:json|javascript|js)?\s*/i, "").replace(/```\s*$/, "").trim();
+
+        const firstBrace = txt.indexOf("{");
+        const firstArr = txt.indexOf("[");
+        let start = firstBrace;
+        let end = txt.lastIndexOf("}");
+        if (firstArr !== -1 && (firstBrace === -1 || firstArr < firstBrace)) {
+            start = firstArr;
+            end = txt.lastIndexOf("]");
+        }
+        if (start === -1 || end <= start) throw new Error("AI không trả về đối tượng JSON hợp lệ.");
+        const body = txt.slice(start, end + 1);
+
+        try { return JSON.parse(body); } catch (e1) {
+            const noTrailing = body.replace(/,\s*([}\]])/g, "$1");
+            try { return JSON.parse(noTrailing); } catch (e2) {
+                const fixed = repairJsonBackslashes(noTrailing);
+                try { return JSON.parse(fixed); } catch (e3) {
+                    return new Function("return (\n" + fixed + "\n);")();
+                }
+            }
+        }
+    }
+
+    async function callGeminiSingleRequest(apiKey, modelId, thinkingLevel, parts, maxTokens = 32768) {
+        const cleanModel = String(modelId || DEFAULT_MODEL_ID).replace(/^models\//, "");
+        const resolvedThink = normalizeThinkingForModel(cleanModel, thinkingLevel);
+        const generationConfig = { temperature: 0.2, maxOutputTokens: maxTokens };
+        if (resolvedThink) generationConfig.thinkingConfig = { thinkingLevel: resolvedThink };
+
+        const payload = JSON.stringify({ contents: [{ role: "user", parts }], generationConfig });
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:streamGenerateContent?alt=sse`;
+        const res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+            body: payload
+        });
+
+        if (!res.ok) {
+            const errTxt = await res.text().catch(() => "");
+            let data = null; try { data = JSON.parse(errTxt); } catch (e) {}
+            const err = new Error((data && data.error && data.error.message) || `Lỗi Gemini HTTP ${res.status}`);
+            err.httpStatus = res.status;
+            throw err;
+        }
+
+        if (!res.body || typeof res.body.getReader !== "function") {
+            const fbUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent`;
+            const fbRes = await fetch(fbUrl, {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+                body: payload
+            });
+            const fbData = await fbRes.json().catch(() => null);
+            if (!fbRes.ok) throw new Error((fbData && fbData.error && fbData.error.message) || `HTTP ${fbRes.status}`);
+            const cand = fbData && fbData.candidates && fbData.candidates[0];
+            const out = cand && cand.content && Array.isArray(cand.content.parts)
+                ? cand.content.parts.filter(p => !p.thought).map(p => p.text || "").join("\n") : "";
+            if (!out) throw new Error("AI trả về rỗng.");
+            return out;
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder("utf-8");
+        let buf = "";
+        let outText = "";
+
+        while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buf += decoder.decode(value, { stream: true });
+            const lines = buf.split(/\r?\n/);
+            buf = lines.pop() || "";
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i].trim();
+                if (!line.startsWith("data:")) continue;
+                const js = line.slice(5).trim();
+                if (!js || js === "[DONE]") continue;
+                let chunk = null;
+                try { chunk = JSON.parse(js); } catch (e) { continue; }
+                if (chunk && chunk.error && chunk.error.message) {
+                    const err = new Error(chunk.error.message);
+                    err.httpStatus = chunk.error.code || 503;
+                    throw err;
+                }
+                const cand = chunk && chunk.candidates && chunk.candidates[0];
+                const cParts = cand && cand.content && Array.isArray(cand.content.parts) ? cand.content.parts : [];
+                for (let j = 0; j < cParts.length; j++) {
+                    if (cParts[j] && cParts[j].text && cParts[j].thought !== true) outText += cParts[j].text;
+                }
+            }
+        }
+        if (!outText) throw new Error("AI không trả về dữ liệu văn bản.");
+        return outText;
+    }
+
+    async function callGeminiWithRetryAndFallback({ keys, primaryModel, thinkingLevel, parts, maxTokens = 32768, preferredKeyIdx = 0, onStatus = null }) {
+        const activeKeys = (keys && keys.length) ? keys : getActive5Keys();
+        if (!activeKeys.length) throw new Error("Vui lòng nhập ít nhất 1 API Key mới ở khung Cấu hình API Key!");
+
+        const modelsToTry = Array.from(new Set([primaryModel || getSavedModelId(), ...MODEL_FALLBACK_CHAIN].filter(Boolean)));
+        let lastErr = null;
+
+        for (let mIdx = 0; mIdx < modelsToTry.length; mIdx++) {
+            const model = modelsToTry[mIdx];
+            for (let kOffset = 0; kOffset < activeKeys.length; kOffset++) {
+                const keyObj = activeKeys[(preferredKeyIdx + kOffset) % activeKeys.length];
+                for (let attempt = 0; attempt < 2; attempt++) {
+                    try {
+                        if (typeof onStatus === "function") {
+                            onStatus(`🤖 Đang gọi ${model} (${keyObj.label})...`);
+                        }
+                        return await callGeminiSingleRequest(keyObj.key, model, thinkingLevel, parts, maxTokens);
+                    } catch (err) {
+                        lastErr = err;
+                        const msg = String(err.message || "").toLowerCase();
+                        const isFatalKey = (err.httpStatus === 401 || err.httpStatus === 403 || /api key not valid|api_key_invalid/i.test(msg));
+                        if (isFatalKey) break; // thử Key kế tiếp
+                        if (attempt === 0) {
+                            await new Promise(r => setTimeout(r, 2500));
+                        }
+                    }
+                }
+            }
+        }
+        throw lastErr || new Error("Tất cả API Key hoặc Model đều đang quá tải!");
+    }
+
+    async function buildPartsWithOptionalFile(promptText, fileObj, extractedText, mediaList = []) {
+        const parts = [{ text: promptText }];
+        if (fileObj) {
+            if (/\.pdf$/i.test(fileObj.name) && fileObj.size <= 14 * 1024 * 1024) {
+                const b64 = arrayBufferToBase64(await fileObj.arrayBuffer());
+                parts.push({ text: `\n--- FILE PDF ĐÍNH KÈM: ${fileObj.name} ---` });
+                parts.push({ inline_data: { mime_type: "application/pdf", data: b64 } });
+                if (extractedText) {
+                    parts.push({ text: `\n--- VĂN BẢN TRÍCH XUẤT BỔ TRỢ TỪ PDF ---\n${extractedText.slice(0, 28000)}` });
+                }
+            } else if (extractedText) {
+                parts.push({ text: `\n--- NỘI DUNG FILE ĐÍNH KÈM (${fileObj.name}) ---\n${extractedText.slice(0, 48000)}` });
+                if (Array.isArray(mediaList) && mediaList.length > 0 && mediaList.length <= 18) {
+                    for (let i = 0; i < mediaList.length; i++) {
+                        const m = mediaList[i];
+                        parts.push({ text: `Hình đính kèm [ẢNH_WORD_${m.index}]:` });
+                        parts.push({ inline_data: { mime_type: m.mime, data: m.base64 } });
+                    }
+                }
+            }
+        }
+        return parts;
+    }
+
+    // =========================================================================
+    // 4. GIAO DIỆN CHUNG CHO 5 API KEY ĐỘC LẬP & PROMPT ĐỘC LẬP (TAB 2 & TAB 3)
+    // =========================================================================
+    function build5KeysSectionHtml() {
+        const keys = getSaved5Keys();
+        const activeCnt = keys.filter(Boolean).length;
+        const curModel = getSavedModelId();
+        const curThink = getSavedThinking();
+
+        const modelsList = [...aiGenState.availableModels];
+        if (curModel && !modelsList.some(m => m.id === curModel)) {
+            modelsList.unshift({ id: curModel, label: `${curModel} (Đang lưu)` });
+        }
+
+        const keyRowsHtml = [0, 1, 2, 3, 4].map(i => {
+            const val = keys[i] || "";
+            return `
+                <div class="qb-ai-key-row ${val ? "is-filled" : ""}" id="qb-ai-key-row-${i}">
+                    <span class="qb-ai-key-tag">Key ${i + 1}</span>
+                    <input type="${aiGenState.keysVisible ? "text" : "password"}" id="qb-ai-key-inp-${i}" class="qb-ai-key-input"
+                        value="${escA(val)}"
+                        placeholder="${i === 0 ? "Dán Gemini API Key #1 mới tinh (độc lập với AI Studio cũ)..." : `API Key #${i + 1} (có thể để trống)...`}"
+                        oninput="onAgAiKeyInput(${i})">
+                    <span class="qb-ai-key-pill ${val ? "ok" : ""}" id="qb-ai-key-pill-${i}">${val ? "Đã nhập" : "Trống"}</span>
+                    <button type="button" class="qb-ai-mini-icon-btn" id="qb-ai-key-vis-${i}" onclick="toggleAgSingleKeyVis(${i})" title="Hiện / Ẩn Key #${i + 1}">${aiGenState.keysVisible ? "🙈" : "👁️"}</button>
+                    <button type="button" class="qb-ai-mini-icon-btn" onclick="testAgSingleKey(${i})" title="Test riêng Key #${i + 1}">🧪</button>
+                </div>
+            `;
+        }).join("");
+
+        return `
+            <div class="qb-ai-card">
+                <div class="qb-ai-card-head" onclick="toggleAgKeysDrawer()" style="cursor:pointer;">
+                    <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+                        <span>🔑</span>
+                        <b>Cấu hình 5 API Key riêng biệt (Độc lập hoàn toàn với AI Studio cũ)</b>
+                        <span class="qb-ai-count-pill" id="qb-ai-key-count-pill">${activeCnt}/5 Key sẵn sàng • ${escH(curModel)} • ${escH(curThink)}</span>
+                    </div>
+                    <span id="qb-ai-keys-caret" style="font-size:11px; color:#5b21b6; font-weight:900;">▲ Thu gọn</span>
+                </div>
+                <div id="qb-ai-keys-body" style="display:flex; flex-direction:column; gap:7px; margin-top:8px;">
+                    <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                        <button type="button" class="qb-autogen-mini-btn" id="qb-ai-btn-vis-all" onclick="toggleAgAllKeysVis()">${aiGenState.keysVisible ? "🙈 Ẩn tất cả" : "👁️ Hiện tất cả"}</button>
+                        <button type="button" class="qb-autogen-mini-btn" style="background:#dcfce7; color:#15803d; border-color:#86efac;" onclick="saveAgAll5Keys()">💾 Lưu 5 Key</button>
+                        <button type="button" class="qb-autogen-mini-btn is-active" onclick="scanModelsAndTestAllAgKeys()">🔄 Quét Model &amp; Test tất cả</button>
+                        <span id="qb-ai-keys-status" style="font-size:11px; font-weight:700; color:#475569; margin-left:4px;"></span>
+                    </div>
+                    <div class="qb-ai-keys-grid">${keyRowsHtml}</div>
+                    <div class="qb-autogen-row" style="margin-top:2px;">
+                        <div class="qb-autogen-field" style="flex:1.3;">
+                            <label>🤖 Model mặc định (Ưu tiên Hydrogen → Helium → 3.8 Flash):</label>
+                            <select id="qb-ai-model-sel" onchange="onAgModelSelectChange(this.value)">
+                                ${modelsList.map(m => `<option value="${escA(m.id)}" ${m.id === curModel ? "selected" : ""}>${escH(m.label || m.id)}</option>`).join("")}
+                            </select>
+                        </div>
+                        <div class="qb-autogen-field" style="flex:0.8; min-width:150px;">
+                            <label>Hoặc gõ ID Model:</label>
+                            <input type="text" id="qb-ai-model-custom" placeholder="VD: gemini-4-hydrogen" onchange="onAgCustomModelChange(this.value)">
+                        </div>
+                        <div class="qb-autogen-field" style="flex:1;">
+                            <label>🧠 Thinking level:</label>
+                            <select id="qb-ai-thinking-sel" onchange="onAgThinkingChange(this.value)">
+                                ${THINKING_OPTIONS.map(t => `<option value="${escA(t.id)}" ${t.id === curThink ? "selected" : ""}>${escH(t.label)}</option>`).join("")}
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    function buildPromptSectionHtml(tabKey) {
+        const prefix = tabKey === "matrix" ? "t2" : "t3";
+        const lib = getPromptLibForTab(tabKey);
+        const activeId = getActivePromptIdForTab(tabKey);
+        const picked = lib.find(p => p.id === activeId) || lib[0];
+        const isEditable = tabKey === "matrix" ? aiGenState.tab2PromptEdit : aiGenState.tab3PromptEdit;
+        const hints = TAB_HINTS[tabKey] || [];
+        const showHints = tabKey === "matrix" ? aiGenState.tab2ShowHint : aiGenState.tab3ShowHint;
+
+        const hintItemsHtml = hints.map((h, i) => `
+            <div class="qb-ai-hint-item" onclick="applyAgPromptHint('${tabKey}', ${i})" title="Nhấp để điền gợi ý chi tiết này vào ô Prompt">
+                <div class="qb-ai-hint-title">${escH(h.label)} <span style="color:#0284c7;">(👆 Bấm để điền rõ lên ô)</span></div>
+                <div class="qb-ai-hint-preview">${escH(h.text)}</div>
+            </div>
+        `).join("");
+
+        return `
+            <div class="qb-ai-card">
+                <div class="qb-ai-card-head">
+                    <span>📜 <b>Lệnh Prompt &amp; Mô tả riêng cho ${tabKey === "matrix" ? "Tab 2 (Ma trận)" : "Tab 3 (Đề mẫu)"}</b> <small style="color:#64748b;">(Độc lập hoàn toàn với AI Studio cũ)</small></span>
+                    <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                        <label class="qb-autogen-mini-btn is-purple" title="Upload file Word (.docx) chứa nội dung Prompt">
+                            📘 Upload Word <input type="file" accept=".docx" hidden onchange="handleAgUploadPromptDocx('${tabKey}', this)">
+                        </label>
+                        <button type="button" class="qb-autogen-mini-btn" id="qb-ai-${prefix}-edit-btn" onclick="toggleAgPromptEdit('${tabKey}')">${isEditable ? "🔓 Đang sửa" : "✏️ Sửa"}</button>
+                        <button type="button" class="qb-autogen-mini-btn" style="background:#dcfce7; color:#15803d; border-color:#86efac;" onclick="saveAgPrompt('${tabKey}', false)">💾 Lưu</button>
+                        <button type="button" class="qb-autogen-mini-btn" onclick="saveAgPrompt('${tabKey}', true)">➕ Lưu mới</button>
+                        <button type="button" class="qb-autogen-mini-btn is-danger" onclick="deleteAgPrompt('${tabKey}')" title="Xóa mẫu đang chọn">🗑️</button>
+                    </div>
+                </div>
+
+                <div class="qb-autogen-row" style="margin-top:6px;">
+                    <select id="qb-ai-${prefix}-prompt-sel" class="qb-ai-sel" style="flex:1.2;" onchange="onAgPromptSelected('${tabKey}', this.value)">
+                        ${lib.map(p => `<option value="${escA(p.id)}" ${p.id === picked.id ? "selected" : ""}>${escH(p.name)}</option>`).join("")}
+                    </select>
+                    <input type="text" id="qb-ai-${prefix}-prompt-name" class="qb-ai-inp" style="flex:0.8; max-width:240px;" value="${escA(picked ? picked.name : "")}" placeholder="Tên mẫu Prompt...">
+                </div>
+
+                <div class="qb-ai-hint-bar">
+                    <button type="button" class="qb-autogen-mini-btn is-purple" onclick="toggleAgHintBox('${tabKey}')">
+                        ${showHints ? "▲ Ẩn gợi ý mẫu Prompt chi tiết" : "💡 Xem gợi ý mẫu Prompt chi tiết (Bấm để chèn)"}
+                    </button>
+                    <button type="button" class="qb-autogen-mini-btn is-danger" onclick="clearAgPromptAndHints('${tabKey}')" title="Xóa sạch nội dung đang viết / gợi ý trong ô Prompt và Ghi chú">
+                        🧹 Xóa gợi ý / Xóa trắng
+                    </button>
+                    <span style="font-size:10.5px; color:#64748b; font-weight:700;">✨ Nếu KHÔNG upload file, AI sẽ thực hiện 100% theo mô tả trong 2 ô dưới đây!</span>
+                </div>
+
+                <div class="qb-ai-hints-box ${showHints ? "show" : ""}" id="qb-ai-${prefix}-hints-box">
+                    ${hintItemsHtml}
+                </div>
+
+                <textarea id="qb-ai-${prefix}-prompt-ta" class="qb-ai-textarea" ${isEditable ? "" : "readonly"}
+                    placeholder="${escA(hints[0] ? hints[0].text : "Nhập nội dung Prompt hoặc mô tả chi tiết yêu cầu đề thi tại đây...")}">${escH(picked ? picked.content : "")}</textarea>
+
+                <div>
+                    <label style="display:block; font-size:11px; font-weight:800; color:#475569; margin-bottom:3px;">
+                        ➕ Yêu cầu thêm / Mô tả cụ thể cho đợt đề này (Nếu không có file upload, nhập chi tiết số câu, bài học, dạng toán tại đây):
+                    </label>
+                    <textarea id="qb-ai-${prefix}-extra-ta" class="qb-ai-textarea is-short"
+                        placeholder="${escA(hints[0] ? ("Gợi ý nhanh: " + hints[0].text.replace(/\n/g, " | ")) : "VD: Sinh 15 câu Chương 1 và Chương 2...")}"></textarea>
+                </div>
+            </div>
+        `;
+    }
+
+    function renderTab2Pane() {
+        const host = document.getElementById("qb-ag-pane-matrix");
+        if (!host) return;
+        const f = aiGenState.tab2File;
+        const filePill = f
+            ? `<div class="qb-ai-file-pill"><span>${/\.pdf$/i.test(f.name) ? "📕" : "📘"} <b>${escH(f.name)}</b> <small>(${Math.max(1, Math.round(f.size / 1024))} KB)</small></span><button type="button" class="qb-autogen-mini-btn is-danger" onclick="clearAgTabFile('matrix')">✕ Bỏ file</button></div>`
+            : `<span style="font-size:11.5px; color:#64748b; font-style:italic;">Chưa chọn file ma trận (Có thể bỏ trống để sinh theo Prompt mô tả bên dưới).</span>`;
+
+        host.innerHTML = `
+            ${build5KeysSectionHtml()}
+            <div class="qb-ai-card">
+                <div class="qb-ai-card-head">
+                    <span>📋 <b>Bước 1: Nạp file Ma trận (PDF / Word .docx) hoặc bỏ trống để dùng Prompt mô tả</b></span>
+                    <label class="qb-autogen-mini-btn is-active" style="cursor:pointer;">
+                        📄 Chọn Ma trận (.pdf / .docx) <input type="file" accept=".pdf,.docx" hidden onchange="handleAgTabFileSelected('matrix', this)">
+                    </label>
+                </div>
+                <div style="margin-top:6px;">${filePill}</div>
+            </div>
+            ${buildPromptSectionHtml("matrix")}
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <span id="qb-ai-t2-status" style="font-size:12px; font-weight:800; color:#4c1d95;"></span>
+                <button type="button" class="btn-qb-autogen-run" id="btn-qb-ai-t2-analyze" onclick="runTab2AiAnalyzeMatrix()">
+                    🤖 Phân tích Ma trận &amp; Lập bảng kiểm duyệt Đủ/Thiếu
+                </button>
+            </div>
+            <div id="qb-ai-t2-review-box"></div>
+        `;
+        renderTab2ReviewTable();
+    }
+
+    function renderTab3Pane() {
+        const host = document.getElementById("qb-ag-pane-sample");
+        if (!host) return;
+        const f = aiGenState.tab3File;
+        const filePill = f
+            ? `<div class="qb-ai-file-pill"><span>${/\.pdf$/i.test(f.name) ? "📕" : "📘"} <b>${escH(f.name)}</b> <small>(${Math.max(1, Math.round(f.size / 1024))} KB${aiGenState.tab3DocxMediaList.length ? ` • ${aiGenState.tab3DocxMediaList.length} ảnh Word` : ""})</small></span><button type="button" class="qb-autogen-mini-btn is-danger" onclick="clearAgTabFile('sample')">✕ Bỏ file</button></div>`
+            : `<span style="font-size:11.5px; color:#64748b; font-style:italic;">Chưa chọn file đề mẫu (Có thể bỏ trống để sinh theo Prompt mô tả dạng toán bên dưới).</span>`;
+
+        host.innerHTML = `
+            ${build5KeysSectionHtml()}
+            <div class="qb-ai-card">
+                <div class="qb-ai-card-head">
+                    <span>🧬 <b>Bước 1: Nạp Đề mẫu (PDF / Word .docx) &amp; Chọn cách xử lý câu có hình vẽ</b></span>
+                    <label class="qb-autogen-mini-btn is-active" style="cursor:pointer;">
+                        📄 Chọn Đề mẫu (.pdf / .docx) <input type="file" accept=".pdf,.docx" hidden onchange="handleAgTabFileSelected('sample', this)">
+                    </label>
+                </div>
+                <div style="margin-top:6px;">${filePill}</div>
+                <div class="qb-ai-img-strategy-box">
+                    <div style="font-size:11.5px; font-weight:900; color:#9a3412; margin-bottom:5px;">🖼️ Khi AI sáng tác câu thay số cho câu CÓ HÌNH VẼ (nếu kho không có câu giống):</div>
+                    <div class="qb-ai-strategy-grid">
+                        <label class="qb-ai-strategy-opt ${aiGenState.tab3ImageStrategy === "keep_original" ? "active" : ""}">
+                            <input type="radio" name="qb_ag_t3_img_strat" value="keep_original" ${aiGenState.tab3ImageStrategy === "keep_original" ? "checked" : ""} onchange="onAgTab3ImgStrategyChange('keep_original')">
+                            <div>
+                                <b>🖼️ Giữ hình gốc — Ép AI thay số theo hình cũ</b>
+                                <small>AI giữ nguyên bản chất hình vẽ cũ, chỉ đổi số liệu phù hợp với hình + gắn cảnh báo kiểm tra lại hình.</small>
+                            </div>
+                        </label>
+                        <label class="qb-ai-strategy-opt ${aiGenState.tab3ImageStrategy === "new_image_desc" ? "active" : ""}">
+                            <input type="radio" name="qb_ag_t3_img_strat" value="new_image_desc" ${aiGenState.tab3ImageStrategy === "new_image_desc" ? "checked" : ""} onchange="onAgTab3ImgStrategyChange('new_image_desc')">
+                            <div>
+                                <b>🎨 Ra đề hình khác + Kèm mô tả vẽ hình</b>
+                                <small>AI tạo đề tự do với hình mới và xuất sẵn đoạn mô tả để thầy qua Gemini tạo ảnh rồi Ctrl+V vào.</small>
+                            </div>
+                        </label>
+                    </div>
+                    <label class="qb-autogen-chk" style="margin-top:6px;">
+                        <input type="checkbox" ${aiGenState.tab3ForceAiMode ? "checked" : ""} onchange="aiGenState.tab3ForceAiMode = this.checked;">
+                        <span>✨ Bỏ qua kho gốc — Bắt buộc AI sáng tác thay số mới 100% tất cả các câu</span>
+                    </label>
+                </div>
+            </div>
+            ${buildPromptSectionHtml("sample")}
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <span id="qb-ai-t3-status" style="font-size:12px; font-weight:800; color:#4c1d95;"></span>
+                <button type="button" class="btn-qb-autogen-run" id="btn-qb-ai-t3-run" onclick="runTab3AiSimilarExam()">
+                    🚀 Tạo đề tương tự (Kho + AI Sáng tác tương tự)
+                </button>
+            </div>
+            <div id="qb-ai-t3-results-box"></div>
+        `;
+        renderTab3ResultsList();
+    }
+
+    function mountTabs2And3IfActive(tabKey) {
+        if (tabKey === "matrix") renderTab2Pane();
+        else if (tabKey === "sample") renderTab3Pane();
+    }
+
+    // =========================================================================
+    // 5. HÀM TƯƠNG TÁC KEY, MODEL & PROMPT
+    // =========================================================================
+    function toggleAgKeysDrawer() {
+        const body = document.getElementById("qb-ai-keys-body");
+        const caret = document.getElementById("qb-ai-keys-caret");
+        if (!body) return;
+        const willShow = body.style.display === "none";
+        body.style.display = willShow ? "flex" : "none";
+        if (caret) caret.textContent = willShow ? "▲ Thu gọn" : "▼ Mở rộng";
+    }
+
+    function read5KeysFromDom() {
+        const arr = [];
+        for (let i = 0; i < 5; i++) {
+            const el = document.getElementById(`qb-ai-key-inp-${i}`);
+            arr.push(el ? el.value.trim() : "");
+        }
+        return arr;
+    }
+
+    function updateAgKeyStatusRow(idx, kind, text) {
+        const row = document.getElementById(`qb-ai-key-row-${idx}`);
+        const pill = document.getElementById(`qb-ai-key-pill-${idx}`);
+        if (!row || !pill) return;
+        row.classList.remove("is-filled", "is-err");
+        pill.className = "qb-ai-key-pill";
+        if (kind === "empty") { pill.textContent = "Trống"; return; }
+        if (kind === "err") { row.classList.add("is-err"); pill.classList.add("err"); pill.textContent = text || "Lỗi"; return; }
+        row.classList.add("is-filled");
+        pill.classList.add(kind === "warn" ? "warn" : "ok");
+        pill.textContent = text || "Đã nhập";
+    }
+
+    function onAgAiKeyInput(idx) {
+        const arr = save5Keys(read5KeysFromDom());
+        updateAgKeyStatusRow(idx, arr[idx] ? "ok" : "empty", arr[idx] ? "Đã nhập" : "Trống");
+        const pill = document.getElementById("qb-ai-key-count-pill");
+        if (pill) pill.textContent = `${arr.filter(Boolean).length}/5 Key sẵn sàng • ${getSavedModelId()} • ${getSavedThinking()}`;
+    }
+
+    function saveAgAll5Keys() {
+        const arr = save5Keys(read5KeysFromDom());
+        const cnt = arr.filter(Boolean).length;
+        const st = document.getElementById("qb-ai-keys-status");
+        if (st) st.innerHTML = cnt > 0 ? `<span style="color:#15803d;">✅ Đã lưu ${cnt}/5 API Key độc lập!</span>` : `<span style="color:#dc2626;">⚠️ Chưa nhập Key nào.</span>`;
+        const pill = document.getElementById("qb-ai-key-count-pill");
+        if (pill) pill.textContent = `${cnt}/5 Key sẵn sàng • ${getSavedModelId()} • ${getSavedThinking()}`;
+    }
+
+    function toggleAgSingleKeyVis(idx) {
+        const inp = document.getElementById(`qb-ai-key-inp-${idx}`);
+        const btn = document.getElementById(`qb-ai-key-vis-${idx}`);
+        if (!inp) return;
+        const show = inp.type === "password";
+        inp.type = show ? "text" : "password";
+        if (btn) btn.textContent = show ? "🙈" : "👁️";
+    }
+
+    function toggleAgAllKeysVis() {
+        aiGenState.keysVisible = !aiGenState.keysVisible;
+        for (let i = 0; i < 5; i++) {
+            const inp = document.getElementById(`qb-ai-key-inp-${i}`);
+            const btn = document.getElementById(`qb-ai-key-vis-${i}`);
+            if (inp) inp.type = aiGenState.keysVisible ? "text" : "password";
+            if (btn) btn.textContent = aiGenState.keysVisible ? "🙈" : "👁️";
+        }
+        const topBtn = document.getElementById("qb-ai-btn-vis-all");
+        if (topBtn) topBtn.textContent = aiGenState.keysVisible ? "🙈 Ẩn tất cả" : "👁️ Hiện tất cả";
+    }
+
+    async function fetchAndTestOneKey(key, modelId, thinkingLevel) {
+        let res;
+        try {
+            res = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100", {
+                method: "GET",
+                headers: { "x-goog-api-key": key }
+            });
+        } catch (e) {
+            res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=100&key=${encodeURIComponent(key)}`);
+        }
+        const data = await res.json().catch(() => null);
+        if (!res.ok) throw new Error((data && data.error && data.error.message) || `HTTP ${res.status}`);
+        const models = ((data && data.models) || [])
+            .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
+            .map(m => ({ id: String(m.name || "").replace(/^models\//, ""), label: `${m.displayName || m.name} (${String(m.name || "").replace(/^models\//, "")})` }))
+            .filter(m => !/embedding|imagen|veo|tts|audio/i.test(m.id));
+        await callGeminiSingleRequest(key, modelId, "LOW", [{ text: "Trả lời đúng 1 chữ: OK" }], 64);
+        return models;
+    }
+
+    async function testAgSingleKey(idx) {
+        const arr = save5Keys(read5KeysFromDom());
+        const key = arr[idx];
+        if (!key) return alert(`⚠️ Key ${idx + 1} đang để trống!`);
+        updateAgKeyStatusRow(idx, "warn", "⏳ Testing...");
+        try {
+            const models = await fetchAndTestOneKey(key, getSavedModelId(), getSavedThinking());
+            if (models.length) aiGenState.availableModels = models;
+            updateAgKeyStatusRow(idx, "ok", `🟢 OK (${models.length} md)`);
+        } catch (err) {
+            updateAgKeyStatusRow(idx, "err", "🔴 Lỗi");
+            alert(`❌ Key ${idx + 1} lỗi: ${err.message}`);
+        }
+    }
+
+    async function scanModelsAndTestAllAgKeys() {
+        const arr = save5Keys(read5KeysFromDom());
+        const active = arr.map((k, idx) => ({ idx, key: k })).filter(x => Boolean(x.key));
+        const st = document.getElementById("qb-ai-keys-status");
+        if (!active.length) {
+            if (st) st.innerHTML = `<span style="color:#dc2626;">❌ Vui lòng nhập ít nhất 1 API Key mới!</span>`;
+            return;
+        }
+        if (st) st.innerHTML = `⏳ Đang quét Model &amp; Test song song ${active.length} Key...`;
+        active.forEach(s => updateAgKeyStatusRow(s.idx, "warn", "⏳ Testing..."));
+
+        let fetched = null;
+        let okCnt = 0;
+        const results = await Promise.allSettled(active.map(async s => {
+            const mList = await fetchAndTestOneKey(s.key, getSavedModelId(), getSavedThinking());
+            if (!fetched && mList.length) fetched = mList;
+            return mList.length;
+        }));
+
+        if (fetched && fetched.length) {
+            aiGenState.availableModels = fetched;
+            const sel = document.getElementById("qb-ai-model-sel");
+            const cur = getSavedModelId();
+            if (sel) {
+                const merged = fetched.some(m => m.id === cur) ? fetched : [{ id: cur, label: cur }, ...fetched];
+                sel.innerHTML = merged.map(m => `<option value="${escA(m.id)}" ${m.id === cur ? "selected" : ""}>${escH(m.label || m.id)}</option>`).join("");
+            }
+        }
+
+        results.forEach((r, i) => {
+            const slotIdx = active[i].idx;
+            if (r.status === "fulfilled") {
+                okCnt++;
+                updateAgKeyStatusRow(slotIdx, "ok", "🟢 Sẵn sàng");
+            } else {
+                updateAgKeyStatusRow(slotIdx, "err", "🔴 Lỗi Key");
+            }
+        });
+
+        if (st) {
+            st.innerHTML = okCnt > 0
+                ? `<span style="color:#15803d;">✅ ${okCnt}/${active.length} Key hoạt động tốt!</span>`
+                : `<span style="color:#dc2626;">❌ Không có Key nào kết nối thành công.</span>`;
+        }
+    }
+
+    function onAgModelSelectChange(val) {
+        saveModelId(val);
+        const cus = document.getElementById("qb-ai-model-custom");
+        if (cus) cus.value = "";
+    }
+    function onAgCustomModelChange(val) {
+        if (String(val || "").trim()) saveModelId(val.trim());
+    }
+    function onAgThinkingChange(val) {
+        saveThinking(val);
+    }
+
+    function onAgPromptSelected(tabKey, id) {
+        setActivePromptIdForTab(tabKey, id);
+        const prefix = tabKey === "matrix" ? "t2" : "t3";
+        const lib = getPromptLibForTab(tabKey);
+        const found = lib.find(p => p.id === id) || lib[0];
+        if (!found) return;
+        const nameEl = document.getElementById(`qb-ai-${prefix}-prompt-name`);
+        const taEl = document.getElementById(`qb-ai-${prefix}-prompt-ta`);
+        if (nameEl) nameEl.value = found.name;
+        if (taEl) taEl.value = found.content;
+    }
+
+    function toggleAgPromptEdit(tabKey) {
+        const prefix = tabKey === "matrix" ? "t2" : "t3";
+        const ta = document.getElementById(`qb-ai-${prefix}-prompt-ta`);
+        const btn = document.getElementById(`qb-ai-${prefix}-edit-btn`);
+        const nextEdit = !(tabKey === "matrix" ? aiGenState.tab2PromptEdit : aiGenState.tab3PromptEdit);
+        if (tabKey === "matrix") aiGenState.tab2PromptEdit = nextEdit;
+        else aiGenState.tab3PromptEdit = nextEdit;
+        if (ta) { ta.readOnly = !nextEdit; if (nextEdit) ta.focus(); }
+        if (btn) btn.textContent = nextEdit ? "🔓 Đang sửa" : "✏️ Sửa";
+    }
+
+    function saveAgPrompt(tabKey, saveAsNew) {
+        const prefix = tabKey === "matrix" ? "t2" : "t3";
+        const sel = document.getElementById(`qb-ai-${prefix}-prompt-sel`);
+        const nameEl = document.getElementById(`qb-ai-${prefix}-prompt-name`);
+        const taEl = document.getElementById(`qb-ai-${prefix}-prompt-ta`);
+        if (!taEl) return;
+
+        const lib = getPromptLibForTab(tabKey);
+        let name = nameEl ? nameEl.value.trim() : "Mẫu Prompt";
+        const content = taEl.value;
+
+        if (saveAsNew) {
+            const ask = prompt("📝 Nhập tên mẫu Prompt mới:", (name || "Mẫu Prompt") + " (Mới)");
+            if (ask === null) return;
+            name = ask.trim() || "Mẫu Prompt mới";
+            const entry = { id: `${prefix}_p_${Date.now()}`, name, content, updatedAt: Date.now() };
+            lib.unshift(entry);
+            savePromptLibForTab(tabKey, lib);
+            setActivePromptIdForTab(tabKey, entry.id);
+        } else {
+            const curId = sel ? sel.value : "";
+            const idx = lib.findIndex(p => p.id === curId);
+            if (idx !== -1) {
+                lib[idx] = { ...lib[idx], name: name || lib[idx].name, content, updatedAt: Date.now() };
+                savePromptLibForTab(tabKey, lib);
+                setActivePromptIdForTab(tabKey, lib[idx].id);
+            } else {
+                const entry = { id: `${prefix}_p_${Date.now()}`, name, content, updatedAt: Date.now() };
+                lib.unshift(entry);
+                savePromptLibForTab(tabKey, lib);
+                setActivePromptIdForTab(tabKey, entry.id);
+            }
+        }
+        if (tabKey === "matrix") aiGenState.tab2PromptEdit = false;
+        else aiGenState.tab3PromptEdit = false;
+        mountTabs2And3IfActive(tabKey);
+        if (typeof showQbankToast === "function") showQbankToast(`💾 Đã lưu mẫu Prompt "${name}"!`, "success");
+    }
+
+    function deleteAgPrompt(tabKey) {
+        const prefix = tabKey === "matrix" ? "t2" : "t3";
+        const sel = document.getElementById(`qb-ai-${prefix}-prompt-sel`);
+        if (!sel || !confirm("🗑️ Xóa mẫu Prompt đang chọn?")) return;
+        const cfg = getPromptStorageKeys(tabKey);
+        let lib = getPromptLibForTab(tabKey).filter(p => p.id !== sel.value);
+        if (!lib.length) lib = cfg.defaults.map(x => ({ ...x }));
+        savePromptLibForTab(tabKey, lib);
+        setActivePromptIdForTab(tabKey, lib[0].id);
+        mountTabs2And3IfActive(tabKey);
+    }
+
+    async function handleAgUploadPromptDocx(tabKey, input) {
+        const file = input && input.files && input.files[0];
+        if (!file) return;
+        input.value = "";
+        try {
+            const parsed = await extractDocxTextAndMedia(file, false);
+            if (!parsed.text) throw new Error("Không đọc được nội dung chữ trong file Word.");
+            const prefix = tabKey === "matrix" ? "t2" : "t3";
+            const lib = getPromptLibForTab(tabKey);
+            const entry = {
+                id: `${prefix}_docx_${Date.now()}`,
+                name: `📘 ${file.name.replace(/\.docx$/i, "")}`,
+                content: parsed.text
+            };
+            lib.unshift(entry);
+            savePromptLibForTab(tabKey, lib);
+            setActivePromptIdForTab(tabKey, entry.id);
+            if (tabKey === "matrix") aiGenState.tab2PromptEdit = true;
+            else aiGenState.tab3PromptEdit = true;
+            mountTabs2And3IfActive(tabKey);
+            if (typeof showQbankToast === "function") showQbankToast(`📘 Đã nạp Prompt từ "${file.name}"!`, "success");
+        } catch (err) {
+            alert("❌ Lỗi đọc file Word Prompt: " + err.message);
+        }
+    }
+
+    function toggleAgHintBox(tabKey) {
+        if (tabKey === "matrix") aiGenState.tab2ShowHint = !aiGenState.tab2ShowHint;
+        else aiGenState.tab3ShowHint = !aiGenState.tab3ShowHint;
+        const prefix = tabKey === "matrix" ? "t2" : "t3";
+        const box = document.getElementById(`qb-ai-${prefix}-hints-box`);
+        if (box) box.classList.toggle("show", tabKey === "matrix" ? aiGenState.tab2ShowHint : aiGenState.tab3ShowHint);
+    }
+
+    function applyAgPromptHint(tabKey, hintIdx) {
+        const hints = TAB_HINTS[tabKey] || [];
+        const hint = hints[hintIdx];
+        if (!hint) return;
+        const prefix = tabKey === "matrix" ? "t2" : "t3";
+        const extraTa = document.getElementById(`qb-ai-${prefix}-extra-ta`);
+        if (extraTa) {
+            extraTa.value = hint.text;
+            extraTa.focus();
+        }
+        if (tabKey === "matrix") aiGenState.tab2ShowHint = false;
+        else aiGenState.tab3ShowHint = false;
+        const box = document.getElementById(`qb-ai-${prefix}-hints-box`);
+        if (box) box.classList.remove("show");
+    }
+
+    function clearAgPromptAndHints(tabKey) {
+        const prefix = tabKey === "matrix" ? "t2" : "t3";
+        const extraTa = document.getElementById(`qb-ai-${prefix}-extra-ta`);
+        const promptTa = document.getElementById(`qb-ai-${prefix}-prompt-ta`);
+        if (extraTa) extraTa.value = "";
+        if (promptTa && !promptTa.readOnly) promptTa.value = "";
+        if (tabKey === "matrix") aiGenState.tab2ShowHint = false;
+        else aiGenState.tab3ShowHint = false;
+        const box = document.getElementById(`qb-ai-${prefix}-hints-box`);
+        if (box) box.classList.remove("show");
+    }
+
+    // =========================================================================
+    // 6. UPLOAD FILE MA TRẬN / ĐỀ MẪU (TAB 2 & TAB 3)
+    // =========================================================================
+    async function handleAgTabFileSelected(tabKey, input) {
+        const file = input && input.files && input.files[0];
+        if (!file) return;
+        input.value = "";
+        const isPdf = /\.pdf$/i.test(file.name);
+        const isDocx = /\.docx$/i.test(file.name);
+        if (!isPdf && !isDocx) return alert("⚠️ Chỉ hỗ trợ file .pdf hoặc .docx!");
+
+        try {
+            if (tabKey === "matrix") {
+                aiGenState.tab2File = file;
+                if (isDocx) {
+                    const parsed = await extractDocxTextAndMedia(file, false);
+                    aiGenState.tab2FileText = parsed.text;
+                } else {
+                    const pdfRes = await extractPdfTextPreview(file, 25);
+                    aiGenState.tab2FileText = pdfRes.text;
+                }
+                renderTab2Pane();
+            } else {
+                aiGenState.tab3File = file;
+                if (isDocx) {
+                    const parsed = await extractDocxTextAndMedia(file, true);
+                    aiGenState.tab3FileText = parsed.text;
+                    aiGenState.tab3DocxMediaList = parsed.mediaList || [];
+                } else {
+                    const pdfRes = await extractPdfTextPreview(file, 35);
+                    aiGenState.tab3FileText = pdfRes.text;
+                    aiGenState.tab3DocxMediaList = [];
+                }
+                renderTab3Pane();
+            }
+        } catch (err) {
+            alert("❌ Lỗi đọc file: " + err.message);
+        }
+    }
+
+    function clearAgTabFile(tabKey) {
+        if (tabKey === "matrix") {
+            aiGenState.tab2File = null;
+            aiGenState.tab2FileText = "";
+            renderTab2Pane();
+        } else {
+            aiGenState.tab3File = null;
+            aiGenState.tab3FileText = "";
+            aiGenState.tab3DocxMediaList = [];
+            renderTab3Pane();
+        }
+    }
+
+    function onAgTab3ImgStrategyChange(strat) {
+        aiGenState.tab3ImageStrategy = strat === "new_image_desc" ? "new_image_desc" : "keep_original";
+        renderTab3Pane();
+    }
+
+    // =========================================================================
+    // 7. TAB 2: PHÂN TÍCH MA TRẬN -> BẢNG KIỂM DUYỆT ĐỦ / THIẾU -> BỐC / AI BÙ
+    // =========================================================================
+    function buildCompactTreeInventoryText() {
+        if (typeof qbankState === "undefined" || !Array.isArray(qbankState.currentTree)) return "[]";
+        const statsMap = (typeof window.getAutoGenStatsMapSnapshot === "function") ? window.getAutoGenStatsMapSnapshot() : null;
+        const lines = [];
+
+        function walk(nodes, pathNames) {
+            (nodes || []).forEach(n => {
+                const nextPath = [...pathNames, n.name];
+                const isLeaf = !n.children || n.children.length === 0;
+                const st = statsMap ? statsMap.get(String(n.id)) : null;
+                if (isLeaf || (st && st.total > 0)) {
+                    const pSummary = st
+                        ? `Tổng=${st.total} [P1(NB:${st[1].nb},TH:${st[1].th},VD:${st[1].vdt},VDC:${st[1].vdc})|P2(NB:${st[2].nb},TH:${st[2].th},VD:${st[2].vdt},VDC:${st[2].vdc})|P3(NB:${st[3].nb},TH:${st[3].th},VD:${st[3].vdt},VDC:${st[3].vdc})|P4(NB:${st[4].nb},TH:${st[4].th},VD:${st[4].vdt},VDC:${st[4].vdc})]`
+                        : "";
+                    lines.push(`- id="${n.id}" | "${nextPath.join(" > ")}" ${pSummary}`);
+                }
+                if (n.children && n.children.length > 0) walk(n.children, nextPath);
+            });
+        }
+        walk(qbankState.currentTree, []);
+        return lines.join("\n");
+    }
+
+    function getFolderQuestionsFiltered(folderId, expandChapter = false) {
+        if (typeof qbankState === "undefined") return [];
+        let targetNode = (typeof findNodeInTree === "function") ? findNodeInTree(qbankState.currentTree, folderId) : null;
+        if (expandChapter && targetNode && typeof findParentNodeInTree === "function") {
+            const parent = findParentNodeInTree(qbankState.currentTree, folderId);
+            if (parent) targetNode = parent;
+        }
+        if (!targetNode) return [];
+        const allowedIds = new Set((typeof getAllDescendantFolderIds === "function" ? getAllDescendantFolderIds(targetNode) : [folderId]).map(String));
+        return (qbankState.rawQuestions || []).filter(q => q && q.folderId && allowedIds.has(String(q.folderId)));
+    }
+
+    function computeRowSupplyPool(row) {
+        const pool = getFolderQuestionsFiltered(row.folderId, Boolean(row.expandChapter));
+        const targetPart = parseInt(row.part, 10) || 1;
+        const targetLvl = String(row.level || "any").toLowerCase();
+
+        return pool.filter(q => {
+            const qp = (typeof getQbankQuestionPart === "function") ? getQbankQuestionPart(q) : (parseInt(q.part, 10) || 1);
+            if (qp !== targetPart) return false;
+            if (row.relaxLevel || targetLvl === "any") return true;
+            const ql = (typeof normalizeQbankLevel === "function") ? normalizeQbankLevel(q.level) : "nb";
+            return ql === targetLvl;
+        });
+    }
+
+    async function runTab2AiAnalyzeMatrix() {
+        const activeKeys = getActive5Keys();
+        if (!activeKeys.length) return alert("⚠️ Vui lòng nhập ít nhất 1 API Key ở khung phía trên!");
+
+        const promptBase = (document.getElementById("qb-ai-t2-prompt-ta")?.value || "").trim();
+        const extraReq = (document.getElementById("qb-ai-t2-extra-ta")?.value || "").trim();
+        if (!aiGenState.tab2File && !extraReq && !promptBase) {
+            return alert("⚠️ Thầy hãy upload file Ma trận (.pdf/.docx) HOẶC nhập mô tả đề thi vào ô Yêu cầu thêm!");
+        }
+
+        const stEl = document.getElementById("qb-ai-t2-status");
+        const btn = document.getElementById("btn-qb-ai-t2-analyze");
+        if (btn) { btn.disabled = true; btn.textContent = "⏳ AI đang đọc ma trận..."; }
+
+        try {
+            const treeTxt = buildCompactTreeInventoryText();
+            const fullPrompt = [
+                "NHIỆM VỤ: Phân tích ma trận đề thi (từ file đính kèm hoặc từ mô tả của giáo viên) và ánh xạ từng yêu cầu sang đúng folderId trong cây thư mục Ngân hàng câu hỏi.",
+                `YÊU CẦU GIÁO VIÊN:\n${promptBase}\n${extraReq ? "MÔ TẢ CHI TIẾT ĐỢT NÀY:\n" + extraReq : ""}`,
+                `DANH SÁCH CÂY THƯ MỤC HIỆN CÓ (CHỌN ĐÚNG "id"):\n${treeTxt}`,
+                "QUY ĐỊNH JSON ĐẦU RA BẮT BUỘC (chỉ trả về đúng 1 JSON, không giải thích):",
+                `{
+  "examTitle": "Tên đề gợi ý",
+  "grade": "Lop_10 | Lop_11 | Lop_12 | Lop_HSG_11",
+  "rows": [
+    { "folderId": "node_...", "folderName": "Tên bài", "part": 1, "level": "nb | th | vdt | vdc | any", "needCount": 4, "topicHint": "Mô tả ngắn dạng toán của dòng này" }
+  ]
+}`,
+                "Lưu ý: level phải là 1 trong: 'nb' (Nhận biết), 'th' (Thông hiểu), 'vdt' (Vận dụng), 'vdc' (Vận dụng cao), hoặc 'any' (nếu ma trận không chia mức độ). Nếu ma trận là 1 dòng gộp nhiều mức độ thì tách thành các object riêng tương ứng."
+            ].join("\n\n");
+
+            const parts = await buildPartsWithOptionalFile(fullPrompt, aiGenState.tab2File, aiGenState.tab2FileText, []);
+            const rawResp = await callGeminiWithRetryAndFallback({
+                keys: activeKeys,
+                primaryModel: getSavedModelId(),
+                thinkingLevel: getSavedThinking(),
+                parts,
+                maxTokens: 16384,
+                onStatus: (s) => { if (stEl) stEl.textContent = s; }
+            });
+
+            const parsed = parseAiJsonRobust(rawResp);
+            const rows = Array.isArray(parsed && parsed.rows) ? parsed.rows : [];
+            if (!rows.length) throw new Error("AI không bóc được dòng yêu cầu nào từ ma trận.");
+
+            aiGenState.tab2PlanMeta = {
+                examTitle: parsed.examTitle || "Đề thi theo ma trận",
+                grade: parsed.grade || "Lop_11"
+            };
+            aiGenState.tab2Rows = rows.map((r, i) => {
+                const node = (typeof findNodeInTree === "function") ? findNodeInTree(qbankState.currentTree, r.folderId) : null;
+                return {
+                    rowId: `t2r_${Date.now()}_${i}`,
+                    folderId: node ? node.id : (r.folderId || ""),
+                    folderName: node ? node.name : (r.folderName || "Chưa khớp thư mục"),
+                    part: Math.max(1, Math.min(4, parseInt(r.part, 10) || 1)),
+                    level: ["nb", "th", "vdt", "vdc", "any"].includes(String(r.level || "").toLowerCase()) ? String(r.level).toLowerCase() : "any",
+                    needCount: Math.max(1, parseInt(r.needCount, 10) || 1),
+                    topicHint: r.topicHint || "",
+                    relaxLevel: false,
+                    expandChapter: false,
+                    aiFilledQuestions: []
+                };
+            });
+
+            if (stEl) stEl.innerHTML = `<span style="color:#15803d;">✅ Đã lập xong Bảng kiểm duyệt (${aiGenState.tab2Rows.length} dòng ma trận)!</span>`;
+            renderTab2ReviewTable();
+        } catch (err) {
+            if (stEl) stEl.innerHTML = `<span style="color:#dc2626;">❌ Lỗi: ${escH(err.message)}</span>`;
+            alert("❌ Lỗi phân tích ma trận: " + err.message);
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = "🤖 Phân tích Ma trận & Lập bảng kiểm duyệt Đủ/Thiếu"; }
+        }
+    }
+
+    function renderTab2ReviewTable() {
+        const box = document.getElementById("qb-ai-t2-review-box");
+        if (!box) return;
+        const rows = aiGenState.tab2Rows || [];
+        if (!rows.length) { box.innerHTML = ""; return; }
+
+        const lvlNames = { nb: "Nhận biết", th: "Thông hiểu", vdt: "Vận dụng", vdc: "VDC", any: "Bất kỳ" };
+        let totalNeed = 0;
+        let totalReady = 0;
+        let shortageRowCount = 0;
+
+        const trsHtml = rows.map((r, idx) => {
+            const supply = computeRowSupplyPool(r);
+            const aiCnt = (r.aiFilledQuestions || []).length;
+            const availFromBank = supply.length;
+            const totalAvail = availFromBank + aiCnt;
+            const isEnough = totalAvail >= r.needCount;
+            const shortage = Math.max(0, r.needCount - totalAvail);
+            totalNeed += r.needCount;
+            totalReady += Math.min(r.needCount, totalAvail);
+            if (!isEnough) shortageRowCount++;
+
+            const statusBadge = isEnough
+                ? `<span class="qb-ai-badge-ok">✅ Đủ (${availFromBank} kho${aiCnt ? ` + ${aiCnt} AI` : ""})</span>`
+                : `<span class="qb-ai-badge-short">❌ Thiếu ${shortage} (có ${totalAvail}/${r.needCount})</span>`;
+
+            const actionsHtml = !isEnough ? `
+                <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                    <button type="button" class="qb-autogen-mini-btn ${r.relaxLevel ? "is-active" : ""}" onclick="toggleTab2RowRelax('${safeJs(r.rowId)}')" title="Nới lỏng mức độ: lấy các mức NB/TH/VD/VDC khác cùng bài">🔀 Nới mức</button>
+                    <button type="button" class="qb-autogen-mini-btn ${r.expandChapter ? "is-active" : ""}" onclick="toggleTab2RowExpandChapter('${safeJs(r.rowId)}')" title="Mở rộng lấy từ các bài khác trong cùng Chương">📁 Cả chương</button>
+                    <button type="button" class="qb-autogen-mini-btn is-purple" onclick="aiGenerateMissingForTab2Row('${safeJs(r.rowId)}', this)" title="Gọi AI tự sáng tác bù ${shortage} câu thiếu (gắn nhãn AI Sáng tác tương tự)">🤖 AI tạo bù (${shortage})</button>
+                </div>
+            ` : (aiCnt > 0
+                ? `<span style="font-size:10.5px; font-weight:800; color:#c2410c; background:#ffedd5; padding:2px 6px; border-radius:6px; border:1px solid #fdba74;">🟠 Có ${aiCnt} câu AI Sáng tác tương tự</span>`
+                : `<span style="font-size:10.5px; color:#15803d; font-weight:700;">Sẵn sàng bốc từ kho</span>`
+            );
+
+            return `
+                <tr class="${isEnough ? "" : "is-shortage-row"}">
+                    <td style="text-align:center; font-weight:800;">${idx + 1}</td>
+                    <td>
+                        <b style="color:#0f172a;">${escH(r.folderName)}</b>
+                        ${r.topicHint ? `<div style="font-size:10px; color:#64748b;">${escH(r.topicHint)}</div>` : ""}
+                        ${r.relaxLevel ? `<span class="qb-ai-mini-tag">Đã nới mức</span>` : ""}
+                        ${r.expandChapter ? `<span class="qb-ai-mini-tag">Cả chương</span>` : ""}
+                    </td>
+                    <td style="text-align:center; font-weight:800;">P${r.part}</td>
+                    <td style="text-align:center;">${escH(lvlNames[r.level] || r.level)}</td>
+                    <td style="text-align:center; font-weight:900;">${r.needCount}</td>
+                    <td style="text-align:center;">${statusBadge}</td>
+                    <td>${actionsHtml}</td>
+                </tr>
+            `;
+        }).join("");
+
+        box.innerHTML = `
+            <div class="qb-ai-card" style="border-color:#8b5cf6; background:#faf5ff;">
+                <div class="qb-ai-card-head">
+                    <span>📊 <b>Bảng Kiểm Duyệt Ma Trận (${totalReady}/${totalNeed} câu sẵn sàng${shortageRowCount ? ` • Còn ${shortageRowCount} dòng thiếu` : ""})</b></span>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                        ${shortageRowCount > 0 ? `<button type="button" class="qb-autogen-mini-btn is-active" onclick="autoRelaxAllTab2Shortages()">⚡ Tự nới thông minh tất cả ô thiếu</button>` : ""}
+                        <button type="button" class="btn-qb-autogen-run" style="padding:6px 14px; font-size:12px;" onclick="applyTab2MatrixToExam()">🎲 Bốc &amp; Xuất đề (${totalReady} câu)</button>
+                    </div>
+                </div>
+                <div style="overflow-x:auto; margin-top:8px;">
+                    <table class="qb-ai-review-table">
+                        <thead>
+                            <tr>
+                                <th>#</th><th>Bài / Chương</th><th>Phần</th><th>Mức độ</th><th>Cần</th><th>Tình trạng kho</th><th>Xử lý thiếu</th>
+                            </tr>
+                        </thead>
+                        <tbody>${trsHtml}</tbody>
+                    </table>
+                </div>
+            </div>
+        `;
+    }
+
+    function toggleTab2RowRelax(rowId) {
+        const r = aiGenState.tab2Rows.find(x => x.rowId === rowId);
+        if (r) { r.relaxLevel = !r.relaxLevel; renderTab2ReviewTable(); }
+    }
+
+    function toggleTab2RowExpandChapter(rowId) {
+        const r = aiGenState.tab2Rows.find(x => x.rowId === rowId);
+        if (r) { r.expandChapter = !r.expandChapter; renderTab2ReviewTable(); }
+    }
+
+    function autoRelaxAllTab2Shortages() {
+        aiGenState.tab2Rows.forEach(r => {
+            const curPool = computeRowSupplyPool(r);
+            if (curPool.length + (r.aiFilledQuestions || []).length < r.needCount) {
+                r.relaxLevel = true;
+                const afterRelax = computeRowSupplyPool(r);
+                if (afterRelax.length + (r.aiFilledQuestions || []).length < r.needCount) {
+                    r.expandChapter = true;
+                }
+            }
+        });
+        renderTab2ReviewTable();
+        if (typeof showQbankToast === "function") showQbankToast("⚡ Đã tự động nới mức độ / mở rộng chương cho các dòng thiếu!", "info");
+    }
+
+    function buildSingleAiQuestionSchemaPrompt(count, part, level, topicDesc, extraNote = "") {
+        return [
+            `Hãy sáng tác ĐÚNG ${count} câu hỏi Toán THPT mới (nghiệm đẹp, lời giải chi tiết từng bước bằng LaTeX $...$).`,
+            `- Phần thi bắt buộc: Phần ${part} (${part === 1 ? "Trắc nghiệm 4 lựa chọn A,B,C,D" : (part === 2 ? "Đúng/Sai 4 ý a,b,c,d" : "Trả lời ngắn chỉ ghi số/biểu thức kết quả gọn")}).`,
+            `- Mức độ: ${level === "any" ? "Thông hiểu / Vận dụng" : level.toUpperCase()}.`,
+            `- Chủ đề / Dạng toán: ${topicDesc}.`,
+            extraNote ? `- Yêu cầu thêm: ${extraNote}` : "",
+            "Trả về ĐÚNG 1 đối tượng JSON:",
+            `{ "questions": [ { "part": ${part}, "level": "${level === "any" ? "th" : level}", "question": "Nội dung câu hỏi...", "options": ["A","B","C","D"], "correct": 0, "statements": [{"id":"a","statement":"...","correct":true}], "correctAnswer": "5", "explanation": "(AI tự giải kiểm chứng) Lời giải chi tiết từng bước...", "changeSummary": "Tóm tắt điểm thay số/sáng tác" } ] }`
+        ].filter(Boolean).join("\n");
+    }
+
+    function normalizeAiGeneratedQuestion(rawQ, fallbackPart, fallbackLevel, meta = {}) {
+        const letters = ["A", "B", "C", "D"];
+        const p = parseInt(rawQ.part, 10) || fallbackPart || 1;
+        const lvl = (typeof normalizeQbankLevel === "function")
+            ? normalizeQbankLevel(rawQ.level || fallbackLevel)
+            : (rawQ.level || "th");
+        const q = {
+            id: `ai_gen_${Date.now()}_${Math.floor(Math.random() * 100000)}`,
+            part: p,
+            isPart4: (p === 4),
+            level: lvl,
+            question: String(rawQ.question || "").trim(),
+            explanation: String(rawQ.explanation || "").trim(),
+            isAiGenerated: true,
+            aiModeLabel: "AI Sáng tác tương tự",
+            aiVariantOf: meta.variantOf || "",
+            changeSummary: String(rawQ.changeSummary || meta.changeSummary || "Sáng tác mới / thay số liệu").trim(),
+            suggestedFolderId: meta.folderId || "",
+            suggestedFolderName: meta.folderName || "",
+            aiImagePrompt: String(rawQ.aiImagePrompt || "").trim(),
+            needsImage: Boolean(rawQ.needsImage || rawQ.aiImagePrompt),
+            imageUrl: meta.keepOriginalImgUrl || "",
+            imageCloudinaryUrl: meta.keepOriginalImgUrl || ""
+        };
+        if (q.imageUrl) {
+            q.imageLockId = `qlock_ai_${Date.now().toString(36)}_${Math.floor(Math.random() * 9999)}`;
+            q.imageKey = `img_lock_${q.imageLockId}`;
+            q._imgLocked = true;
+        }
+        if (p === 1) {
+            q.type = "multiple_choice";
+            q.options = Array.isArray(rawQ.options) ? rawQ.options.slice(0, 4).map(o => String(o ?? "")) : ["A", "B", "C", "D"];
+            while (q.options.length < 4) q.options.push("");
+            if (typeof rawQ.correct === "string") {
+                const idx = letters.indexOf(rawQ.correct.trim().toUpperCase());
+                q.correct = idx !== -1 ? idx : (parseInt(rawQ.correct, 10) || 0);
+            } else {
+                q.correct = (typeof rawQ.correct === "number" && rawQ.correct >= 0 && rawQ.correct <= 3) ? rawQ.correct : 0;
+            }
+        } else if (p === 2) {
+            q.type = "true_false";
+            q.statements = Array.isArray(rawQ.statements) ? rawQ.statements.slice(0, 4).map((st, idx) => ({
+                id: (st && st.id) || ["a", "b", "c", "d"][idx],
+                statement: String((st && (st.statement ?? st.text)) || ""),
+                correct: Boolean(st && (st.correct === true || String(st.correct).toLowerCase() === "true" || String(st.correct).toLowerCase() === "đúng"))
+            })) : [];
+        } else {
+            q.type = p === 4 ? "essay" : "short_answer";
+            q.correctAnswer = String(rawQ.correctAnswer !== undefined ? rawQ.correctAnswer : (rawQ.correct !== undefined ? rawQ.correct : "0"));
+        }
+        if (typeof normalizeQbankQuestionTables === "function") normalizeQbankQuestionTables(q);
+        return q;
+    }
+
+    async function aiGenerateMissingForTab2Row(rowId, btnEl) {
+        const r = aiGenState.tab2Rows.find(x => x.rowId === rowId);
+        if (!r) return;
+        const supply = computeRowSupplyPool(r);
+        const shortage = Math.max(0, r.needCount - (supply.length + (r.aiFilledQuestions || []).length));
+        if (shortage <= 0) return;
+
+        const oldTxt = btnEl ? btnEl.textContent : "";
+        if (btnEl) { btnEl.disabled = true; btnEl.textContent = "⏳ AI đang giải..."; }
+        try {
+            const pText = buildSingleAiQuestionSchemaPrompt(
+                shortage, r.part, r.level,
+                `${r.folderName}${r.topicHint ? ` (${r.topicHint})` : ""}`
+            );
+            const rawResp = await callGeminiWithRetryAndFallback({
+                keys: getActive5Keys(),
+                primaryModel: getSavedModelId(),
+                thinkingLevel: getSavedThinking(),
+                parts: [{ text: pText }]
+            });
+            const parsed = parseAiJsonRobust(rawResp);
+            const arr = Array.isArray(parsed && parsed.questions) ? parsed.questions : [];
+            if (!arr.length) throw new Error("AI không trả về câu hỏi hợp lệ.");
+            arr.slice(0, shortage).forEach(rq => {
+                r.aiFilledQuestions.push(normalizeAiGeneratedQuestion(rq, r.part, r.level, {
+                    folderId: r.folderId,
+                    folderName: r.folderName,
+                    variantOf: `Ma trận: ${r.folderName}`
+                }));
+            });
+            renderTab2ReviewTable();
+            if (typeof showQbankToast === "function") showQbankToast(`🤖 AI đã sáng tác bù ${Math.min(arr.length, shortage)} câu cho "${r.folderName}"!`, "success");
+        } catch (err) {
+            alert("❌ Lỗi AI tạo bù: " + err.message);
+        } finally {
+            if (btnEl && btnEl.isConnected) { btnEl.disabled = false; btnEl.textContent = oldTxt; }
+        }
+    }
+
+    function applyTab2MatrixToExam() {
+        const rows = aiGenState.tab2Rows || [];
+        if (!rows.length) return;
+
+        const pickedBankIds = new Set();
+        const pickedAiQuestions = [];
+
+        rows.forEach(r => {
+            const pool = computeRowSupplyPool(r).filter(q => !pickedBankIds.has(String(q.id)));
+            const shuffled = [...pool].sort(() => Math.random() - 0.5);
+            const takeFromBank = Math.min(r.needCount, shuffled.length);
+            for (let i = 0; i < takeFromBank; i++) {
+                pickedBankIds.add(String(shuffled[i].id));
+            }
+            const rem = r.needCount - takeFromBank;
+            if (rem > 0 && Array.isArray(r.aiFilledQuestions)) {
+                r.aiFilledQuestions.slice(0, rem).forEach(aq => pickedAiQuestions.push(aq));
+            }
+        });
+
+        pushGeneratedResultToQbankWorkspace({
+            bankIds: Array.from(pickedBankIds),
+            aiQuestions: pickedAiQuestions,
+            examTitle: (aiGenState.tab2PlanMeta && aiGenState.tab2PlanMeta.examTitle) || "Đề thi theo ma trận",
+            grade: (aiGenState.tab2PlanMeta && aiGenState.tab2PlanMeta.grade) || "Lop_11"
+        });
+    }
+
+    // =========================================================================
+    // 8. TAB 3: ĐỀ TƯƠNG TỰ ĐỀ MẪU (KHO TRƯỚC -> THIẾU AI THAY SỐ + 2 CHẾ ĐỘ HÌNH)
+    // =========================================================================
+    function findTopCandidatesInBankForSample(sampleItem, limit = 18) {
+        if (typeof qbankState === "undefined") return [];
+        const allAssigned = (qbankState.rawQuestions || []).filter(q => q && q.folderId);
+        const targetPart = parseInt(sampleItem.part, 10) || 1;
+        const kwTokens = String(sampleItem.topicKeywords || sampleItem.sampleText || "")
+            .toLowerCase()
+            .replace(/[^a-z0-9àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ\s]/g, " ")
+            .split(/\s+/)
+            .filter(w => w.length >= 2);
+
+        let pool = allAssigned.filter(q => {
+            const qp = (typeof getQbankQuestionPart === "function") ? getQbankQuestionPart(q) : 1;
+            return qp === targetPart;
+        });
+
+        if (sampleItem.matchedFolderId) {
+            const node = (typeof findNodeInTree === "function") ? findNodeInTree(qbankState.currentTree, sampleItem.matchedFolderId) : null;
+            if (node) {
+                const subIds = new Set((typeof getAllDescendantFolderIds === "function" ? getAllDescendantFolderIds(node) : [node.id]).map(String));
+                const inFolder = pool.filter(q => subIds.has(String(q.folderId)));
+                if (inFolder.length >= 3) pool = inFolder;
+            }
+        }
+
+        const scored = pool.map(q => {
+            const hay = `${q.folderName || ""} ${q.question || ""}`.toLowerCase();
+            let score = 0;
+            kwTokens.forEach(t => { if (hay.includes(t)) score += 2; });
+            return { q, score };
+        });
+        scored.sort((a, b) => b.score - a.score);
+        return scored.slice(0, limit).map(x => x.q);
+    }
+
+    async function runTab3AiSimilarExam() {
+        const activeKeys = getActive5Keys();
+        if (!activeKeys.length) return alert("⚠️ Vui lòng nhập ít nhất 1 API Key ở khung phía trên!");
+
+        const promptBase = (document.getElementById("qb-ai-t3-prompt-ta")?.value || "").trim();
+        const extraReq = (document.getElementById("qb-ai-t3-extra-ta")?.value || "").trim();
+        if (!aiGenState.tab3File && !extraReq && !promptBase) {
+            return alert("⚠️ Thầy hãy upload Đề mẫu (.pdf/.docx) HOẶC nhập mô tả dạng toán vào ô Yêu cầu thêm!");
+        }
+
+        const stEl = document.getElementById("qb-ai-t3-status");
+        const btn = document.getElementById("btn-qb-ai-t3-run");
+        if (btn) { btn.disabled = true; btn.textContent = "⏳ AI đang phân tích đề mẫu..."; }
+
+        try {
+            const treeTxt = buildCompactTreeInventoryText();
+            const step1Prompt = [
+                "BƯỚC 1: Phân tích đề mẫu đính kèm (HOẶC yêu cầu mô tả nếu không có file đính kèm) thành danh sách từng câu hỏi có cấu trúc.",
+                `YÊU CẦU GIÁO VIÊN:\n${promptBase}\n${extraReq ? "MÔ TẢ / YÊU CẦU THÊM:\n" + extraReq : ""}`,
+                `DANH SÁCH THƯ MỤC NGÂN HÀNG:\n${treeTxt}`,
+                "Trả về ĐÚNG 1 JSON:",
+                `{
+  "examTitle": "Đề tương tự đề mẫu",
+  "grade": "Lop_11",
+  "items": [
+    {
+      "stt": 1,
+      "part": 1,
+      "level": "nb | th | vdt | vdc",
+      "matchedFolderId": "node_...",
+      "topicKeywords": "Từ khóa dạng toán ngắn gọn",
+      "hasImage": false,
+      "wordMediaIndex": null,
+      "sampleText": "Đề bài câu mẫu (hoặc mô tả chi tiết dạng câu cần sinh nếu không có đề mẫu)",
+      "sampleAnswer": "Đáp án câu mẫu nếu có"
+    }
+  ]
+}`
+            ].join("\n\n");
+
+            const step1Parts = await buildPartsWithOptionalFile(step1Prompt, aiGenState.tab3File, aiGenState.tab3FileText, aiGenState.tab3DocxMediaList);
+            const rawStep1 = await callGeminiWithRetryAndFallback({
+                keys: activeKeys,
+                primaryModel: getSavedModelId(),
+                thinkingLevel: getSavedThinking(),
+                parts: step1Parts,
+                maxTokens: 24576,
+                onStatus: (s) => { if (stEl) stEl.textContent = `Bước 1/2: ${s}`; }
+            });
+
+            const parsed1 = parseAiJsonRobust(rawStep1);
+            const items = Array.isArray(parsed1 && parsed1.items) ? parsed1.items : [];
+            if (!items.length) throw new Error("AI không tách được câu hỏi nào từ đề mẫu / mô tả.");
+
+            const imgStrat = aiGenState.tab3ImageStrategy;
+            const forceAi = Boolean(aiGenState.tab3ForceAiMode);
+            const usedBankIds = new Set();
+            const results = new Array(items.length);
+
+            // Chạy song song theo Worker Pool qua tối đa 5 API Key (mỗi batch 2 câu để giải cực chuẩn, không cắt cụt)
+            const CHUNK_SIZE = 2;
+            const jobs = [];
+            for (let i = 0; i < items.length; i += CHUNK_SIZE) {
+                jobs.push(items.slice(i, i + CHUNK_SIZE).map((it, offset) => ({ item: it, globalIdx: i + offset })));
+            }
+
+            let doneJobs = 0;
+            let cursor = 0;
+            const workerCount = Math.min(activeKeys.length, jobs.length);
+
+            const processOneJob = async (jobSlice, workerIdx) => {
+                const payloadDesc = jobSlice.map(({ item, globalIdx }) => {
+                    const cands = forceAi ? [] : findTopCandidatesInBankForSample(item, 12).filter(q => !usedBankIds.has(String(q.id)));
+                    const candText = cands.length > 0
+                        ? cands.map(c => `  * id="${c.id}" | ${String(c.question || "").replace(/\s+/g, " ").slice(0, 220)}`).join("\n")
+                        : "  (Không có ứng viên trong kho)";
+
+                    let imgInstruction = "";
+                    if (item.hasImage) {
+                        imgInstruction = (imgStrat === "keep_original")
+                            ? `CÂU NÀY CÓ HÌNH VẼ GỐC: Hãy GIỮ NGUYÊN ý nghĩa/cấu trúc hình vẽ gốc (chỉ thay đổi số liệu hoặc câu hỏi xoay quanh đúng hình vẽ cũ sao cho hợp lý toán học, không làm sai hình cũ).`
+                            : `CÂU NÀY CẦN HÌNH VẼ MỚI: Hãy ra đề tương tự (có thể thay đổi hẳn dạng hình/đồ thị khác) VÀ bắt buộc viết trường "aiImagePrompt" mô tả thật chi tiết hình vẽ/đồ thị/hệ tọa độ (kích thước, điểm đặc biệt, tên đỉnh, nét đứt/liền...) để giáo viên copy sang Gemini vẽ ảnh rồi dán vào.`;
+                    }
+
+                    return [
+                        `--- CÂU MẪU #${globalIdx + 1} (Phần ${item.part || 1}, Mức ${item.level || "th"}) ---`,
+                        `Nội dung/Mô tả mẫu: ${item.sampleText}`,
+                        imgInstruction,
+                        `Danh sách ứng viên từ Ngân hàng:\n${candText}`
+                    ].filter(Boolean).join("\n");
+                }).join("\n\n");
+
+                const step2Prompt = [
+                    "BƯỚC 2: Với TỪNG CÂU MẪU dưới đây:",
+                    "- Nếu trong Danh sách ứng viên có câu CÙNG DẠNG TOÁN tương đồng rõ rệt (trừ trường hợp không có ứng viên), chọn đúng 1 id tốt nhất -> trả về matchBankId.",
+                    "- Nếu KHÔNG có câu nào thực sự cùng dạng toán: tự sáng tác 1 câu mới hoàn toàn theo hướng thay số liệu (nghiệm đẹp, lời giải chi tiết từng bước bằng LaTeX, tự giải kiểm chứng lại kết quả đúng 100%).",
+                    `Yêu cầu bổ sung của giáo viên: ${promptBase} ${extraReq}`,
+                    payloadDesc,
+                    "Trả về ĐÚNG 1 JSON:",
+                    `{
+  "results": [
+    {
+      "globalIdx": 0,
+      "matchBankId": "qb_... hoặc null",
+      "question": "Nội dung câu AI sáng tác (nếu matchBankId là null)",
+      "part": 1,
+      "level": "th",
+      "options": ["A","B","C","D"],
+      "correct": 0,
+      "statements": [{"id":"a","statement":"...","correct":true}],
+      "correctAnswer": "5",
+      "explanation": "(AI tự giải kiểm chứng) Lời giải chi tiết từng bước...",
+      "changeSummary": "Ghi ngắn gọn điểm đã thay số / sáng tác",
+      "aiImagePrompt": "Mô tả chi tiết hình vẽ để vẽ ảnh (nếu chọn ra đề hình mới, ngược lại để chuỗi rỗng)"
+    }
+  ]
+}`
+                ].join("\n\n");
+
+                const rawStep2 = await callGeminiWithRetryAndFallback({
+                    keys: activeKeys,
+                    primaryModel: getSavedModelId(),
+                    thinkingLevel: getSavedThinking(),
+                    parts: [{ text: step2Prompt }],
+                    preferredKeyIdx: workerIdx
+                });
+
+                const parsed2 = parseAiJsonRobust(rawStep2);
+                const resArr = Array.isArray(parsed2 && parsed2.results) ? parsed2.results : [];
+
+                jobSlice.forEach(({ item, globalIdx }, sIdx) => {
+                    const matchedRes = resArr.find(r => Number(r.globalIdx) === globalIdx) || resArr[sIdx] || {};
+                    const matchedId = (!forceAi && matchedRes.matchBankId) ? String(matchedRes.matchBankId).trim() : "";
+                    const bankQ = matchedId
+                        ? (qbankState.rawQuestions || []).find(q => q && String(q.id) === matchedId && !usedBankIds.has(String(q.id)))
+                        : null;
+
+                    if (bankQ) {
+                        usedBankIds.add(String(bankQ.id));
+                        results[globalIdx] = {
+                            idx: globalIdx,
+                            sampleTitle: `Câu ${globalIdx + 1} (P${item.part || 1})`,
+                            sampleText: item.sampleText,
+                            part: item.part || 1,
+                            level: item.level || "th",
+                            matchedFolderId: item.matchedFolderId || bankQ.folderId || "",
+                            sourceType: "bank",
+                            bankQId: String(bankQ.id),
+                            aiQuestion: null
+                        };
+                    } else {
+                        let keepImgUrl = "";
+                        if (item.hasImage && imgStrat === "keep_original" && item.wordMediaIndex) {
+                            const m = aiGenState.tab3DocxMediaList.find(x => x.index === Number(item.wordMediaIndex));
+                            if (m && m.dataUrl) {
+                                // Ghi chú: tạm dùng dataUrl để preview, hoặc nhắc thầy up ảnh nếu cần
+                                keepImgUrl = m.dataUrl;
+                            }
+                        }
+                        const normAi = normalizeAiGeneratedQuestion(matchedRes, item.part || 1, item.level || "th", {
+                            folderId: item.matchedFolderId || "",
+                            variantOf: `Câu ${globalIdx + 1} đề mẫu`,
+                            changeSummary: matchedRes.changeSummary || (item.hasImage && imgStrat === "keep_original" ? "Thay số theo hình gốc (⚠️ Kiểm tra khớp hình)" : "AI Sáng tác thay số liệu mới"),
+                            keepOriginalImgUrl: keepImgUrl
+                        });
+                        if (item.hasImage && imgStrat === "new_image_desc" && !normAi.aiImagePrompt) {
+                            normAi.aiImagePrompt = `Vẽ hình minh họa cho bài toán: ${normAi.question}`;
+                        }
+                        if (item.hasImage && imgStrat === "keep_original") {
+                            normAi.aiKeepOriginalWarning = true;
+                        }
+                        results[globalIdx] = {
+                            idx: globalIdx,
+                            sampleTitle: `Câu ${globalIdx + 1} (P${item.part || 1})`,
+                            sampleText: item.sampleText,
+                            part: normAi.part,
+                            level: normAi.level,
+                            matchedFolderId: item.matchedFolderId || "",
+                            sourceType: "ai",
+                            bankQId: "",
+                            aiQuestion: normAi
+                        };
+                    }
+                });
+
+                doneJobs++;
+                if (stEl) stEl.textContent = `Bước 2/2: Đang xử lý song song (${doneJobs}/${jobs.length} lô)...`;
+            };
+
+            await Promise.all(Array.from({ length: workerCount }, async (_, wIdx) => {
+                while (cursor < jobs.length) {
+                    const jIdx = cursor++;
+                    await processOneJob(jobs[jIdx], wIdx);
+                }
+            }));
+
+            aiGenState.tab3Results = results.filter(Boolean);
+            aiGenState.tab3Meta = {
+                examTitle: parsed1.examTitle || "Đề tương tự đề mẫu",
+                grade: parsed1.grade || "Lop_11"
+            };
+            const bankCnt = aiGenState.tab3Results.filter(x => x.sourceType === "bank").length;
+            const aiCnt = aiGenState.tab3Results.filter(x => x.sourceType === "ai").length;
+            if (stEl) {
+                stEl.innerHTML = `<span style="color:#15803d;">✅ Hoàn tất ${aiGenState.tab3Results.length} câu: 🟢 <b>${bankCnt}</b> câu Ngân hàng • 🟠 <b>${aiCnt}</b> câu AI Sáng tác tương tự!</span>`;
+            }
+            renderTab3ResultsList();
+        } catch (err) {
+            if (stEl) stEl.innerHTML = `<span style="color:#dc2626;">❌ Lỗi: ${escH(err.message)}</span>`;
+            alert("❌ Lỗi tạo đề tương tự: " + err.message);
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = "🚀 Tạo đề tương tự (Kho + AI Sáng tác tương tự)"; }
+        }
+    }
+
+    function renderTab3ResultsList() {
+        const box = document.getElementById("qb-ai-t3-results-box");
+        if (!box) return;
+        const list = aiGenState.tab3Results || [];
+        if (!list.length) { box.innerHTML = ""; return; }
+
+        const bankCnt = list.filter(x => x.sourceType === "bank").length;
+        const aiCnt = list.filter(x => x.sourceType === "ai").length;
+
+        const cardsHtml = list.map((item, idx) => {
+            if (item.sourceType === "bank") {
+                const bq = (qbankState.rawQuestions || []).find(q => q && String(q.id) === String(item.bankQId));
+                const txt = bq ? String(bq.question || "").slice(0, 260) : "(Đã xóa khỏi kho)";
+                return `
+                    <div class="qb-ai-res-card is-bank">
+                        <div class="qb-ai-res-head">
+                            <div>
+                                <span class="qb-ai-res-num">Câu ${idx + 1}</span>
+                                <span class="qb-ai-pill-bank">🟢 Ngân hàng (${escH((bq && bq.matrixId) || item.bankQId)})</span>
+                                <span style="font-size:10.5px; color:#64748b;">P${item.part}</span>
+                            </div>
+                            <button type="button" class="qb-autogen-mini-btn is-purple" onclick="regenerateTab3ItemWithAi(${idx}, this)" title="Đổi câu này sang AI sáng tác thay số">✨ Đổi sang AI thay số</button>
+                        </div>
+                        <div class="qb-ai-res-body">${escH(txt)}...</div>
+                    </div>
+                `;
+            }
+
+            const aq = item.aiQuestion;
+            if (!aq) return "";
+            return `
+                <div class="qb-ai-res-card is-ai">
+                    <div class="qb-ai-res-head">
+                        <div>
+                            <span class="qb-ai-res-num is-ai">Câu ${idx + 1}</span>
+                            <span class="qb-ai-pill-ai">🟠 (AI Sáng tác tương tự)</span>
+                            ${aq.changeSummary ? `<span style="font-size:10.5px; color:#9a3412; font-weight:700;">• ${escH(aq.changeSummary)}</span>` : ""}
+                        </div>
+                        <button type="button" class="qb-autogen-mini-btn is-purple" onclick="regenerateTab3ItemWithAi(${idx}, this)" title="Nhờ AI sáng tác lại bộ số khác">✨ Sinh lại số khác</button>
+                    </div>
+                    <div class="qb-ai-res-body">${escH(aq.question)}</div>
+                    ${aq.aiImagePrompt ? `
+                        <div class="qb-ai-img-prompt-box">
+                            <div><b>🎨 Mô tả vẽ hình (Copy sang Gemini tạo ảnh rồi Ctrl+V):</b> ${escH(aq.aiImagePrompt)}</div>
+                            <button type="button" class="qb-autogen-mini-btn" onclick="copyAiImagePromptText('${safeJs(aq.aiImagePrompt)}')">📋 Copy mô tả</button>
+                        </div>
+                    ` : ""}
+                </div>
+            `;
+        }).join("");
+
+        box.innerHTML = `
+            <div class="qb-ai-card" style="border-color:#f59e0b; background:#fffbeb;">
+                <div class="qb-ai-card-head">
+                    <span>📑 <b>Kết quả: ${list.length} câu (🟢 ${bankCnt} Ngân hàng • 🟠 ${aiCnt} AI Sáng tác tương tự)</b></span>
+                    <button type="button" class="btn-qb-autogen-run" onclick="applyTab3ResultsToExam()">✅ Đưa toàn bộ ${list.length} câu vào Đề thi</button>
+                </div>
+                <div style="display:flex; flex-direction:column; gap:7px; margin-top:8px;">
+                    ${cardsHtml}
+                </div>
+            </div>
+        `;
+    }
+
+    async function regenerateTab3ItemWithAi(idx, btnEl) {
+        const item = aiGenState.tab3Results[idx];
+        if (!item) return;
+        const oldTxt = btnEl ? btnEl.textContent : "";
+        if (btnEl) { btnEl.disabled = true; btnEl.textContent = "⏳..."; }
+        try {
+            const pText = buildSingleAiQuestionSchemaPrompt(
+                1, item.part, item.level,
+                item.sampleText || (item.aiQuestion && item.aiQuestion.question) || "Bài toán tương tự",
+                "Hãy chọn một bộ số liệu KHÁC HOÀN TOÀN so với câu cũ, nghiệm đẹp."
+            );
+            const rawResp = await callGeminiWithRetryAndFallback({
+                keys: getActive5Keys(),
+                primaryModel: getSavedModelId(),
+                thinkingLevel: getSavedThinking(),
+                parts: [{ text: pText }]
+            });
+            const parsed = parseAiJsonRobust(rawResp);
+            const arr = Array.isArray(parsed && parsed.questions) ? parsed.questions : [];
+            if (!arr.length) throw new Error("AI không trả về câu mới.");
+            item.sourceType = "ai";
+            item.bankQId = "";
+            item.aiQuestion = normalizeAiGeneratedQuestion(arr[0], item.part, item.level, {
+                folderId: item.matchedFolderId || "",
+                variantOf: item.sampleTitle
+            });
+            renderTab3ResultsList();
+        } catch (err) {
+            alert("❌ Lỗi sinh lại câu: " + err.message);
+        } finally {
+            if (btnEl && btnEl.isConnected) { btnEl.disabled = false; btnEl.textContent = oldTxt; }
+        }
+    }
+
+    function applyTab3ResultsToExam() {
+        const list = aiGenState.tab3Results || [];
+        if (!list.length) return;
+        const bankIds = [];
+        const aiQuestions = [];
+        list.forEach(item => {
+            if (item.sourceType === "bank" && item.bankQId) bankIds.push(String(item.bankQId));
+            else if (item.aiQuestion) aiQuestions.push(item.aiQuestion);
+        });
+        pushGeneratedResultToQbankWorkspace({
+            bankIds,
+            aiQuestions,
+            examTitle: (aiGenState.tab3Meta && aiGenState.tab3Meta.examTitle) || "Đề tương tự đề mẫu",
+            grade: (aiGenState.tab3Meta && aiGenState.tab3Meta.grade) || "Lop_11"
+        });
+    }
+
+    // =========================================================================
+    // 9. ĐẨY KẾT QUẢ (CÂU KHO + CÂU AI SÁNG TÁC TƯƠNG TỰ) SANG WORKSPACE & CÁC NÚT THAO TÁC
+    // =========================================================================
+    function pushGeneratedResultToQbankWorkspace({ bankIds = [], aiQuestions = [], examTitle = "", grade = "Lop_11" }) {
+        if (typeof qbankState === "undefined") return;
+
+        // Tách ảnh dataUrl nếu có trên aiQuestion (cảnh báo không lưu trực tiếp base64 lên Supabase sau này)
+        const cleanAi = (aiQuestions || []).map(aq => {
+            const copy = { ...aq };
+            if (copy.imageUrl && /^data:/i.test(copy.imageUrl)) {
+                // Giữ tạm ở _tempPreviewDataUrl để hiển thị, hoặc khuyến nghị up Drive khi lưu
+                copy._tempDataUrl = copy.imageUrl;
+            }
+            return copy;
+        });
+
+        qbankState.aiDraftQuestions = cleanAi;
+        qbankState.selectedQuestionIds = new Set([
+            ...bankIds.map(String),
+            ...cleanAi.map(q => String(q.id))
+        ]);
+
+        const col3TitleInp = document.getElementById("qbank-exam-name");
+        if (col3TitleInp && examTitle) col3TitleInp.value = examTitle;
+        const col3GradeSel = document.getElementById("qbank-exam-grade");
+        if (col3GradeSel && grade) col3GradeSel.value = grade;
+
+        const afterSel = document.getElementById("qb-ag-after-action");
+        const afterAction = afterSel ? afterSel.value : "both";
+
+        qbankState.onlyShowSelected = (afterAction !== "modal_preview");
+        qbankState.activeFilter = { folderId: null, folderName: null, part: null, level: null };
+        qbankState.activeFolderId = null;
+        qbankState.activeFolderObj = null;
+        qbankState.pendingNav = { mode: "none", khoId: null, examId: null };
+        qbankState.currentMidPage = 1;
+
+        if (typeof closeQbankAutoGeneratorModal === "function") closeQbankAutoGeneratorModal();
+
+        if (typeof syncAssignModeButtonsUI === "function") syncAssignModeButtonsUI();
+        if (typeof updateQbankDeleteSelectedButtonUI === "function") updateQbankDeleteSelectedButtonUI();
+        if (typeof updateQbankBuilderStats === "function") updateQbankBuilderStats();
+        if (typeof renderQbankTree === "function") renderQbankTree();
+        if (typeof renderQbankQuestions === "function") (window.renderQbankQuestions || renderQbankQuestions)({ folderNavOnly: true });
+        if (typeof updateQbankMatrixStats === "function") updateQbankMatrixStats();
+
+        if (afterAction === "both" && typeof openQbankCol3InlinePreview === "function") openQbankCol3InlinePreview();
+        else if (afterAction === "modal_preview" && typeof openQbankExamPreviewModal === "function") openQbankExamPreviewModal();
+
+        if (typeof showQbankToast === "function") {
+            showQbankToast(`🎉 Đã xuất ${bankIds.length + cleanAi.length} câu (${bankIds.length} Kho + ${cleanAi.length} AI Sáng tác tương tự)!`, "success");
+        }
+    }
+
+    function copyAiImagePromptText(text) {
+        if (!text) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(() => {
+                if (typeof showQbankToast === "function") showQbankToast("📋 Đã copy mô tả vẽ hình — Mở Gemini tạo ảnh rồi quay lại nhấn Ctrl+V vào câu!", "success");
+            }).catch(() => {});
+        }
+    }
+
+    async function regenerateSingleAiDraftQuestion(qId, event) {
+        if (event) { event.preventDefault(); event.stopPropagation(); }
+        if (typeof qbankState === "undefined") return;
+        const aiList = Array.isArray(qbankState.aiDraftQuestions) ? qbankState.aiDraftQuestions : [];
+        const orphanList = (qbankState.editingSavedExam && Array.isArray(qbankState.editingSavedExam.orphanQuestions))
+            ? qbankState.editingSavedExam.orphanQuestions : [];
+
+        const target = aiList.find(x => x && String(x.id) === String(qId)) || orphanList.find(x => x && String(x.id) === String(qId));
+        if (!target) return alert("ℹ️ Không tìm thấy câu AI này!");
+
+        const activeKeys = getActive5Keys();
+        if (!activeKeys.length) {
+            return alert("⚠️ Vui lòng vào [🎲 Sinh đề tự động -> Tab 2 hoặc Tab 3] nhập ít nhất 1 API Key mới trước khi sinh lại số khác!");
+        }
+
+        if (typeof showQbankToast === "function") showQbankToast("⏳ AI đang sáng tác lại bộ số khác...", "info");
+        try {
+            const pText = buildSingleAiQuestionSchemaPrompt(
+                1, target.part || 1, target.level || "th",
+                target.question || "Bài toán tương tự",
+                "Thay bộ số liệu khác hẳn câu cũ, giữ nguyên dạng toán & trình bày lời giải chi tiết."
+            );
+            const rawResp = await callGeminiWithRetryAndFallback({
+                keys: activeKeys,
+                primaryModel: getSavedModelId(),
+                thinkingLevel: getSavedThinking(),
+                parts: [{ text: pText }]
+            });
+            const parsed = parseAiJsonRobust(rawResp);
+            const arr = Array.isArray(parsed && parsed.questions) ? parsed.questions : [];
+            if (!arr.length) throw new Error("AI không trả về câu hỏi mới.");
+
+            const fresh = normalizeAiGeneratedQuestion(arr[0], target.part || 1, target.level || "th", {
+                folderId: target.suggestedFolderId || "",
+                folderName: target.suggestedFolderName || "",
+                variantOf: target.aiVariantOf || ""
+            });
+            Object.assign(target, fresh, { id: target.id });
+
+            if (typeof renderQbankQuestions === "function") renderQbankQuestions({ folderNavOnly: true });
+            if (typeof refreshQbankExamPreviewModalIfOpen === "function") refreshQbankExamPreviewModalIfOpen();
+            if (typeof showQbankToast === "function") showQbankToast("✨ Đã sinh lại bộ số mới cho câu AI!", "success");
+        } catch (err) {
+            alert("❌ Lỗi sinh lại số khác: " + err.message);
+        }
+    }
+
+    function saveAiDraftQuestionToOriginalBank(qId, event) {
+        if (event) { event.preventDefault(); event.stopPropagation(); }
+        if (typeof qbankState === "undefined") return;
+        const aiList = Array.isArray(qbankState.aiDraftQuestions) ? qbankState.aiDraftQuestions : [];
+        const idx = aiList.findIndex(x => x && String(x.id) === String(qId));
+        if (idx === -1) return;
+
+        const target = aiList[idx];
+        const leaves = [];
+        function walk(nodes, path) {
+            (nodes || []).forEach(n => {
+                const p = path ? `${path} > ${n.name}` : n.name;
+                if (!n.children || n.children.length === 0) leaves.push({ id: n.id, name: n.name, path: p });
+                else walk(n.children, p);
+            });
+        }
+        walk(qbankState.currentTree, "");
+        if (!leaves.length) return alert("⚠️ Chưa có thư mục bài học nào trong cây thư mục!");
+
+        const defFolder = leaves.find(l => l.id === target.suggestedFolderId) || leaves[0];
+        const folderPrompt = prompt(
+            `➕ Lưu câu AI vào Ngân hàng câu hỏi gốc.\nNhập số thứ tự thư mục muốn lưu vào:\n` +
+            leaves.slice(0, 20).map((l, i) => `${i + 1}. ${l.path}`).join("\n"),
+            String(Math.max(1, leaves.indexOf(defFolder) + 1))
+        );
+        if (!folderPrompt) return;
+        const pickIdx = parseInt(folderPrompt, 10) - 1;
+        const chosenFolder = leaves[pickIdx] || defFolder;
+
+        if (typeof pushQbankUndoState === "function") pushQbankUndoState("Lưu câu AI vào Kho gốc");
+
+        const newId = `qb_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+        const promoted = JSON.parse(JSON.stringify(target));
+        promoted.id = newId;
+        promoted.folderId = chosenFolder.id;
+        promoted.folderName = chosenFolder.name;
+        promoted.assignedAt = Date.now();
+        promoted.origIndex = (qbankState.rawQuestions || []).length + 1;
+        delete promoted.isAiGenerated;
+        delete promoted.aiModeLabel;
+        delete promoted._tempDataUrl;
+        if (promoted.imageUrl && /^data:/i.test(promoted.imageUrl)) promoted.imageUrl = "";
+
+        aiList.splice(idx, 1);
+        qbankState.selectedQuestionIds.delete(String(qId));
+        qbankState.rawQuestions.push(promoted);
+        qbankState.selectedQuestionIds.add(newId);
+
+        if (typeof recomputeAllMatrixIds === "function") recomputeAllMatrixIds();
+        if (typeof saveQbankDraftState === "function") saveQbankDraftState(false);
+        if (typeof updateQbankBuilderStats === "function") updateQbankBuilderStats();
+        if (typeof renderQbankTree === "function") renderQbankTree();
+        if (typeof renderQbankQuestions === "function") renderQbankQuestions({ skipRecompute: true });
+        if (typeof refreshQbankExamPreviewModalIfOpen === "function") refreshQbankExamPreviewModalIfOpen();
+        if (typeof showQbankToast === "function") showQbankToast(`✅ Đã lưu câu hỏi vào thư mục "${chosenFolder.name}"!`, "success");
+    }
+
+    window.QbankAutoGenAi = {
+        mountTabs2And3IfActive
+    };
+
+    window.toggleAgKeysDrawer = toggleAgKeysDrawer;
+    window.onAgAiKeyInput = onAgAiKeyInput;
+    window.saveAgAll5Keys = saveAgAll5Keys;
+    window.toggleAgSingleKeyVis = toggleAgSingleKeyVis;
+    window.toggleAgAllKeysVis = toggleAgAllKeysVis;
+    window.testAgSingleKey = testAgSingleKey;
+    window.scanModelsAndTestAllAgKeys = scanModelsAndTestAllAgKeys;
+    window.onAgModelSelectChange = onAgModelSelectChange;
+    window.onAgCustomModelChange = onAgCustomModelChange;
+    window.onAgThinkingChange = onAgThinkingChange;
+    window.onAgPromptSelected = onAgPromptSelected;
+    window.toggleAgPromptEdit = toggleAgPromptEdit;
+    window.saveAgPrompt = saveAgPrompt;
+    window.deleteAgPrompt = deleteAgPrompt;
+    window.handleAgUploadPromptDocx = handleAgUploadPromptDocx;
+    window.toggleAgHintBox = toggleAgHintBox;
+    window.applyAgPromptHint = applyAgPromptHint;
+    window.clearAgPromptAndHints = clearAgPromptAndHints;
+    window.handleAgTabFileSelected = handleAgTabFileSelected;
+    window.clearAgTabFile = clearAgTabFile;
+    window.onAgTab3ImgStrategyChange = onAgTab3ImgStrategyChange;
+    window.runTab2AiAnalyzeMatrix = runTab2AiAnalyzeMatrix;
+    window.toggleTab2RowRelax = toggleTab2RowRelax;
+    window.toggleTab2RowExpandChapter = toggleTab2RowExpandChapter;
+    window.autoRelaxAllTab2Shortages = autoRelaxAllTab2Shortages;
+    window.aiGenerateMissingForTab2Row = aiGenerateMissingForTab2Row;
+    window.applyTab2MatrixToExam = applyTab2MatrixToExam;
+    window.runTab3AiSimilarExam = runTab3AiSimilarExam;
+    window.regenerateTab3ItemWithAi = regenerateTab3ItemWithAi;
+    window.applyTab3ResultsToExam = applyTab3ResultsToExam;
+    window.copyAiImagePromptText = copyAiImagePromptText;
+    window.regenerateSingleAiDraftQuestion = regenerateSingleAiDraftQuestion;
+    window.saveAiDraftQuestionToOriginalBank = saveAiDraftQuestionToOriginalBank;
+})();
