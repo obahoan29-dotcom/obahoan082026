@@ -209,15 +209,31 @@ function handleCatCheckboxChange(checkbox) {
     if (parent) parent.classList.toggle('checked', checkbox.checked);
 }
 
-function initAvatarGrid() {
+function initAvatarGrid(forceRender = false) {
     const grid = document.getElementById("avatar-grid");
     if (!grid) return;
+
+    if (!selectedAvatarUrl && Array.isArray(PRESET_AVATARS) && PRESET_AVATARS.length > 0) {
+        selectedAvatarUrl = PRESET_AVATARS[0];
+    }
+
+    const isAdminNow = (typeof isSafeAdminBypass === "function") ? isSafeAdminBypass() : Boolean(isAdminLoggedIn);
+    if (!forceRender && !isAdminNow) return;
+    if (grid.children.length > 0 && !forceRender) return;
+
     grid.innerHTML = "";
-    selectedAvatarUrl = PRESET_AVATARS[0];
+    const fallbackIconSvg = "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23e0f2fe'/%3E%3Ctext x='32' y='41' font-size='28' text-anchor='middle'%3E%F0%9F%93%98%3C/text%3E%3C/svg%3E";
     PRESET_AVATARS.forEach((url, index) => {
         let img = document.createElement("img");
         img.src = url;
-        img.className = "avatar-option " + (index === 0 ? "selected" : "");
+        img.loading = "lazy";
+        img.decoding = "async";
+        img.alt = `Icon ${index + 1}`;
+        img.onerror = function () {
+            this.onerror = null;
+            this.src = fallbackIconSvg;
+        };
+        img.className = "avatar-option " + (url === selectedAvatarUrl || (index === 0 && !selectedAvatarUrl) ? "selected" : "");
         img.onclick = () => {
             document.querySelectorAll(".avatar-option").forEach(el => el.classList.remove("selected"));
             img.classList.add("selected");
@@ -963,163 +979,4 @@ async function handleAllowFreeToggleChange(categoryId, itemId, isChecked, event,
         if (client) {
             const targetQuizId = resolveQuizIdFromCardItem(itemId, explicitQuizId);
             await client.from('custom_links').update({ allow_free: isChecked }).match({ id: itemId, category_id: categoryId });
-            if (targetQuizId) {
-                await client.from('quizzes').update({ allow_free: isChecked }).match({ id: targetQuizId });
-                clearLocalExamQuizCache(targetQuizId);
-            }
-        }
-    } catch(e) {
-        console.error("Lỗi toggle tự do:", e);
-    }
-}
-
-async function toggleShuffle(categoryId, itemId, isChecked, event, explicitQuizId = null) {
-    if (event) event.stopPropagation();
-    try {
-        const client = getPortalAdminClient();
-        if (client) {
-            const targetQuizId = resolveQuizIdFromCardItem(itemId, explicitQuizId);
-            await client.from('custom_links').update({ is_shuffled: isChecked }).match({ id: itemId, category_id: categoryId });
-            if (targetQuizId) {
-                await client.from('quizzes').update({ is_shuffled: isChecked }).match({ id: targetQuizId });
-                clearLocalExamQuizCache(targetQuizId);
-            }
-        }
-    } catch(e) { alert("❌ Lỗi đổi trạng thái đảo đề!"); }
-}
-
-function openItemAvatarPicker(itemId, event) {
-    if (!isAdminLoggedIn) return;
-    if (event) { event.preventDefault(); event.stopPropagation(); }
-
-    const targetPop = document.getElementById(`avatar-popover-${itemId}`);
-    const isAlreadyOpen = targetPop && targetPop.classList.contains("show");
-
-    document.querySelectorAll(".avatar-selection-popover.show").forEach(p => p.classList.remove("show"));
-    document.querySelectorAll(".exam-card.has-active-popover").forEach(c => c.classList.remove("has-active-popover"));
-
-    if (targetPop && !isAlreadyOpen) {
-        targetPop.classList.add("show");
-        const card = document.getElementById(`card-${itemId}`);
-        if (card) card.classList.add("has-active-popover");
-    }
-}
-
-function closeAvatarPopover(itemId, event) {
-    if (event) { event.preventDefault(); event.stopPropagation(); }
-    const pop = document.getElementById(`avatar-popover-${itemId}`);
-    if (pop) pop.classList.remove("show");
-    const card = document.getElementById(`card-${itemId}`);
-    if (card) card.classList.remove("has-active-popover");
-}
-
-async function selectItemAvatar(categoryId, itemId, avatarUrl, event) {
-    if (event) { event.preventDefault(); event.stopPropagation(); }
-    closeAvatarPopover(itemId, event);
-
-    try {
-        const client = getPortalAdminClient();
-        await client.from('custom_links').update({ avatar: avatarUrl }).match({ id: itemId, category_id: categoryId });
-        window.location.reload();
-    } catch(e) { alert("❌ Lỗi đổi avatar: " + e.message); }
-}
-
-async function changeAvatarSize(categoryId, itemId, sizePx, event) {
-    if (event) { event.preventDefault(); event.stopPropagation(); }
-    try {
-        const client = getPortalAdminClient();
-        await client.from('custom_links').update({ avatar_size: sizePx }).match({ id: itemId, category_id: categoryId });
-        window.location.reload();
-    } catch(e) { alert("❌ Lỗi đổi cỡ avatar: " + e.message); }
-}
-
-// =========================================================
-// QUẢN LÝ CẤU HÌNH LẮNG NGHE REALTIME
-// =========================================================
-
-const DEFAULT_REALTIME_CONFIG = {
-    watchOnlineCount: true,
-    watchForceSubmit: true,
-    watchTimeConfig: true,
-    watchImageSync: true,
-    pingIntervalSec: 30
-};
-
-async function openRealtimeConfigModal(event) {
-    if (event) { event.preventDefault(); event.stopPropagation(); }
-    const modal = document.getElementById("realtime-config-modal");
-    if (!modal) return;
-
-    modal.style.display = "flex";
-
-    let cfg = { ...DEFAULT_REALTIME_CONFIG };
-    try {
-        const raw = localStorage.getItem("exam_realtime_config");
-        if (raw) cfg = { ...cfg, ...JSON.parse(raw) };
-    } catch(e) {}
-
-    const client = getPortalAdminClient();
-    if (client) {
-        try {
-            const { data } = await client.from('app_key_values').select('value').eq('key', 'exam_realtime_config').single();
-            if (data && data.value) cfg = { ...cfg, ...data.value };
-        } catch(e) {}
-    }
-
-    const chkOnline = document.getElementById("cfg-watch-online");
-    const chkForce = document.getElementById("cfg-watch-forcesubmit");
-    const chkTime = document.getElementById("cfg-watch-timeconfig");
-    const chkImg = document.getElementById("cfg-watch-imagesync");
-    const selPing = document.getElementById("cfg-ping-interval");
-
-    if (chkOnline) chkOnline.checked = !!cfg.watchOnlineCount;
-    if (chkForce) chkForce.checked = !!cfg.watchForceSubmit;
-    if (chkTime) chkTime.checked = !!cfg.watchTimeConfig;
-    if (chkImg) chkImg.checked = !!cfg.watchImageSync;
-    if (selPing) selPing.value = String(cfg.pingIntervalSec !== undefined ? cfg.pingIntervalSec : 30);
-}
-
-function closeRealtimeConfigModal() {
-    const modal = document.getElementById("realtime-config-modal");
-    if (modal) modal.style.display = "none";
-}
-
-async function saveRealtimeConfigToCloud() {
-    const btn = document.getElementById("btn-save-rt-cfg");
-    if (btn) { btn.disabled = true; btn.innerText = "⏳ Đang lưu..."; }
-
-    const newConfig = {
-        watchOnlineCount: document.getElementById("cfg-watch-online").checked,
-        watchForceSubmit: document.getElementById("cfg-watch-forcesubmit").checked,
-        watchTimeConfig: document.getElementById("cfg-watch-timeconfig").checked,
-        watchImageSync: document.getElementById("cfg-watch-imagesync").checked,
-        pingIntervalSec: parseInt(document.getElementById("cfg-ping-interval").value, 10),
-        updatedAt: Date.now()
-    };
-
-    try {
-        localStorage.setItem("exam_realtime_config", JSON.stringify(newConfig));
-        const client = getPortalAdminClient();
-        if (client) {
-            await client.from('app_key_values').upsert({
-                key: 'exam_realtime_config',
-                value: newConfig
-            });
-        }
-        alert("🎉 ĐÃ LƯU CẤU HÌNH LẮNG NGHE THÀNH CÔNG!\n\nToàn bộ máy học sinh khi vào thi sẽ tự động áp dụng cấu hình này.");
-        closeRealtimeConfigModal();
-    } catch(err) {
-        alert("❌ Lỗi khi lưu cấu hình: " + err.message);
-    } finally {
-        if (btn) { btn.disabled = false; btn.innerText = "💾 Lưu cài đặt"; }
-    }
-}
-
-window.handleSiteRedirectToggle = handleSiteRedirectToggle;
-window.saveSiteRedirectUrl = saveSiteRedirectUrl;
-window.updateRedirectUIElements = updateRedirectUIElements;
-window.openEditMinutesModal = openEditMinutesModal;
-window.openEditScheduleModal = openEditScheduleModal;
-window.openRealtimeConfigModal = openRealtimeConfigModal;
-window.closeRealtimeConfigModal = closeRealtimeConfigModal;
-window.saveRealtimeConfigToCloud = saveRealtimeConfigToCloud;
+            
