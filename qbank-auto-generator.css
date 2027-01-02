@@ -1,6 +1,6 @@
 /* =========================================================
    FILE: qbank-auto-generator.css
-   GIAO DIỆN MODAL SINH ĐỀ TỰ ĐỘNG (3 TÙY CHỌN + MA TRẬN 16 Ô)
+   GIAO DIỆN MODAL SINH ĐỀ TỰ ĐỘNG (3 TÙY CHỌN + MA TRẬN 16 Ô + TAB 2/3 AI)
    ========================================================= */
 
 .btn-qbank-autogen-trigger {
@@ -56,6 +56,43 @@
     color: #ffffff !important;
     border-color: #047857 !important;
     box-shadow: 0 2px 6px rgba(16, 185, 129, 0.3);
+}
+
+/* BÔI MÀU KHÁC BIỆT CHO CÂU (AI Sáng tác tương tự) TRONG CỘT GIỮA & XEM THỬ ĐỀ */
+.qbank-q-card.is-ai-generated-card,
+.qb-preview-qcard.is-ai-generated-card {
+    background: linear-gradient(135deg, #fffbeb 0%, #fff7ed 100%) !important;
+    border-color: #fb923c !important;
+    border-left: 5px solid #ea580c !important;
+    box-shadow: 0 2px 10px rgba(234, 88, 12, 0.12) !important;
+}
+.qb-ai-badge-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: linear-gradient(135deg, #f97316, #ea580c);
+    color: #ffffff;
+    font-size: 10.5px;
+    font-weight: 900;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid #fdba74;
+    white-space: nowrap;
+}
+.qb-ai-img-prompt-card-note {
+    margin: 6px 0;
+    padding: 6px 9px;
+    border-radius: 8px;
+    background: #f5f3ff;
+    border: 1.3px dashed #a78bfa;
+    color: #5b21b6;
+    font-size: 11px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
 }
 
 /* Overlay & Modal chính */
@@ -131,7 +168,7 @@
     border-color: #fca5a5;
 }
 
-/* Tabs - gọn vừa khít không hiện thanh cuộn ngang trên PC */
+/* Tabs */
 .qb-autogen-tabs {
     display: flex;
     align-items: center;
@@ -514,9 +551,7 @@
     background: #ffffff;
 }
 
-/* =========================================================
-   BẢNG MA TRẬN 16 Ô CHUẨN 4x4 (P1..P4 x NB/TH/VD/VDC)
-   ========================================================= */
+/* BẢNG MA TRẬN 16 Ô CHUẨN 4x4 */
 .qb-ag-matrix16-wrap {
     background: #f8fafc;
     border-top: 1.2px solid #cbd5e1;
@@ -568,16 +603,11 @@
     border-color: #c4b5fd;
     color: #5b21b6;
 }
-.qb-ag-m16-btn.is-magic:hover {
-    background: #ede9fe;
-    border-color: #8b5cf6;
-}
 .qb-ag-m16-btn.is-clear:hover {
     background: #fee2e2;
     border-color: #fca5a5;
     color: #dc2626;
 }
-
 .qb-ag-m16-grid {
     display: flex;
     flex-direction: column;
@@ -613,7 +643,6 @@
     font-weight: 800;
     opacity: 0.85;
 }
-
 .qb-ag-m16-cell {
     border: 1.3px dashed #cbd5e1;
     border-radius: 7px;
@@ -649,7 +678,6 @@
     border-color: #dc2626 !important;
     background: #fef2f2 !important;
 }
-
 .qb-ag-m16-cell-left {
     display: flex;
     align-items: center;
@@ -700,9 +728,6 @@
     flex-shrink: 0;
     font-family: inherit;
 }
-.qb-ag-m16-num:focus {
-    border-color: #7c3aed;
-}
 .qb-ag-m16-cell.is-picked .qb-ag-m16-num {
     border-color: #8b5cf6;
     color: #5b21b6;
@@ -722,25 +747,345 @@
     }
 }
 
-/* Placeholder Tab 2 & Tab 3 */
-.qb-autogen-phase2-box {
+/* =========================================================
+   CSS CHO TAB 2 & TAB 3 AI (5 KEY ĐỘC LẬP, PROMPT, KIỂM DUYỆT, ĐỀ TƯƠNG TỰ)
+   ========================================================= */
+.qb-ai-card {
     background: #ffffff;
-    border: 1.8px dashed #a78bfa;
-    border-radius: 14px;
-    padding: 24px 20px;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 12px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+.qb-ai-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 12.5px;
+    color: #0f172a;
+}
+.qb-ai-count-pill {
+    font-size: 10.5px;
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #ede9fe;
+    color: #5b21b6;
+    border: 1px solid #c4b5fd;
+}
+.qb-ai-keys-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.qb-ai-key-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    background: #f8fafc;
+    border: 1.2px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 3px 6px;
+}
+.qb-ai-key-row.is-filled {
+    background: #f0fdf4;
+    border-color: #86efac;
+}
+.qb-ai-key-row.is-err {
+    background: #fef2f2;
+    border-color: #fca5a5;
+}
+.qb-ai-key-tag {
+    font-size: 10.5px;
+    font-weight: 900;
+    background: #e2e8f0;
+    color: #0f172a;
+    padding: 2px 7px;
+    border-radius: 5px;
+    min-width: 44px;
     text-align: center;
+}
+.qb-ai-key-input {
+    flex: 1;
+    border: none;
+    background: transparent;
+    font-size: 12px;
+    font-weight: 700;
+    color: #0f172a;
+    outline: none;
+    min-width: 110px;
+}
+.qb-ai-key-pill {
+    font-size: 10px;
+    font-weight: 800;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: #e2e8f0;
+    color: #475569;
+    white-space: nowrap;
+}
+.qb-ai-key-pill.ok { background: #dcfce7; color: #15803d; }
+.qb-ai-key-pill.warn { background: #fef3c7; color: #b45309; }
+.qb-ai-key-pill.err { background: #fee2e2; color: #b91c1c; }
+.qb-ai-mini-icon-btn {
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    border-radius: 6px;
+    padding: 2px 6px;
+    font-size: 11px;
+    cursor: pointer;
+}
+.qb-ai-sel, .qb-ai-inp {
+    padding: 5px 8px;
+    border-radius: 7px;
+    border: 1.3px solid #cbd5e1;
+    font-size: 12px;
+    font-weight: 700;
+    background: #f8fafc;
+    color: #0f172a;
+    outline: none;
+    font-family: inherit;
+}
+.qb-ai-hint-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 3px;
+}
+.qb-ai-hints-box {
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+    background: #f0f9ff;
+    border: 1.3px dashed #38bdf8;
+    border-radius: 9px;
+    padding: 8px;
+    margin-top: 3px;
+}
+.qb-ai-hints-box.show {
+    display: flex;
+}
+.qb-ai-hint-item {
+    background: #ffffff;
+    border: 1px solid #bae6fd;
+    border-radius: 7px;
+    padding: 6px 9px;
+    cursor: pointer;
+    transition: all 0.12s ease;
+}
+.qb-ai-hint-item:hover {
+    border-color: #0284c7;
+    background: #e0f2fe;
+}
+.qb-ai-hint-title {
+    font-size: 11.5px;
+    font-weight: 900;
+    color: #0f172a;
+}
+.qb-ai-hint-preview {
+    font-size: 11px;
+    color: #475569;
+    margin-top: 2px;
+    white-space: pre-wrap;
+    line-height: 1.35;
+}
+.qb-ai-textarea {
+    width: 100%;
+    min-height: 82px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1.4px solid #cbd5e1;
+    font-size: 12px;
+    line-height: 1.45;
+    font-family: inherit;
+    background: #ffffff;
+    color: #0f172a;
+    outline: none;
+    resize: vertical;
+    box-sizing: border-box;
+}
+.qb-ai-textarea.is-short {
+    min-height: 62px;
+}
+.qb-ai-textarea[readonly] {
+    background: #f1f5f9;
     color: #334155;
 }
-.qb-autogen-phase2-steps {
-    text-align: left;
-    max-width: 680px;
-    margin: 14px auto 0 auto;
-    background: #f5f3ff;
-    border: 1px solid #ddd6fe;
-    border-radius: 10px;
-    padding: 12px 16px;
+.qb-ai-textarea::placeholder {
+    color: #94a3b8;
+    font-style: italic;
+}
+.qb-ai-file-pill {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: #f0f9ff;
+    border: 1.2px solid #7dd3fc;
+    border-radius: 8px;
+    padding: 6px 10px;
     font-size: 12px;
-    line-height: 1.55;
+}
+.qb-ai-img-strategy-box {
+    margin-top: 7px;
+    background: #fff7ed;
+    border: 1.3px solid #fdba74;
+    border-radius: 9px;
+    padding: 8px 10px;
+}
+.qb-ai-strategy-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 7px;
+}
+.qb-ai-strategy-opt {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    padding: 7px 9px;
+    border-radius: 8px;
+    border: 1.4px solid #fed7aa;
+    background: #ffffff;
+    cursor: pointer;
+}
+.qb-ai-strategy-opt.active {
+    border-color: #ea580c;
+    background: #ffedd5;
+}
+.qb-ai-strategy-opt input {
+    margin-top: 3px;
+    accent-color: #ea580c;
+}
+.qb-ai-strategy-opt b {
+    display: block;
+    font-size: 11.5px;
+    color: #9a3412;
+}
+.qb-ai-strategy-opt small {
+    display: block;
+    font-size: 10.5px;
+    color: #475569;
+    margin-top: 2px;
+    line-height: 1.3;
+}
+.qb-ai-review-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11.5px;
+    background: #ffffff;
+    border-radius: 8px;
+    overflow: hidden;
+}
+.qb-ai-review-table th,
+.qb-ai-review-table td {
+    border: 1px solid #cbd5e1;
+    padding: 6px 8px;
+    text-align: left;
+    vertical-align: middle;
+}
+.qb-ai-review-table th {
+    background: #ede9fe;
+    color: #4c1d95;
+    font-weight: 900;
+}
+.qb-ai-review-table tr.is-shortage-row {
+    background: #fef2f2;
+}
+.qb-ai-badge-ok {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: #dcfce7;
+    color: #15803d;
+    font-weight: 800;
+    font-size: 10.5px;
+}
+.qb-ai-badge-short {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: #fee2e2;
+    color: #dc2626;
+    font-weight: 900;
+    font-size: 10.5px;
+}
+.qb-ai-mini-tag {
+    display: inline-block;
+    font-size: 9.5px;
+    font-weight: 800;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: #dbeafe;
+    color: #1d4ed8;
+    margin-right: 3px;
+}
+.qb-ai-res-card {
+    border: 1.4px solid #cbd5e1;
+    border-radius: 9px;
+    padding: 8px 10px;
+    background: #ffffff;
+}
+.qb-ai-res-card.is-bank {
+    border-left: 4px solid #16a34a;
+    background: #f0fdf4;
+}
+.qb-ai-res-card.is-ai {
+    border-color: #fb923c;
+    border-left: 5px solid #ea580c;
+    background: linear-gradient(135deg, #fffbeb 0%, #fff7ed 100%);
+}
+.qb-ai-res-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 4px;
+}
+.qb-ai-res-num {
+    font-size: 11px;
+    font-weight: 900;
+    background: #16a34a;
+    color: #ffffff;
+    padding: 1px 7px;
+    border-radius: 999px;
+}
+.qb-ai-res-num.is-ai {
+    background: #ea580c;
+}
+.qb-ai-pill-bank {
+    font-size: 10.5px;
+    font-weight: 800;
+    color: #15803d;
+}
+.qb-ai-pill-ai {
+    font-size: 10.5px;
+    font-weight: 900;
+    color: #c2410c;
+}
+.qb-ai-res-body {
+    font-size: 12px;
+    color: #1e293b;
+    line-height: 1.4;
+}
+.qb-ai-img-prompt-box {
+    margin-top: 5px;
+    padding: 5px 8px;
+    background: #f5f3ff;
+    border: 1px dashed #a78bfa;
+    border-radius: 6px;
+    font-size: 11px;
+    color: #5b21b6;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
 }
 
 /* Footer */
