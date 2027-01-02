@@ -3,7 +3,7 @@
 // MODULE 4/4 CỦA HỆ THỐNG NGÂN HÀNG ĐỀ:
 // - POPOVER XUẤT FILE (PDF / WORD) THEO CÂY THƯ MỤC KIẾN THỨC
 // - CỘT 3: TRÍCH XUẤT & LƯU ĐỀ THI MỚI / CẬP NHẬT ĐỀ ĐANG SỬA VÀO NGÂN HÀNG
-//   + HỖ TRỢ ĐẦY ĐỦ CÂU AI SÁNG TÁC TƯƠNG TỰ (aiDraftQuestions)
+//   + HỖ TRỢ ĐẦY ĐỦ CÂU AI SÁNG TÁC TƯƠNG TỰ (aiDraftQuestions) & GIỮ THỨ TỰ customOrderIds
 //   + MỞ NHANH NGÂN HÀNG ĐỀ (ĐÃ LƯU) TỪ CỘT 3
 // - MODAL NGÂN HÀNG ĐỀ ĐÃ LƯU:
 //   + PHÓNG TO 90% TOÀN MÀN HÌNH (90vw × 90vh)
@@ -379,8 +379,11 @@ function findMatchingQbankQuestionForSavedItem(sq, bankList, usedBankIds) {
 function exitEditingSavedExamMode(clearSelection = false) {
     if (typeof qbankState === "undefined") return;
     qbankState.editingSavedExam = null;
-    if (clearSelection && typeof window.clearSelectedQuestions === "function") {
-        window.clearSelectedQuestions();
+    if (clearSelection) {
+        qbankState.customOrderIds = null;
+        if (typeof window.clearSelectedQuestions === "function") {
+            window.clearSelectedQuestions();
+        }
     } else {
         updateQbankBuilderStats();
         if (typeof refreshQbankExamPreviewModalIfOpen === "function") refreshQbankExamPreviewModalIfOpen();
@@ -419,6 +422,7 @@ async function editSavedExamViaPreview(examId, event) {
         const usedBankIds = new Set();
         const orphanQuestions = [];
         const restoredAiQuestions = [];
+        const restoredOrderIds = [];
         const matchedFolderCount = new Map();
         const examImages = (exam.images && typeof exam.images === "object") ? exam.images : {};
 
@@ -446,6 +450,7 @@ async function editSavedExamViaPreview(examId, event) {
                 }
                 restoredAiQuestions.push(copyAi);
                 qbankState.selectedQuestionIds.add(aiId);
+                restoredOrderIds.push(aiId);
                 return;
             }
 
@@ -454,21 +459,25 @@ async function editSavedExamViaPreview(examId, event) {
                 const mIdStr = String(matched.id);
                 usedBankIds.add(mIdStr);
                 qbankState.selectedQuestionIds.add(mIdStr);
+                restoredOrderIds.push(mIdStr);
                 if (matched.folderId) {
                     matchedFolderCount.set(matched.folderId, (matchedFolderCount.get(matched.folderId) || 0) + 1);
                 }
             } else {
                 const copyOrphan = JSON.parse(JSON.stringify(sq));
                 const resolvedImg = (typeof resolveQbankImageUrl === "function") ? resolveQbankImageUrl(sq, examImages) : (sq.imageUrl || "");
-                copyOrphan.id = `__saved_extra_${exam.id}_${idx}_${Date.now()}`;
+                const orphanId = `__saved_extra_${exam.id}_${idx}_${Date.now()}`;
+                copyOrphan.id = orphanId;
                 copyOrphan._isSavedOrphan = true;
                 copyOrphan.origIndex = idx + 1;
                 if (resolvedImg) copyOrphan.imageUrl = resolvedImg;
                 orphanQuestions.push(copyOrphan);
+                restoredOrderIds.push(orphanId);
             }
         });
 
         qbankState.aiDraftQuestions = restoredAiQuestions;
+        qbankState.customOrderIds = restoredOrderIds.length > 0 ? restoredOrderIds : null;
 
         qbankState.editingSavedExam = {
             id: exam.id,
@@ -954,7 +963,6 @@ function normalizeQuestionForExamOutput(rawQ, idx, imagesMap, sourceImagesMap = 
         if (rawQ.sourceBankQId) q.sourceBankQId = String(rawQ.sourceBankQId);
         if (rawQ.sourceMatrixId) q.sourceMatrixId = String(rawQ.sourceMatrixId);
     } else if (rawQ.isAiGenerated) {
-        // Câu AI Sáng tác tương tự chưa lưu vào kho gốc -> bảo lưu metadata AI trong qbank_saved_exams
         delete q.sourceBankQId;
         q.isAiGenerated = true;
         q.aiModeLabel = rawQ.aiModeLabel || "AI Sáng tác tương tự";
@@ -1199,9 +1207,17 @@ async function saveExtractedExamToBank() {
         if (saveMode === "cancel") return;
     }
 
+    const customList = Array.isArray(qbankState.customOrderIds) ? qbankState.customOrderIds : null;
+    const customMap = (customList && customList.length > 0) ? new Map(customList.map((id, i) => [String(id), i])) : null;
     const { orderMap } = (typeof buildTreeOrderMap === "function") ? buildTreeOrderMap() : { orderMap: {} };
     const levelOrder = { nb: 1, th: 2, vdt: 3, vdc: 4 };
+
     pickedRaw.sort((a, b) => {
+        if (customMap) {
+            const idxA = customMap.has(String(a.id)) ? customMap.get(String(a.id)) : 999999;
+            const idxB = customMap.has(String(b.id)) ? customMap.get(String(b.id)) : 999999;
+            if (idxA !== idxB) return idxA - idxB;
+        }
         const pA = getQbankQuestionPart(a), pB = getQbankQuestionPart(b);
         if (pA !== pB) return pA - pB;
         const fidA = a.folderId || a.suggestedFolderId || "", fidB = b.folderId || b.suggestedFolderId || "";
