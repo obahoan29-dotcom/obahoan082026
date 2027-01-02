@@ -1,12 +1,10 @@
 // =========================================================
 // FILE: qbank-auto-generator.js
-// MODAL SINH ĐỀ TỰ ĐỘNG NGẪU NHIÊN TỪ NGÂN HÀNG CÂU HỎI (GIAI ĐOẠN 1 - NÂNG CẤP MA TRẬN 16 Ô)
-// - Tùy chọn 1: Chọn số câu theo cây thư mục & Ma trận 16 ô (P1..P4 x NB/TH/VD/VDC)
-//   + Tích 1 chạm trên từng ô có sẵn (= 1 câu) HOẶC gõ số trực tiếp
-//   + Nút "✨ +1 ô có sẵn", "🎯 Chia vào 16 ô", "⊞ Mở tất cả 16 ô", "☑️ Chỉ hiện bài đã chọn"
-//   + Cache chỉ mục O(N) ~2ms cho 5.000+ câu hỏi
+// MODAL SINH ĐỀ TỰ ĐỘNG NGẪU NHIÊN TỪ NGÂN HÀNG CÂU HỎI (ĐẦY ĐỦ 3 TAB)
+// - Tab 1: Chọn số câu theo cây thư mục & Ma trận 16 ô (100% JS thuần O(N), 0đ AI)
+// - Tab 2: Theo ma trận PDF/Word hoặc Prompt mô tả (Nạp lười qbank-auto-gen-ai.js)
+// - Tab 3: Tương tự đề mẫu PDF/Word hoặc Prompt mô tả — AI thay số (Nạp lười qbank-auto-gen-ai.js)
 // - Sắp xếp chuẩn 4 Phần (P1 -> P2 -> P3 -> P4), trong mỗi phần giữ đúng thứ tự cây thư mục
-// - Khung Tab 2 (Ma trận Word AI) & Tab 3 (Đề mẫu tương tự AI) chuẩn bị sẵn cho Giai đoạn 2
 // =========================================================
 
 (function initQbankAutoGeneratorModule() {
@@ -25,12 +23,12 @@
         afterAction: "both",      // both | mid_only | modal_preview
         collapsedNodeIds: new Set(),
         expandedDetailIds: new Set(),
-        // specs[nodeId] = { total: 0, mode: "simple" | "detail", parts: { 1:{total,nb,th,vdt,vdc}, ... } }
         specs: {},
         savedUsedQIdSet: new Set()
     };
 
     let _agStatsCache = null;
+    let _aiModuleLoadingPromise = null;
 
     try {
         const savedAction = localStorage.getItem(AFTER_ACTION_STORAGE_KEY);
@@ -46,6 +44,43 @@
         link.rel = "stylesheet";
         link.href = "qbank-auto-generator.css";
         document.head.appendChild(link);
+    }
+
+    function ensureAutoGenAiLoadedAndMount(tabKey) {
+        const targetId = tabKey === "matrix" ? "qb-ag-pane-matrix" : "qb-ag-pane-sample";
+        const host = document.getElementById(targetId);
+
+        if (window.QbankAutoGenAi && typeof window.QbankAutoGenAi.mountTabs2And3IfActive === "function") {
+            window.QbankAutoGenAi.mountTabs2And3IfActive(tabKey);
+            return;
+        }
+
+        if (host) {
+            host.innerHTML = `<div style="padding:32px; text-align:center; color:#5b21b6; font-weight:800;">⏳ Đang nạp module AI cho Tab ${tabKey === "matrix" ? "2 (Ma trận)" : "3 (Đề mẫu)"}...</div>`;
+        }
+
+        if (!_aiModuleLoadingPromise) {
+            _aiModuleLoadingPromise = new Promise((resolve, reject) => {
+                const sc = document.createElement("script");
+                sc.src = "qbank-auto-gen-ai.js";
+                sc.onload = resolve;
+                sc.onerror = () => {
+                    _aiModuleLoadingPromise = null;
+                    reject(new Error("Không tải được file qbank-auto-gen-ai.js"));
+                };
+                document.head.appendChild(sc);
+            });
+        }
+
+        _aiModuleLoadingPromise.then(() => {
+            if (window.QbankAutoGenAi && typeof window.QbankAutoGenAi.mountTabs2And3IfActive === "function") {
+                window.QbankAutoGenAi.mountTabs2And3IfActive(autogenState.activeTab);
+            }
+        }).catch((err) => {
+            if (host) {
+                host.innerHTML = `<div style="padding:24px; text-align:center; color:#dc2626; font-weight:800;">❌ ${escHtml(err.message)}. Thầy kiểm tra lại file qbank-auto-gen-ai.js đã đặt cùng thư mục index.html chưa nhé!</div>`;
+            }
+        });
     }
 
     function escHtml(s) {
@@ -145,7 +180,6 @@
         _agStatsCache = null;
     }
 
-    // Gom chỉ mục thống kê toàn bộ cây 1 lượt O(N) duy nhất
     function getAutoGenStatsCache() {
         if (typeof qbankState === "undefined") return new Map();
         const rawQ = qbankState.rawQuestions || [];
@@ -307,7 +341,7 @@
                         <span style="font-size:23px;">🎲</span>
                         <div>
                             <div class="qb-autogen-header-title">SINH ĐỀ TỰ ĐỘNG NGẪU NHIÊN TỪ NGÂN HÀNG CÂU HỎI</div>
-                            <div class="qb-autogen-header-sub">Chọn nhanh trên cây hoặc Ma trận 16 ô (P1..P4 × NB/TH/VD/VDC) • Xếp chuẩn 4 Phần theo thứ tự bài học</div>
+                            <div class="qb-autogen-header-sub">Chọn nhanh trên cây/16 ô • Sinh theo Ma trận PDF/Word • Sinh đề tương tự AI Sáng tác &amp; thay số</div>
                         </div>
                     </div>
                     <button type="button" class="qb-autogen-close-btn" onclick="closeQbankAutoGeneratorModal()" title="Đóng">✕</button>
@@ -319,12 +353,12 @@
                         <span class="qb-autogen-tab-badge">0đ AI • Tức thì</span>
                     </button>
                     <button type="button" class="qb-autogen-tab-btn" id="qb-ag-tab-btn-matrix" onclick="switchAutoGenTab('matrix')">
-                        <span>📋</span> <span>2. Theo ma trận Word (.docx)</span>
-                        <span class="qb-autogen-tab-badge">AI GĐ2</span>
+                        <span>📋</span> <span>2. Theo ma trận PDF/Word</span>
+                        <span class="qb-autogen-tab-badge">AI • Kiểm duyệt</span>
                     </button>
                     <button type="button" class="qb-autogen-tab-btn" id="qb-ag-tab-btn-sample" onclick="switchAutoGenTab('sample')">
                         <span>🧬</span> <span>3. Tương tự đề mẫu (AI thay số)</span>
-                        <span class="qb-autogen-tab-badge">AI GĐ2</span>
+                        <span class="qb-autogen-tab-badge">AI Sáng tác</span>
                     </button>
                 </div>
 
@@ -386,35 +420,11 @@
                         <div class="qb-autogen-tree-list" id="qb-ag-tree-container"></div>
                     </div>
 
-                    <!-- TAB 2: MA TRẬN WORD AI -->
-                    <div class="qb-autogen-tab-pane" id="qb-ag-pane-matrix">
-                        <div class="qb-autogen-phase2-box">
-                            <div style="font-size:38px; margin-bottom:8px;">📋🤖</div>
-                            <h3 style="margin:0 0 6px 0; font-size:16px; font-weight:900; color:#4c1d95;">SINH ĐỀ THEO FILE MA TRẬN WORD (.DOCX) — GIAI ĐOẠN 2</h3>
-                            <p style="font-size:12.5px; color:#475569; margin:0;">Cơ chế đã được chuẩn hóa sẵn sàng nối với cụm <b>Google AI Studio API (5 Key song song)</b> ở Giai đoạn 2:</p>
-                            <div class="qb-autogen-phase2-steps">
-                                <b>Luồng xử lý tự động sẽ kích hoạt ở Giai đoạn 2:</b><br>
-                                1. Thầy tải lên file Word bảng ma trận đặc tả (<code>.docx</code>).<br>
-                                2. Chỉ gửi bảng ma trận + danh sách rút gọn tên cây thư mục cho AI (rất nhẹ, tiết kiệm token) để AI ánh xạ chính xác sang lệnh bốc <code>folder_id / Phần / Mức độ / Số lượng</code>.<br>
-                                3. Hiện <b>Bảng kiểm duyệt Đủ / Thiếu</b> trước khi bốc: nếu kho bài nào đang thiếu <i>Thông hiểu / Vận dụng</i>, thầy chọn 1 nút: <i>Nới mức độ / Mở rộng sang cả chương / Hoặc nhờ AI tạo bù</i>.
-                            </div>
-                        </div>
-                    </div>
+                    <!-- TAB 2: MA TRẬN PDF/WORD & PROMPT MÔ TẢ (MOUNT BỞI qbank-auto-gen-ai.js) -->
+                    <div class="qb-autogen-tab-pane" id="qb-ag-pane-matrix"></div>
 
-                    <!-- TAB 3: ĐỀ TƯƠNG TỰ ĐỀ MẪU -->
-                    <div class="qb-autogen-tab-pane" id="qb-ag-pane-sample">
-                        <div class="qb-autogen-phase2-box">
-                            <div style="font-size:38px; margin-bottom:8px;">🧬🤖</div>
-                            <h3 style="margin:0 0 6px 0; font-size:16px; font-weight:900; color:#4c1d95;">SINH ĐỀ TƯƠNG TỰ ĐỀ MẪU (.DOCX / .PDF) — GIAI ĐOẠN 2</h3>
-                            <p style="font-size:12.5px; color:#475569; margin:0;">Sử dụng mô hình lai 2 tầng thông minh (Kho gốc ưu tiên + AI thay số có tự giải kiểm chứng):</p>
-                            <div class="qb-autogen-phase2-steps">
-                                <b>Luồng xử lý tự động sẽ kích hoạt ở Giai đoạn 2:</b><br>
-                                1. Thầy upload đề mẫu <b>Word (<code>.docx</code>)</b> hoặc <b>PDF (<code>.pdf</code>)</b>.<br>
-                                2. AI phân tích từng câu thành <i>Bài học + Dạng toán</i> → JS lọc ra 15–20 ứng viên cùng Bài/Phần → AI chọn câu giống nhất trong kho.<br>
-                                3. Câu nào kho <b>không có</b>: AI tự sáng tác câu thay số liệu (nghiệm đẹp + tự giải kiểm tra lại đáp án), gắn nhãn <b>🟠 AI thay số</b> để phân biệt rõ với câu <b>🟢 Ngân hàng</b> (vẫn giữ an toàn ở <code>orphanQuestions</code>, không làm bẩn kho gốc).
-                            </div>
-                        </div>
-                    </div>
+                    <!-- TAB 3: ĐỀ TƯƠNG TỰ ĐỀ MẪU & AI THAY SỐ (MOUNT BỞI qbank-auto-gen-ai.js) -->
+                    <div class="qb-autogen-tab-pane" id="qb-ag-pane-sample"></div>
                 </div>
 
                 <div class="qb-autogen-footer">
@@ -469,6 +479,7 @@
 
         populateAutoGenPresetDropdown();
         refreshAutoGenTreeAndSummary();
+        switchAutoGenTab(autogenState.activeTab || "tree");
         modal.classList.add("show");
         refreshSavedUsedIdsFromCloudIfEmpty();
     }
@@ -487,13 +498,16 @@
             if (pane) pane.classList.toggle("active", k === tabKey);
         });
         const runBtn = document.getElementById("btn-qb-ag-run");
-        if (runBtn) {
-            if (tabKey === "tree") {
-                refreshAutoGenSummaryOnly();
-            } else {
-                runBtn.disabled = true;
-                runBtn.textContent = "⏳ Sắp mở ở Giai đoạn 2";
-            }
+        const summaryEl = document.getElementById("qb-ag-summary");
+
+        if (tabKey === "tree") {
+            if (runBtn) runBtn.style.display = "inline-flex";
+            if (summaryEl) summaryEl.style.display = "flex";
+            refreshAutoGenSummaryOnly();
+        } else {
+            if (runBtn) runBtn.style.display = "none";
+            if (summaryEl) summaryEl.style.display = "none";
+            ensureAutoGenAiLoadedAndMount(tabKey);
         }
     }
 
@@ -898,7 +912,6 @@
             targetTotal = stats.total;
         }
 
-        // Rải lần lượt theo từng Phần (P1->P4) và Mức độ (NB->TH->VD->VDC) đang có câu (round-robin theo Phần)
         const alloc = {
             1: { nb: 0, th: 0, vdt: 0, vdc: 0 },
             2: { nb: 0, th: 0, vdt: 0, vdc: 0 },
@@ -912,7 +925,6 @@
         while (remaining > 0) {
             let progressed = false;
             for (let pi = 1; pi <= 4 && remaining > 0; pi++) {
-                // Thử chọn mức độ xoay vòng trong Phần pi sao cho trải đều các cấp độ
                 for (let offset = 0; offset < 4 && remaining > 0; offset++) {
                     const lvl = lvlOrder[(round + offset) % 4];
                     const avail = (stats[pi] && stats[pi][lvl]) || 0;
@@ -1084,6 +1096,7 @@
             pickedQuestions.forEach(q => window.QImgHelper.lockQuestionImageIdentity(q, qbankState.imagesMap));
         }
 
+        qbankState.aiDraftQuestions = [];
         qbankState.selectedQuestionIds = new Set(pickedQuestions.map(q => String(q.id)));
 
         const agTitleInp = document.getElementById("qb-ag-exam-title");
@@ -1130,9 +1143,6 @@
         }
     }
 
-    // =========================================================================
-    // LƯU / NẠP MẪU CẤU TRÚC MA TRẬN CÂY THƯ MỤC
-    // =========================================================================
     function readAutoGenPresets() {
         try {
             const raw = localStorage.getItem(PRESETS_STORAGE_KEY);
@@ -1234,6 +1244,7 @@
         ensureAutoGenCssLoaded();
     }
 
+    window.getAutoGenStatsMapSnapshot = () => getAutoGenStatsCache();
     window.openQbankAutoGeneratorModal = openQbankAutoGeneratorModal;
     window.closeQbankAutoGeneratorModal = closeQbankAutoGeneratorModal;
     window.switchAutoGenTab = switchAutoGenTab;
