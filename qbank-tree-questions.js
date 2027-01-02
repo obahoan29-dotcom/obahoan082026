@@ -6,6 +6,7 @@
 //   + MỞ THƯ MỤC SIÊU NHANH NHỜ CHỈ MỤC MAP & MATHJAX CHIA LÔ KHÔNG ĐƠ MÀN HÌNH
 //   + HIỂN THỊ THỜI GIAN LOAD NGÂN HÀNG & THỜI GIAN MỞ THƯ MỤC + NÚT THỬ LẠI KHI MẤT MẠNG
 //   + ĐƯỜNG DẪN THƯ MỤC ĐẦY ĐỦ + Ô TÌM + LỌC CÂU ĐÃ CHỌN (☑️) + BÔI MÀU CÂU (AI Sáng tác tương tự)
+//   + GIỮ ĐÚNG THỨ TỰ customOrderIds KHI XUẤT TỪ TAB 3 (ĐỀ MẪU)
 //   + THANH MA TRẬN PHẦN 1..4 Ở DÒNG CUỐI CÙNG + NÚT "👁️ Ẩn hàng"
 // =========================================================
 
@@ -922,7 +923,7 @@ async function executeTransferClassExamToKho(quizId, categoryId, itemId, targetK
         showQbankToast(`✅ Đã chuyển "${examTitle}" (${importedQuestions.length} câu${transferredImageCount > 0 ? `, ${transferredImageCount} ảnh` : ""}) vào ${khoMeta.name}!`, "success");
     } catch (err) {
         if (gridEl) gridEl.querySelectorAll("button").forEach(b => { b.disabled = false; b.classList.remove("is-loading"); });
-        if (statusEl) { statusEl.style.display = "block"; statusEl.style.color = "#dc2626"; statusEl.textContent = "❌ Lỗi: " + (err.message || err); }
+        if (statusEl) { statusEl.style.display = "block"; statusEl.color = "#dc2626"; statusEl.textContent = "❌ Lỗi: " + (err.message || err); }
         alert("❌ Lỗi chuyển đề sang Ngân hàng đề: " + (err.message || err));
     }
 }
@@ -1931,10 +1932,19 @@ function getFilteredAndSortedQuestions() {
         if (qbankState.activeFilter.level) { const fLvl = normalizeQbankLevel(qbankState.activeFilter.level); picked = picked.filter(q => normalizeQbankLevel(q.level) === fLvl); }
         const qStrSel = (qbankState.searchQuery || "").trim().toLowerCase();
         if (qStrSel) picked = picked.filter(q => questionMatchesSearchQuery(q, qStrSel));
+
+        const customList = Array.isArray(qbankState.customOrderIds) ? qbankState.customOrderIds : null;
+        const customMap = (customList && customList.length > 0) ? new Map(customList.map((id, i) => [String(id), i])) : null;
         const idxCache = (typeof getQbankIndexCache === "function") ? getQbankIndexCache() : null;
         const { orderMap } = (idxCache && idxCache.treeOrderMap) ? idxCache.treeOrderMap : buildTreeOrderMap();
         const levelOrder = { nb: 1, th: 2, vdt: 3, vdc: 4 };
+
         return [...picked].sort((a, b) => {
+            if (customMap) {
+                const idxA = customMap.has(String(a.id)) ? customMap.get(String(a.id)) : 999999;
+                const idxB = customMap.has(String(b.id)) ? customMap.get(String(b.id)) : 999999;
+                if (idxA !== idxB) return idxA - idxB;
+            }
             const pA = getQbankQuestionPart(a), pB = getQbankQuestionPart(b);
             if (pA !== pB) return pA - pB;
             const fidA = a.folderId || a.suggestedFolderId || "", fidB = b.folderId || b.suggestedFolderId || "";
@@ -2178,7 +2188,10 @@ function renderQbankCardHtml(q, idx) {
     const p = getQbankQuestionPart(q), levelText = getQbankLevelLabel(q.level || "nb");
     const isAi = Boolean(q.isAiGenerated);
     const isAssigned = Boolean(!isAi && q.folderId && q.matrixId);
-    const displayIdText = isAi ? `Câu ${idx + 1} • AI` : (isAssigned ? q.matrixId : `Câu ${q.origIndex || (idx + 1)} • Chưa xếp`);
+    const hasCustomSeq = Boolean(qbankState.onlyShowSelected && Array.isArray(qbankState.customOrderIds) && qbankState.customOrderIds.length > 0);
+    const displayIdText = isAi
+        ? `Câu ${idx + 1} • AI`
+        : (isAssigned ? (hasCustomSeq ? `Câu ${idx + 1} • ${q.matrixId}` : q.matrixId) : `Câu ${q.origIndex || (idx + 1)} • Chưa xếp`);
     const imgKey = String(q.imageKey || `img_q_${q.id}`).replace(/'/g, "");
     const resolvedUrl = resolveQbankImageUrl(q, qbankState.imagesMap);
     const imgUrl = resolvedUrl || q._tempDataUrl || "";
@@ -2360,7 +2373,10 @@ function renderQbankQuestions(options = {}) {
     if (qbankState.onlyShowSelected) {
         const aiSelectedCnt = questions.filter(q => q && q.isAiGenerated).length;
         const aiInfo = aiSelectedCnt > 0 ? ` • 🟠 ${aiSelectedCnt} câu AI Sáng tác` : "";
-        chunks.push(`<div class="qbank-section-banner assigned-banner"><span>☑️ ĐANG XEM DANH SÁCH CÂU ĐÃ CHỌN (${questions.length} câu${aiInfo} • Xếp Phần I → IV)</span><span style="font-size:10px; font-weight:700;">Bỏ tích ☑️ để loại khỏi đề</span></div>`);
+        const orderInfo = (Array.isArray(qbankState.customOrderIds) && qbankState.customOrderIds.length > 0)
+            ? `Giữ nguyên thứ tự đề 1 → ${questions.length}`
+            : `Xếp Phần I → IV`;
+        chunks.push(`<div class="qbank-section-banner assigned-banner"><span>☑️ ĐANG XEM DANH SÁCH CÂU ĐÃ CHỌN (${questions.length} câu${aiInfo} • ${orderInfo})</span><span style="font-size:10px; font-weight:700;">Bỏ tích ☑️ để loại khỏi đề</span></div>`);
         for (let i = 0; i < paged.items.length; i++) chunks.push(renderQbankCardHtml(paged.items[i], paged.startIdx + i));
     } else {
         const pageAssigned = [], pageUnassigned = [];
@@ -2395,6 +2411,7 @@ function toggleSelectQuestion(qId, isChecked) {
 function clearSelectedQuestions() {
     qbankState.selectedQuestionIds.clear();
     if (Array.isArray(qbankState.aiDraftQuestions)) qbankState.aiDraftQuestions = [];
+    qbankState.customOrderIds = null;
     updateQbankDeleteSelectedButtonUI();
     (window.renderQbankQuestions || renderQbankQuestions)({ folderNavOnly: true });
     updateQbankMatrixStats();
