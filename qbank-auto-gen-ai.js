@@ -8,7 +8,7 @@
 // - KIỂM DUYỆT ĐỦ NỘI DUNG + TỰ PHỤC HỒI BÙ NẾU TRÙNG ID KHO HOẶC CÂU RỖNG (CHỐNG TUYỆT ĐỐI THẺ AI RỖNG)
 // - BỘ ĐỌC & CỨU JSON CHỐNG LỖI LATEX/CẮT CỤT 100% (KHÔNG DÙNG new Function)
 // - TỰ ĐỘNG RETRY JSON + TÁCH NHỎ LÔ 1+1 + THẺ VÀNG "🔄 Thử lại câu này" + NÚT "⏹️ Dừng chạy"
-// - HIỂN THỊ THỜI GIAN DẠNG "X phút YY giây" (VD: 15 phút 20 giây)
+// - CHỐT RÕ THỜI GIAN CHẠY PHIÊN DẠNG "⏱️ Thời gian chạy: 12 phút 37 giây"
 // - TỰ ĐỘNG CẮT HÌNH GỐC TỪ ĐỀ MẪU (.PDF/.DOCX) CHO CÂU AI GIỮ HÌNH CŨ & UP SONG SONG CLOUDINARY + DRIVE GAS
 // =========================================================
 
@@ -206,6 +206,19 @@
                 font-weight: 900;
                 padding: 1.5px 8px;
                 border-radius: 999px;
+            }
+            .qb-ai-time-pill {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                background: #ecfeff;
+                color: #0e7490;
+                border: 1.2px solid #67e8f9;
+                font-size: 11px;
+                font-weight: 900;
+                padding: 2px 9px;
+                border-radius: 999px;
+                white-space: nowrap;
             }
             .btn-qb-autogen-stop {
                 display: inline-flex;
@@ -1627,6 +1640,9 @@
             <div id="qb-ai-t3-results-box"></div>
         `;
         renderTab3ResultsList();
+        if (Array.isArray(aiGenState.tab3Results) && aiGenState.tab3Results.length > 0 && !aiGenState.tab3Running) {
+            updateTab3FinalStatusBanner();
+        }
     }
 
     function mountTabs2And3IfActive(tabKey) {
@@ -2089,6 +2105,10 @@
         const stEl = document.getElementById("qb-ai-t2-status");
         const btn = document.getElementById("btn-qb-ai-t2-analyze");
         if (btn) { btn.disabled = true; btn.textContent = "⏳ AI đang đọc ma trận..."; }
+        const startedAt = Date.now();
+        const t2Ticker = setInterval(() => {
+            if (stEl) stEl.textContent = `⏳ AI đang phân tích ma trận (${formatElapsedDurationVi(Date.now() - startedAt)})...`;
+        }, 1000);
 
         try {
             const treeTxt = buildCompactTreeInventoryText();
@@ -2115,15 +2135,17 @@
                 parts,
                 maxTokens: 16384,
                 expectedKeys: ["rows"],
-                onStatus: (s) => { if (stEl) stEl.textContent = s; }
+                onStatus: (s) => { if (stEl) stEl.textContent = `${s} (${formatElapsedDurationVi(Date.now() - startedAt)})`; }
             });
 
             const rows = Array.isArray(parsed && parsed.rows) ? parsed.rows : [];
             if (!rows.length) throw new Error("AI không bóc được dòng yêu cầu nào từ ma trận.");
 
+            const elapsedMs = Date.now() - startedAt;
             aiGenState.tab2PlanMeta = {
                 examTitle: parsed.examTitle || "Đề thi theo ma trận",
-                grade: parsed.grade || "Lop_11"
+                grade: parsed.grade || "Lop_11",
+                elapsedMs
             };
             aiGenState.tab2Rows = rows.map((r, i) => {
                 const node = (typeof findNodeInTree === "function") ? findNodeInTree(qbankState.currentTree, r.folderId) : null;
@@ -2141,12 +2163,16 @@
                 };
             });
 
-            if (stEl) stEl.innerHTML = `<span style="color:#15803d;">✅ Đã lập xong Bảng kiểm duyệt (${aiGenState.tab2Rows.length} dòng ma trận)!</span>`;
+            clearInterval(t2Ticker);
+            if (stEl) stEl.innerHTML = `<span style="color:#15803d;">✅ Đã lập xong Bảng kiểm duyệt (${aiGenState.tab2Rows.length} dòng ma trận) • ⏱️ Thời gian chạy: <b>${escH(formatElapsedDurationVi(elapsedMs))}</b></span>`;
             renderTab2ReviewTable();
         } catch (err) {
-            if (stEl) stEl.innerHTML = `<span style="color:#dc2626;">❌ Lỗi: ${escH(err.message)}</span>`;
+            clearInterval(t2Ticker);
+            const elapsedStr = formatElapsedDurationVi(Date.now() - startedAt);
+            if (stEl) stEl.innerHTML = `<span style="color:#dc2626;">❌ Lỗi (⏱️ Thời gian chạy: ${escH(elapsedStr)}): ${escH(err.message)}</span>`;
             alert("❌ Lỗi phân tích ma trận: " + err.message);
         } finally {
+            clearInterval(t2Ticker);
             if (btn) { btn.disabled = false; btn.textContent = "🤖 Phân tích Ma trận & Lập bảng kiểm duyệt Đủ/Thiếu"; }
         }
     }
@@ -2206,10 +2232,18 @@
             `;
         }).join("");
 
+        const elapsedMs = aiGenState.tab2PlanMeta && aiGenState.tab2PlanMeta.elapsedMs;
+        const timePillHtml = (elapsedMs !== undefined && elapsedMs !== null)
+            ? `<span class="qb-ai-time-pill">⏱️ Thời gian chạy: ${escH(formatElapsedDurationVi(elapsedMs))}</span>`
+            : "";
+
         box.innerHTML = `
             <div class="qb-ai-card" style="border-color:#8b5cf6; background:#faf5ff;">
                 <div class="qb-ai-card-head">
-                    <span>📊 <b>Bảng Kiểm Duyệt Ma Trận (${totalReady}/${totalNeed} câu sẵn sàng${shortageRowCount ? ` • Còn ${shortageRowCount} dòng thiếu` : ""})</b></span>
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                        <span>📊 <b>Bảng Kiểm Duyệt Ma Trận (${totalReady}/${totalNeed} câu sẵn sàng${shortageRowCount ? ` • Còn ${shortageRowCount} dòng thiếu` : ""})</b></span>
+                        ${timePillHtml}
+                    </div>
                     <div style="display:flex; gap:6px; flex-wrap:wrap;">
                         ${shortageRowCount > 0 ? `<button type="button" class="qb-autogen-mini-btn is-active" onclick="autoRelaxAllTab2Shortages()">⚡ Tự nới thông minh tất cả ô thiếu</button>` : ""}
                         <button type="button" class="btn-qb-autogen-run" style="padding:6px 14px; font-size:12px;" onclick="applyTab2MatrixToExam()">🎲 Bốc &amp; Xuất đề (${totalReady} câu)</button>
@@ -2469,7 +2503,6 @@
         const isVolume = /thể\s*tích/i.test(fullLow);
         const hasParamM = /tham\s*số\s*m\b|chứa\s*(?:tham\s*số\s*)?m\b|\bm\s*để\b/i.test(fullLow);
 
-        // Đặc trưng chi tiết giúp phân biệt chính xác dạng ở Cấp độ 2 & 3
         const isSquare = /hình\s*vuông/i.test(fullLow);
         const isRectangle = /hình\s*chữ\s*nhật/i.test(fullLow);
         const isParallelogram = /hình\s*bình\s*hành/i.test(fullLow);
@@ -2556,7 +2589,6 @@
             if (sTraits.isDihedralAngle && (cTraits.isLineLineAngle || cTraits.isLinePlaneAngle)) return false;
             if (sTraits.isPerpLinePlane && (cTraits.isLineLineAngle || cTraits.isLinePlaneAngle || cTraits.isDistance || cTraits.isVolume)) return false;
 
-            // Cấp độ 3 (Ép giống tuyệt đối) & kiểm tra đối tượng hình học/đại số đặc thù
             if (strictness >= 3) {
                 if (sTraits.isSquare && !cTraits.isSquare) return false;
                 if (sTraits.isRectangle && !cTraits.isRectangle) return false;
@@ -2741,7 +2773,6 @@
             changeSummary: (matchedRes && matchedRes.changeSummary) || (item.hasImage && imgStrat === "keep_original" ? "Thay số giữ hình gốc đề mẫu" : `AI Sáng tác đúng dạng: ${item.mathForm || "đề mẫu"}`)
         });
 
-        // CHẶN TUYỆT ĐỐI THẺ AI RỖNG!
         if (!isValidAiQuestionPayload(normAi)) {
             return {
                 ok: false,
@@ -2831,6 +2862,7 @@
         if (stopBtn) { stopBtn.style.display = "inline-flex"; stopBtn.disabled = false; stopBtn.textContent = "⏹️ Dừng chạy"; }
 
         aiGenState.tab3Results = [];
+        aiGenState.tab3Meta = null;
         persistTab3DraftSession();
         if (resBox) {
             resBox.innerHTML = `<div class="qb-ai-card" id="qb-ai-t3-live-box" style="text-align:center; padding:22px; color:#5b21b6; font-weight:800;">⏳ Bước 1/2: Đang đọc cấu trúc đề mẫu...</div>`;
@@ -2968,7 +3000,6 @@
                         if (abortCtrl.signal.aborted) break;
                         const rec = needRecoveryEntries[m];
                         if (!forceAiOverride) {
-                            // Tự động gọi bù riêng 1 câu ép forceAi=true để KHÔNG BAO GIỜ tạo thẻ rỗng!
                             await runSliceRecursive([rec.entry], (workerIdx + m + 1) % activeKeys.length, true);
                         } else {
                             results[rec.entry.globalIdx] = {
@@ -3027,7 +3058,6 @@
                 }
             }));
 
-            // Tự động cắt & lưu hình gốc (Cloudinary + Drive GAS) cho câu AI giữ hình cũ
             if (!abortCtrl.signal.aborted && imgStrat === "keep_original" && aiGenState.tab3File) {
                 const keepOrigImgItems = results
                     .map((r, gIdx) => ({ r, gIdx }))
@@ -3081,21 +3111,26 @@
                 }
             }
 
+            const elapsedMs = Date.now() - startedAt;
             aiGenState.tab3Results = results.filter(Boolean);
             aiGenState.tab3Meta = {
                 examTitle: parsed1.examTitle || "Đề tương tự đề mẫu",
-                grade: parsed1.grade || "Lop_11"
+                grade: parsed1.grade || "Lop_11",
+                elapsedMs
             };
             persistTab3DraftSession();
             renderTab3ResultsList();
-            updateTab3FinalStatusBanner(startedAt);
+            updateTab3FinalStatusBanner(elapsedMs);
         } catch (err) {
+            const elapsedMs = Date.now() - startedAt;
+            const elapsedStr = formatElapsedDurationVi(elapsedMs);
+            aiGenState.tab3Meta = { ...(aiGenState.tab3Meta || {}), elapsedMs };
             const partialList = (aiGenState.tab3Results || []).filter(Boolean);
             if (err && err.name === "AbortError") {
-                if (stEl) stEl.innerHTML = `<span style="color:#d97706;">⏹️ Đã dừng chạy theo yêu cầu${partialList.length ? ` (đang giữ ${partialList.length} câu đã hoàn thành)` : ""}.</span>`;
+                if (stEl) stEl.innerHTML = `<span style="color:#d97706;">⏹️ Đã dừng chạy theo yêu cầu${partialList.length ? ` (đang giữ ${partialList.length} câu đã xong)` : ""} • ⏱️ Thời gian chạy: <b>${escH(elapsedStr)}</b></span>`;
             } else {
-                if (stEl) stEl.innerHTML = `<span style="color:#dc2626;">❌ Lỗi: ${escH(err.message)}</span>`;
-                alert("❌ Lỗi tạo đề tương tự: " + err.message);
+                if (stEl) stEl.innerHTML = `<span style="color:#dc2626;">❌ Lỗi (⏱️ Thời gian chạy: ${escH(elapsedStr)}): ${escH(err.message)}</span>`;
+                alert(`❌ Lỗi tạo đề tương tự (Thời gian chạy: ${elapsedStr}): ` + err.message);
             }
             renderTab3ResultsList();
         } finally {
@@ -3107,7 +3142,7 @@
         }
     }
 
-    function updateTab3FinalStatusBanner(startedAt = null) {
+    function updateTab3FinalStatusBanner(elapsedMsOverride = null) {
         const stEl = document.getElementById("qb-ai-t3-status");
         if (!stEl) return;
         const list = aiGenState.tab3Results || [];
@@ -3115,12 +3150,17 @@
         const aiCnt = list.filter(x => x.sourceType === "ai").length;
         const errCnt = list.filter(x => x.sourceType === "error").length;
         const autoImgCnt = list.filter(x => x.sourceType === "ai" && x.aiQuestion && x.aiQuestion.imageUrl).length;
-        const secStr = startedAt ? ` trong ${formatElapsedDurationVi(Date.now() - startedAt)}` : "";
+        const ms = (elapsedMsOverride !== null && elapsedMsOverride !== undefined)
+            ? elapsedMsOverride
+            : (aiGenState.tab3Meta && aiGenState.tab3Meta.elapsedMs);
+        const timeStr = (ms !== undefined && ms !== null)
+            ? ` • ⏱️ Thời gian chạy: <b>${escH(formatElapsedDurationVi(ms))}</b>`
+            : "";
 
         if (errCnt > 0) {
-            stEl.innerHTML = `<span style="color:#b45309;">⚠️ Xong ${list.length - errCnt}/${list.length} câu${secStr}: 🟢 <b>${bankCnt}</b> Kho • 🟠 <b>${aiCnt}</b> AI • 🟨 <b>${errCnt}</b> câu lỗi (bấm <b>🔄 Thử lại câu này</b> ở thẻ vàng bên dưới)</span>`;
+            stEl.innerHTML = `<span style="color:#b45309;">⚠️ Xong ${list.length - errCnt}/${list.length} câu: 🟢 <b>${bankCnt}</b> Kho • 🟠 <b>${aiCnt}</b> AI • 🟨 <b>${errCnt}</b> câu lỗi (bấm <b>🔄 Thử lại câu này</b> ở thẻ vàng bên dưới)${timeStr}</span>`;
         } else {
-            stEl.innerHTML = `<span style="color:#15803d;">✅ Hoàn tất ${list.length} câu${secStr} (giữ thứ tự 1→${list.length}): 🟢 <b>${bankCnt}</b> Ngân hàng • 🟠 <b>${aiCnt}</b> AI${autoImgCnt > 0 ? ` • 🖼️ Đã tự cắt &amp; lưu Cloud/Drive <b>${autoImgCnt}</b> ảnh gốc` : ""}!</span>`;
+            stEl.innerHTML = `<span style="color:#15803d;">✅ Hoàn tất ${list.length} câu (giữ thứ tự 1→${list.length}): 🟢 <b>${bankCnt}</b> Ngân hàng • 🟠 <b>${aiCnt}</b> AI${autoImgCnt > 0 ? ` • 🖼️ Đã tự cắt &amp; lưu Cloud/Drive <b>${autoImgCnt}</b> ảnh gốc` : ""}${timeStr}</span>`;
         }
     }
 
@@ -3155,7 +3195,6 @@
             };
 
             const entry = { item: origItem, globalIdx: idx };
-            // Khi thử lại câu bị lỗi/rỗng, ép forceAi=true để AI viết đầy đủ đề + đáp án mới
             const step2Prompt = buildStep2PromptForSlice([entry], {
                 promptBase, extraReq, imgStrat,
                 forceAi: true,
@@ -3225,6 +3264,10 @@
         const aiCnt = list.filter(x => x.sourceType === "ai").length;
         const errCnt = list.filter(x => x.sourceType === "error").length;
         const okCnt = bankCnt + aiCnt;
+        const elapsedMs = aiGenState.tab3Meta && aiGenState.tab3Meta.elapsedMs;
+        const timePillHtml = (elapsedMs !== undefined && elapsedMs !== null)
+            ? `<span class="qb-ai-time-pill">⏱️ Thời gian chạy: ${escH(formatElapsedDurationVi(elapsedMs))}</span>`
+            : "";
 
         const cardsHtml = list.map((item, idx) => {
             if (item.sourceType === "error") {
@@ -3291,7 +3334,10 @@
         box.innerHTML = `
             <div class="qb-ai-card" style="border-color:#f59e0b; background:#fffbeb;">
                 <div class="qb-ai-card-head">
-                    <span>📑 <b>Kết quả: ${okCnt}/${list.length} câu (🟢 ${bankCnt} Ngân hàng • 🟠 ${aiCnt} AI${errCnt ? ` • 🟨 ${errCnt} lỗi` : ""} • Giữ đúng thứ tự Câu 1→${list.length})</b></span>
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                        <span>📑 <b>Kết quả: ${okCnt}/${list.length} câu (🟢 ${bankCnt} Ngân hàng • 🟠 ${aiCnt} AI${errCnt ? ` • 🟨 ${errCnt} lỗi` : ""} • Giữ đúng thứ tự Câu 1→${list.length})</b></span>
+                        ${timePillHtml}
+                    </div>
                     <div style="display:flex; gap:6px; flex-wrap:wrap;">
                         <button type="button" class="qb-autogen-mini-btn is-danger" onclick="clearTab3ResultsList()" title="Xóa danh sách kết quả hiện tại">🗑️ Xóa kết quả</button>
                         <button type="button" class="btn-qb-autogen-run" onclick="applyTab3ResultsToExam()">✅ Đưa ${okCnt} câu vào Đề thi</button>
@@ -3585,7 +3631,7 @@
         document.body.appendChild(div);
     }
 
-  function executeSaveAiDraftToOriginalBank(qId) {
+    function executeSaveAiDraftToOriginalBank(qId) {
         if (typeof qbankState === "undefined") return;
         const aiList = Array.isArray(qbankState.aiDraftQuestions) ? qbankState.aiDraftQuestions : [];
         const idx = aiList.findIndex(x => x && String(x.id) === String(qId));
