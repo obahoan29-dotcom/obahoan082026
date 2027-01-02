@@ -3,6 +3,7 @@
 // MODULE 4/4 CỦA HỆ THỐNG NGÂN HÀNG ĐỀ:
 // - POPOVER XUẤT FILE (PDF / WORD) THEO CÂY THƯ MỤC KIẾN THỨC
 // - CỘT 3: TRÍCH XUẤT & LƯU ĐỀ THI MỚI / CẬP NHẬT ĐỀ ĐANG SỬA VÀO NGÂN HÀNG
+//   + HỖ TRỢ ĐẦY ĐỦ CÂU AI SÁNG TÁC TƯƠNG TỰ (aiDraftQuestions)
 //   + MỞ NHANH NGÂN HÀNG ĐỀ (ĐÃ LƯU) TỪ CỘT 3
 // - MODAL NGÂN HÀNG ĐỀ ĐÃ LƯU:
 //   + PHÓNG TO 90% TOÀN MÀN HÌNH (90vw × 90vh)
@@ -249,8 +250,28 @@ function resolveTransferredTargetsForSavedExam(exam) {
 }
 
 // ============================================================================
-// 0.5. TRỢ GIÚP ĐỒNG BỘ BỀN VỮNG & CHẾ ĐỘ QUAY NGƯỢC SỬA ĐỀ ĐÃ LƯU
+// 0.5. TRỢ GIÚP ĐỒNG BỘ BỀN VỮNG & CHẾ ĐỘ QUAY NGƯỢC SỬA ĐỀ ĐÃ LƯU + CÂU AI
 // ============================================================================
+function stripAiInternalFieldsFromQuestion(q) {
+    if (!q || typeof q !== "object") return q;
+    delete q.isAiGenerated;
+    delete q.aiModeLabel;
+    delete q.aiVariantOf;
+    delete q.changeSummary;
+    delete q.aiImagePrompt;
+    delete q.aiKeepOriginalWarning;
+    delete q.suggestedFolderId;
+    delete q.suggestedFolderName;
+    delete q._tempDataUrl;
+    return q;
+}
+
+function getSelectedAiDraftQuestionsForBuilder() {
+    if (typeof qbankState === "undefined" || !Array.isArray(qbankState.aiDraftQuestions)) return [];
+    const selSet = qbankState.selectedQuestionIds || new Set();
+    return qbankState.aiDraftQuestions.filter(q => q && selSet.has(String(q.id)));
+}
+
 function getSavedExamTombstoneSet() {
     try {
         const raw = localStorage.getItem(QBANK_SAVED_EXAMS_TOMBSTONE_KEY);
@@ -288,10 +309,10 @@ function getEditingSavedExamOrphanQuestions() {
 }
 
 function getTotalSelectedQuestionsCountForBuilder() {
-    const bankCount = (typeof pruneStaleSelectedQuestionIds === "function")
+    const bankAndAiCount = (typeof pruneStaleSelectedQuestionIds === "function")
         ? pruneStaleSelectedQuestionIds()
         : ((typeof qbankState !== "undefined" && qbankState.selectedQuestionIds) ? qbankState.selectedQuestionIds.size : 0);
-    return bankCount + getEditingSavedExamOrphanQuestions().length;
+    return bankAndAiCount + getEditingSavedExamOrphanQuestions().length;
 }
 
 function ensureClearSelectedQuestionsHooked() {
@@ -397,13 +418,37 @@ async function editSavedExamViaPreview(examId, event) {
         const bankList = Array.isArray(qbankState.rawQuestions) ? qbankState.rawQuestions : [];
         const usedBankIds = new Set();
         const orphanQuestions = [];
+        const restoredAiQuestions = [];
         const matchedFolderCount = new Map();
         const examImages = (exam.images && typeof exam.images === "object") ? exam.images : {};
 
         qbankState.selectedQuestionIds.clear();
+        qbankState.aiDraftQuestions = [];
 
         (exam.questions || []).forEach((sq, idx) => {
             if (!sq) return;
+
+            if (sq.isAiGenerated) {
+                const copyAi = JSON.parse(JSON.stringify(sq));
+                const resolvedImg = (typeof resolveQbankImageUrl === "function") ? resolveQbankImageUrl(sq, examImages) : (sq.imageUrl || "");
+                const aiId = `ai_restored_${exam.id}_${idx}_${Date.now()}`;
+                copyAi.id = aiId;
+                delete copyAi._isSavedOrphan;
+                copyAi.isAiGenerated = true;
+                copyAi.aiModeLabel = copyAi.aiModeLabel || "AI Sáng tác tương tự";
+                copyAi.origIndex = idx + 1;
+                if (resolvedImg && !/^data:/i.test(resolvedImg)) {
+                    copyAi.imageUrl = resolvedImg;
+                    const imgKey = `img_q_${aiId}`;
+                    copyAi.imageKey = imgKey;
+                    if (!qbankState.imagesMap) qbankState.imagesMap = {};
+                    qbankState.imagesMap[imgKey] = resolvedImg;
+                }
+                restoredAiQuestions.push(copyAi);
+                qbankState.selectedQuestionIds.add(aiId);
+                return;
+            }
+
             const matched = findMatchingQbankQuestionForSavedItem(sq, bankList, usedBankIds);
             if (matched) {
                 const mIdStr = String(matched.id);
@@ -422,6 +467,8 @@ async function editSavedExamViaPreview(examId, event) {
                 orphanQuestions.push(copyOrphan);
             }
         });
+
+        qbankState.aiDraftQuestions = restoredAiQuestions;
 
         qbankState.editingSavedExam = {
             id: exam.id,
@@ -461,6 +508,9 @@ async function editSavedExamViaPreview(examId, event) {
             qbankState.activeFolderId = null;
             qbankState.activeFolderObj = null;
             qbankState.activeFilter = { folderId: null, folderName: null, part: null, level: null };
+            if (restoredAiQuestions.length > 0) {
+                qbankState.onlyShowSelected = true;
+            }
         }
 
         closeSavedExamsModal();
@@ -472,7 +522,7 @@ async function editSavedExamViaPreview(examId, event) {
         if (typeof updateQbankMatrixStats === "function") updateQbankMatrixStats();
         updateQbankBuilderStats();
 
-        const totalLoaded = usedBankIds.size + orphanQuestions.length;
+        const totalLoaded = usedBankIds.size + restoredAiQuestions.length + orphanQuestions.length;
         if (totalLoaded === 0) {
             alert("⚠️ Đề thi này hiện chưa có câu hỏi nào!");
             return;
@@ -483,10 +533,10 @@ async function editSavedExamViaPreview(examId, event) {
         }
 
         if (typeof showQbankToast === "function") {
-            const msg = orphanQuestions.length > 0
-                ? `🔄 Đã nạp ${totalLoaded} câu (${usedBankIds.size} khớp thư mục gốc + ${orphanQuestions.length} câu riêng của đề).`
-                : `🔄 Đã nạp đầy đủ ${usedBankIds.size}/${totalLoaded} câu từ đề "${exam.title}"!`;
-            showQbankToast(msg, "success");
+            const partsDesc = [`${usedBankIds.size} câu kho`];
+            if (restoredAiQuestions.length > 0) partsDesc.push(`${restoredAiQuestions.length} câu AI Sáng tác`);
+            if (orphanQuestions.length > 0) partsDesc.push(`${orphanQuestions.length} câu riêng`);
+            showQbankToast(`🔄 Đã nạp ${totalLoaded} câu (${partsDesc.join(" + ")}) từ đề "${exam.title}"!`, "success");
         }
     } catch (err) {
         alert("❌ Không thể nạp đề vào Xem thử đề: " + (err.message || err));
@@ -898,10 +948,22 @@ function normalizeQuestionForExamOutput(rawQ, idx, imagesMap, sourceImagesMap = 
     const letters = ["A", "B", "C", "D"];
     const q = JSON.parse(JSON.stringify(rawQ));
     const p = getQbankQuestionPart(q);
+    delete q._tempDataUrl;
 
     if (rawQ._isSavedOrphan) {
         if (rawQ.sourceBankQId) q.sourceBankQId = String(rawQ.sourceBankQId);
         if (rawQ.sourceMatrixId) q.sourceMatrixId = String(rawQ.sourceMatrixId);
+    } else if (rawQ.isAiGenerated) {
+        // Câu AI Sáng tác tương tự chưa lưu vào kho gốc -> bảo lưu metadata AI trong qbank_saved_exams
+        delete q.sourceBankQId;
+        q.isAiGenerated = true;
+        q.aiModeLabel = rawQ.aiModeLabel || "AI Sáng tác tương tự";
+        if (rawQ.changeSummary) q.changeSummary = rawQ.changeSummary;
+        if (rawQ.aiVariantOf) q.aiVariantOf = rawQ.aiVariantOf;
+        if (rawQ.aiImagePrompt) q.aiImagePrompt = rawQ.aiImagePrompt;
+        if (rawQ.aiKeepOriginalWarning) q.aiKeepOriginalWarning = true;
+        if (rawQ.suggestedFolderId) q.suggestedFolderId = rawQ.suggestedFolderId;
+        if (rawQ.suggestedFolderName) q.suggestedFolderName = rawQ.suggestedFolderName;
     } else {
         q.sourceBankQId = rawQ.sourceBankQId ? String(rawQ.sourceBankQId) : (rawQ.id ? String(rawQ.id) : "");
         if (rawQ.matrixId) q.sourceMatrixId = String(rawQ.matrixId);
@@ -1001,7 +1063,7 @@ function executeQbankExport(format, event) {
     const includeKey = document.getElementById("qbank-export-include-key") ? !!document.getElementById("qbank-export-include-key").checked : true;
     const sourceMap = { ...(qbankState.imagesMap || {}) };
     const exportImagesMap = {};
-    const normalizedQuestions = exportQuestions.map((rawQ, idx) => normalizeQuestionForExamOutput(rawQ, idx, exportImagesMap, sourceMap));
+    const normalizedQuestions = exportQuestions.map((rawQ, idx) => stripAiInternalFieldsFromQuestion(normalizeQuestionForExamOutput(rawQ, idx, exportImagesMap, sourceMap)));
     const exportData = { title: exportTitle, maDe: "QBANK", timeLimitMinutes: 90, questions: normalizedQuestions, images: exportImagesMap };
 
     if (format === "pdf") {
@@ -1025,11 +1087,13 @@ function updateQbankBuilderStats() {
     const container = document.getElementById("qbank-builder-stats");
     if (!container) return;
 
-    const bankTotal = (typeof pruneStaleSelectedQuestionIds === "function")
+    const bankAndAiTotal = (typeof pruneStaleSelectedQuestionIds === "function")
         ? pruneStaleSelectedQuestionIds()
         : qbankState.selectedQuestionIds.size;
+    const pickedAi = getSelectedAiDraftQuestionsForBuilder();
     const orphans = getEditingSavedExamOrphanQuestions();
-    const total = bankTotal + orphans.length;
+    const total = bankAndAiTotal + orphans.length;
+    const bankOnlyCount = Math.max(0, bankAndAiTotal - pickedAi.length);
     const ed = getEditingSavedExamState();
 
     const editingBannerHtml = ed ? `
@@ -1038,7 +1102,7 @@ function updateQbankBuilderStats() {
                 <b style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeQbankAttr(ed.title)}">✏️ Đang sửa đề: ${escapeQbankHtml(ed.title)}</b>
                 <button type="button" onclick="exitEditingSavedExamMode(false)" style="background:#fff; color:#b45309; border:1px solid #f59e0b; border-radius:5px; padding:1px 6px; font-size:10px; font-weight:800; cursor:pointer; flex-shrink:0;" title="Thoát chế độ sửa đề cũ để tạo đề mới">✕ Thoát sửa</button>
             </div>
-            ${orphans.length > 0 ? `<div style="font-size:10px; margin-top:2px; color:#b45309;">Gồm <b>${bankTotal}</b> câu trong NH + <b>${orphans.length}</b> câu riêng của đề</div>` : ""}
+            ${(orphans.length > 0 || pickedAi.length > 0) ? `<div style="font-size:10px; margin-top:2px; color:#b45309;">Gồm <b>${bankOnlyCount}</b> câu NH${pickedAi.length > 0 ? ` + <b style="color:#ea580c;">${pickedAi.length}</b> câu AI` : ""}${orphans.length > 0 ? ` + <b>${orphans.length}</b> câu riêng` : ""}</div>` : ""}
         </div>
     ` : "";
 
@@ -1048,17 +1112,22 @@ function updateQbankBuilderStats() {
     }
 
     if (total === 0) {
-        container.innerHTML = `${editingBannerHtml}<p style="color:#64748b; font-style:italic;">Chưa chọn câu hỏi nào. Tích chọn (☑️) các câu ở cột giữa để đưa vào đề thi.</p>`;
+        container.innerHTML = `${editingBannerHtml}<p style="color:#64748b; font-style:italic;">Chưa chọn câu hỏi nào. Tích chọn (☑️) các câu ở cột giữa hoặc dùng <b>🎲 Sinh đề tự động</b>.</p>`;
         return;
     }
 
     const pCounts = { 1: 0, 2: 0, 3: 0, 4: 0 }, lvlCounts = { nb: 0, th: 0, vdt: 0, vdc: 0 };
-    qbankState.rawQuestions.forEach(q => {
-        if (qbankState.selectedQuestionIds.has(String(q.id))) {
+    (qbankState.rawQuestions || []).forEach(q => {
+        if (q && qbankState.selectedQuestionIds.has(String(q.id))) {
             const p = getQbankQuestionPart(q), lvl = normalizeQbankLevel(q.level);
             if (pCounts[p] !== undefined) pCounts[p]++;
             if (lvlCounts[lvl] !== undefined) lvlCounts[lvl]++;
         }
+    });
+    pickedAi.forEach(q => {
+        const p = getQbankQuestionPart(q), lvl = normalizeQbankLevel(q.level);
+        if (pCounts[p] !== undefined) pCounts[p]++;
+        if (lvlCounts[lvl] !== undefined) lvlCounts[lvl]++;
     });
     orphans.forEach(q => {
         const p = getQbankQuestionPart(q), lvl = normalizeQbankLevel(q.level);
@@ -1066,12 +1135,17 @@ function updateQbankBuilderStats() {
         if (lvlCounts[lvl] !== undefined) lvlCounts[lvl]++;
     });
 
+    const aiSummaryTag = pickedAi.length > 0
+        ? `<div style="font-size:10.5px; color:#c2410c; background:#fff7ed; border:1px solid #fdba74; border-radius:6px; padding:3px 6px; margin-bottom:4px; font-weight:800;">🟠 Gồm <b>${bankOnlyCount}</b> câu Ngân hàng + <b>${pickedAi.length}</b> câu (AI Sáng tác tương tự)</div>`
+        : "";
+
     container.innerHTML = `
         ${editingBannerHtml}
         <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:5px;">
             <span style="font-weight:900; color:#10b981; font-size:13px;">🎯 Đã chọn: ${total} câu</span>
             <button type="button" onclick="clearSelectedQuestions()" style="background:#fee2e2; color:#dc2626; border:1px solid #fca5a5; border-radius:5px; padding:2px 6px; font-size:10.5px; font-weight:800; cursor:pointer;">Bỏ chọn hết</button>
         </div>
+        ${aiSummaryTag}
         <div style="font-size:11px; color:#334155; margin-bottom:4px;"><b>Phần:</b> P1(${pCounts[1]}) • P2(${pCounts[2]}) • P3(${pCounts[3]}) • P4(${pCounts[4]})</div>
         <div style="font-size:11px; color:#334155; margin-bottom:4px;"><b>Mức độ:</b> NB(${lvlCounts.nb}) • TH(${lvlCounts.th}) • VD(${lvlCounts.vdt}) • VDC(${lvlCounts.vdc})</div>
         <div style="font-size:10.5px; color:#64748b;">Hệ thống sẽ tự động xếp lại câu từ 1 ➔ ${total} và bảo toàn đầy đủ phương án A,B,C,D, hình vẽ khóa cứng &amp; lời giải.</div>
@@ -1107,9 +1181,10 @@ async function saveExtractedExamToBank() {
     const grade = gradeSel ? gradeSel.value : "Lop_11";
     if (!title) { alert("⚠️ Vui lòng nhập Tên đề thi mới!"); if (titleInp) titleInp.focus(); return; }
 
-    const pickedBank = qbankState.rawQuestions.filter(q => qbankState.selectedQuestionIds.has(String(q.id)));
+    const pickedBank = (qbankState.rawQuestions || []).filter(q => q && qbankState.selectedQuestionIds.has(String(q.id)));
+    const pickedAi = getSelectedAiDraftQuestionsForBuilder();
     const orphans = getEditingSavedExamOrphanQuestions();
-    const pickedRaw = [...pickedBank, ...orphans];
+    const pickedRaw = [...pickedBank, ...pickedAi, ...orphans];
 
     if (pickedRaw.length === 0) {
         updateQbankDeleteSelectedButtonUI();
@@ -1124,7 +1199,20 @@ async function saveExtractedExamToBank() {
         if (saveMode === "cancel") return;
     }
 
-    pickedRaw.sort((a, b) => getQbankQuestionPart(a) - getQbankQuestionPart(b));
+    const { orderMap } = (typeof buildTreeOrderMap === "function") ? buildTreeOrderMap() : { orderMap: {} };
+    const levelOrder = { nb: 1, th: 2, vdt: 3, vdc: 4 };
+    pickedRaw.sort((a, b) => {
+        const pA = getQbankQuestionPart(a), pB = getQbankQuestionPart(b);
+        if (pA !== pB) return pA - pB;
+        const fidA = a.folderId || a.suggestedFolderId || "", fidB = b.folderId || b.suggestedFolderId || "";
+        const ordA = fidA ? (orderMap[fidA] ?? 999999) : 999999, ordB = fidB ? (orderMap[fidB] ?? 999999) : 999999;
+        if (ordA !== ordB) return ordA - ordB;
+        const lA = levelOrder[normalizeQbankLevel(a.level)] || 1, lB = levelOrder[normalizeQbankLevel(b.level)] || 1;
+        if (lA !== lB) return lA - lB;
+        if (a.matrixSeq && b.matrixSeq) return a.matrixSeq - b.matrixSeq;
+        return (Number(a.origIndex) || 0) - (Number(b.origIndex) || 0);
+    });
+
     const sourceMap = { ...(qbankState.imagesMap || {}) };
     const examImagesMap = {};
     const selectedQ = pickedRaw.map((q, idx) => normalizeQuestionForExamOutput(q, idx, examImagesMap, sourceMap));
@@ -1319,6 +1407,10 @@ function filterSavedExamsList(gradeVal) {
         const assignedTags = (exam.assignedClasses && exam.assignedClasses.length > 0)
             ? exam.assignedClasses.map(c => `<span class="exam-tag" style="font-size:10.5px; padding:1px 6px;">✅ ${escapeQbankHtml(c)}</span>`).join("")
             : `<span style="font-size:10.5px; color:#94a3b8; font-style:italic;">Chưa chuyển</span>`;
+        const aiCount = Array.isArray(exam.questions) ? exam.questions.filter(item => item && item.isAiGenerated).length : 0;
+        const aiPill = aiCount > 0
+            ? `<span style="font-size:10px; font-weight:800; color:#c2410c; background:#ffedd5; border:1px solid #fdba74; padding:1px 6px; border-radius:999px;">🟠 ${aiCount} câu AI</span>`
+            : "";
         const mins = getSavedExamTimeLimit(exam);
         const sched = getSavedExamSchedule(exam);
         const schedShort = formatSavedExamScheduleShort(sched.startStr, sched.endStr);
@@ -1329,7 +1421,7 @@ function filterSavedExamsList(gradeVal) {
         return `
             <div class="saved-exam-item qb-saved-card-v2${copiedHighlightClass}" data-saved-exam-id="${escapeQbankAttr(exam.id)}">
                 <div class="qb-saved-info-col">
-                    <div style="font-size:13.5px; font-weight:900; color:#0f172a; line-height:1.35; word-break:break-word;">📑 ${escapeQbankHtml(exam.title)}</div>
+                    <div style="font-size:13.5px; font-weight:900; color:#0f172a; line-height:1.35; word-break:break-word;">📑 ${escapeQbankHtml(exam.title)} ${aiPill}</div>
                     <div style="font-size:11.5px; color:#64748b; font-weight:600; margin-top:3px; line-height:1.35;">${exam.questionCount || (exam.questions ? exam.questions.length : 0)} câu • Khối: <b style="color:#0284c7;">${escapeQbankHtml(exam.grade)}</b> • ${dateStr}</div>
                     <div class="exam-assigned-tags" style="display:flex; gap:4px; margin-top:5px; flex-wrap:wrap;">${assignedTags}</div>
                 </div>
@@ -1651,7 +1743,14 @@ function previewSavedExam(examId) {
         }
         const expHtml = q.explanation ? `<div style="font-size:11px; color:#78350f; background:#fffbeb; padding:5px; border-radius:5px; margin-top:5px; border-left:3px solid #f59e0b;">💡 <b>Lời giải:</b> ${q.explanation}</div>` : "";
         const redIdBadge = q.matrixId ? `<span class="qbank-q-id-badge" style="margin-left:6px; font-size:10.5px;">${escapeQbankHtml(q.matrixId)}</span>` : "";
-        html += `<div style="margin-bottom:12px; padding-bottom:10px; border-bottom:1px dashed #cbd5e1;"><div style="font-size:13px; font-weight:700; color:#0f172a;"><b style="color:#0284c7;">Câu ${idx + 1}:</b> ${qbFormatQuestionText(q.question || "")} ${redIdBadge}</div>${imgHtml}${optionsHtml}${expHtml}</div>`;
+        const isAi = Boolean(q && q.isAiGenerated);
+        const aiBadge = isAi
+            ? `<span style="display:inline-flex; align-items:center; gap:3px; background:linear-gradient(135deg,#f97316,#ea580c); color:#fff; font-size:10px; font-weight:900; padding:1px 7px; border-radius:999px; margin-left:6px;">🟠 (${escapeQbankHtml(q.aiModeLabel || "AI Sáng tác tương tự")})</span>`
+            : "";
+        const cardStyle = isAi
+            ? "margin-bottom:12px; padding:10px 12px; border:1.5px solid #fb923c; border-left:5px solid #ea580c; border-radius:9px; background:linear-gradient(135deg,#fffbeb 0%,#fff7ed 100%);"
+            : "margin-bottom:12px; padding-bottom:10px; border-bottom:1px dashed #cbd5e1;";
+        html += `<div style="${cardStyle}"><div style="font-size:13px; font-weight:700; color:#0f172a;"><b style="color:${isAi ? "#ea580c" : "#0284c7"};">Câu ${idx + 1}:</b> ${qbFormatQuestionText(q.question || "")} ${aiBadge}${redIdBadge}</div>${imgHtml}${optionsHtml}${expHtml}</div>`;
     });
     body.innerHTML = html;
     modal.style.display = "flex";
@@ -1769,7 +1868,7 @@ async function confirmTransferExamToClasses() {
 
         const rebuiltImagesMap = {};
         const cleanQuestions = Array.isArray(exam.questions)
-            ? exam.questions.map((q, qIdx) => normalizeQuestionForExamOutput(q, qIdx, rebuiltImagesMap, sourceImages))
+            ? exam.questions.map((q, qIdx) => stripAiInternalFieldsFromQuestion(normalizeQuestionForExamOutput(q, qIdx, rebuiltImagesMap, sourceImages)))
             : [];
 
         const quizRows = [];
@@ -1956,11 +2055,14 @@ function exportSavedExamFromBank(examId, format) {
     if (!exam) return;
     const includeKey = confirm(`Xuất "${exam.title}" ra ${format === "pdf" ? "PDF" : "Word"}:\n\n• Bấm [OK] để xuất KÈM ĐÁP ÁN & LỜI GIẢI\n• Bấm [Cancel] để xuất CHỈ ĐỀ THI (không đáp án)`);
     const mins = getSavedExamTimeLimit(exam);
+    const cleanQuestions = Array.isArray(exam.questions)
+        ? exam.questions.map(q => stripAiInternalFieldsFromQuestion(JSON.parse(JSON.stringify(q))))
+        : [];
     const exportData = {
         title: exam.title,
         maDe: "101",
         timeLimitMinutes: mins,
-        questions: exam.questions || [],
+        questions: cleanQuestions,
         images: exam.images || {}
     };
     if (format === "pdf") {
@@ -2017,6 +2119,7 @@ async function deleteSavedExam(examId, event) {
 }
 
 // Xuất ra window scope
+window.stripAiInternalFieldsFromQuestion = stripAiInternalFieldsFromQuestion;
 window.getSavedExamTimeLimit = getSavedExamTimeLimit;
 window.getSavedExamSchedule = getSavedExamSchedule;
 window.openSavedExamTimeConfigModal = openSavedExamTimeConfigModal;
