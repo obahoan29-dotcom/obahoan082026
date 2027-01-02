@@ -7,6 +7,7 @@
 // - BỘ ĐỌC & CỨU JSON CHỐNG LỖI LATEX/CẮT CỤT 100% (LOẠI BỎ HOÀN TOÀN new Function GÂY LỖI Unexpected token ')')
 // - TỰ ĐỘNG RETRY JSON + TÁCH NHỎ LÔ 1+1 + GIỮ KẾT QUẢ THÀNH CÔNG & THẺ VÀNG "🔄 Thử lại câu này" + NÚT "⏹️ Dừng chạy"
 // - BƯỚC 1 TỰ DÙNG THINKING MEDIUM ĐỂ TÁCH NHANH | BƯỚC 2 GIỮ NGUYÊN HIGH/XHIGH ĐỂ GIẢI CHÍNH XÁC
+// - HIỂN THỊ THỜI GIAN DẠNG "X phút YY giây" (VD: 15 phút 20 giây) & CẬP NHẬT KHUNG TIẾN ĐỘ BƯỚC 1/2 -> BƯỚC 2/2
 // - TỰ ĐỘNG CẮT HÌNH GỐC TỪ ĐỀ MẪU (.PDF/.DOCX) CHO CÂU AI GIỮ HÌNH CŨ & UP SONG SONG CLOUDINARY + DRIVE GAS
 // - MODAL "➕ Lưu vào Kho gốc" XÒE CÂY THƯ MỤC ĐẦY ĐỦ (THƯ MỤC + PHẦN + MỨC ĐỘ) & TỰ XÓA GỢI Ý VẼ HÌNH
 // - NẠP LƯỜI JSZIP, PDF.JS & AUTO-PDF-SMART-ENGINE CHỈ KHI CẦN (0ms CHẬM TRANG CHỦ)
@@ -133,6 +134,14 @@
     } catch (e) {}
 
     let _libLoadingPromises = { jszip: null, pdfjs: null, smartEngine: null };
+
+    function formatElapsedDurationVi(ms) {
+        const totalSec = Math.max(0, Math.round((Number(ms) || 0) / 1000));
+        const mins = Math.floor(totalSec / 60);
+        const secs = totalSec % 60;
+        if (mins <= 0) return `${secs} giây`;
+        return `${mins} phút ${String(secs).padStart(2, "0")} giây`;
+    }
 
     function ensureExtraAiGenStyles() {
         if (typeof document === "undefined" || !document.head) return;
@@ -2574,14 +2583,19 @@
 
         aiGenState.tab3Results = [];
         persistTab3DraftSession();
-        if (resBox) resBox.innerHTML = `<div class="qb-ai-card" style="text-align:center; padding:22px; color:#5b21b6; font-weight:800;">⏳ Bước 1/2: Đang đọc cấu trúc đề mẫu...</div>`;
+        if (resBox) {
+            resBox.innerHTML = `<div class="qb-ai-card" id="qb-ai-t3-live-box" style="text-align:center; padding:22px; color:#5b21b6; font-weight:800;">⏳ Bước 1/2: Đang đọc cấu trúc đề mẫu...</div>`;
+        }
 
         const startedAt = Date.now();
         let phaseLabel = "Bước 1/2: AI đang tách danh sách câu hỏi...";
         const updateStatusTimer = () => {
-            if (!stEl || !aiGenState.tab3Running) return;
-            const sec = Math.round((Date.now() - startedAt) / 1000);
-            stEl.textContent = `⏳ ${phaseLabel} (${sec}s)`;
+            if (!aiGenState.tab3Running) return;
+            const elapsedStr = formatElapsedDurationVi(Date.now() - startedAt);
+            const fullLine = `⏳ ${phaseLabel} (${elapsedStr})`;
+            if (stEl) stEl.textContent = fullLine;
+            const liveBox = document.getElementById("qb-ai-t3-live-box");
+            if (liveBox) liveBox.textContent = fullLine;
         };
         updateStatusTimer();
         const ticker = setInterval(updateStatusTimer, 1000);
@@ -2818,7 +2832,7 @@
         const aiCnt = list.filter(x => x.sourceType === "ai").length;
         const errCnt = list.filter(x => x.sourceType === "error").length;
         const autoImgCnt = list.filter(x => x.sourceType === "ai" && x.aiQuestion && x.aiQuestion.imageUrl).length;
-        const secStr = startedAt ? ` trong ${Math.round((Date.now() - startedAt) / 1000)}s` : "";
+        const secStr = startedAt ? ` trong ${formatElapsedDurationVi(Date.now() - startedAt)}` : "";
 
         if (errCnt > 0) {
             stEl.innerHTML = `<span style="color:#b45309;">⚠️ Xong ${list.length - errCnt}/${list.length} câu${secStr}: 🟢 <b>${bankCnt}</b> Kho • 🟠 <b>${aiCnt}</b> AI • 🟨 <b>${errCnt}</b> câu lỗi (bấm <b>🔄 Thử lại câu này</b> ở thẻ vàng bên dưới)</span>`;
