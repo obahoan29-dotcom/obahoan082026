@@ -4,6 +4,8 @@
 // - 5 API KEY MỚI TINH ĐỘC LẬP HOÀN TOÀN (KHÔNG LIÊN QUAN 5 KEY CỦA AI STUDIO CŨ)
 // - 2 BỘ MẪU PROMPT ĐỘC LẬP RIÊNG CHO TAB 2 & TAB 3 + GỢI Ý CHI TIẾT + NÚT XÓA GỢI Ý
 // - MẶC ĐỊNH MODEL: gemini-4-hydrogen | THINKING: HIGH | FALLBACK: Hydrogen -> Helium -> 3.8 Flash
+// - LỌC & TUYỂN CHỌN CÂU KHO SIÊU CHẶT THEO ĐÚNG DẠNG TOÁN (PT/BPT, MŨ/LOGA, TXĐ, ĐỒ THỊ, GÓC...)
+// - GIỮ NGUYÊN THỨ TỰ CÂU TỪ TAB 3 SANG CỘT GIỮA, XEM THỬ ĐỀ VÀ NGÂN HÀNG ĐỀ ĐÃ LƯU (customOrderIds)
 // - NẠP LƯỜI JSZIP & PDF.JS CHỈ KHI UPLOAD FILE .DOCX / .PDF (0ms CHẬM TRANG CHỦ)
 // =========================================================
 
@@ -50,12 +52,12 @@
         ],
         sample: [
             {
-                label: "🧬 Gợi ý 1: Có file Đề mẫu — Giữ cấu trúc, kho thiếu AI thay số",
-                text: "Phân tích toàn bộ đề mẫu đính kèm (giữ đúng số câu, thứ tự Phần I/II/III/IV và dạng toán từng câu). Với mỗi câu: ưu tiên tìm câu cùng dạng toán trong Ngân hàng câu hỏi; nếu kho chưa có thì AI tự sáng tác câu mới bằng cách thay đổi số liệu cho nghiệm đẹp, viết lời giải chi tiết từng bước bằng LaTeX và giải kiểm chứng lại kết quả cuối cùng."
+                label: "🧬 Gợi ý 1: Có file Đề mẫu — Giữ cấu trúc & đúng dạng toán, kho thiếu AI tự ra đề",
+                text: "Phân tích toàn bộ đề mẫu đính kèm (giữ đúng số câu, thứ tự từng câu, Phần I/II/III/IV và đúng dạng toán mô tả). Tuyển chọn chặt chẽ từ Ngân hàng câu hỏi: phương trình phải ra phương trình, bất phương trình phải ra bất phương trình, đúng loại hàm và đúng mức độ; câu nào kho chưa có đúng dạng thì AI tự sáng tác câu mới kèm lời giải chi tiết từng bước bằng LaTeX và tự kiểm chứng kết quả."
             },
             {
                 label: "✍️ Gợi ý 2: Không cần file — Mô tả chi tiết các dạng toán cần sinh",
-                text: "Sinh bộ 15 câu Toán 11 theo cấu trúc:\n- Câu 1–6 (Phần I): Tìm tập xác định, tính chẵn lẻ, chu kỳ và giá trị lớn nhất/nhỏ nhất của hàm số lượng giác.\n- Câu 7–10 (Phần I): Giải phương trình lượng giác cơ bản và chứa tham số m.\n- Câu 11–12 (Phần II Đúng/Sai): Khảo sát nghiệm phương trình lượng giác trên đoạn [0; 2pi] và bài toán thực tế dao động điều hòa.\n- Câu 13–15 (Phần III Trả lời ngắn): Cấp số cộng, cấp số nhân và bài toán thực tế lãi kép / tăng trưởng.\nTìm trong Ngân hàng trước, dạng nào kho không có thì AI tự sáng tác câu mới kèm lời giải chi tiết."
+                text: "Sinh bộ 15 câu Toán 11 theo đúng thứ tự cấu trúc:\n- Câu 1–4 (Phần I, NB): Tính chất lũy thừa, quy tắc tính logarit, tìm tập xác định hàm số logarit, phương trình logarit cơ bản.\n- Câu 5–8 (Phần I, NB/TH): Nhận dạng đồ thị hàm số mũ hoặc logarit, bất phương trình mũ cơ bản, góc giữa hai đường thẳng, đường thẳng vuông góc với mặt phẳng.\n- Câu 9–12 (Phần II Đúng/Sai): Phương trình và bất phương trình mũ/logarit, bài toán thực tế lãi kép và góc trong hình học không gian.\n- Câu 13–15 (Phần III Trả lời ngắn): Tính góc giữa đường thẳng và mặt phẳng, khoảng cách, bài toán thực tế tăng trưởng.\nTuyển trong Ngân hàng đúng 100% dạng mô tả trước, dạng nào kho không có thì AI tự sáng tác câu mới kèm lời giải chi tiết."
             }
         ]
     };
@@ -78,15 +80,15 @@
     const DEFAULT_PROMPTS_TAB3 = [
         {
             id: "t3_p1",
-            name: "1. Tương tự đề mẫu (Kho trước, thiếu thì AI thay số + giải chi tiết)",
+            name: "1. Tuyển chọn chặt đúng dạng toán (Kho trước, thiếu AI tự ra đề + giải chi tiết)",
             isDefault: true,
-            content: "Với mỗi câu hỏi trong đề mẫu (hoặc mô tả), hãy chọn câu tương đồng nhất về dạng toán trong danh sách ứng viên từ Ngân hàng. Nếu không có câu cùng dạng, hãy tự sáng tác câu thay số liệu sao cho tính toán ra số đẹp, rõ ràng và trình bày lời giải chi tiết từng bước bằng LaTeX."
+            content: "Với mỗi câu hỏi trong đề mẫu hoặc mô tả, chỉ tuyển chọn câu từ Ngân hàng khi ĐÚNG TUYỆT ĐỐI loại đối tượng toán học (phương trình đúng phương trình, bất phương trình đúng bất phương trình, mũ đúng mũ, lôgarit đúng lôgarit, đúng loại góc/hình học và phù hợp mức độ). Nếu kho không có câu đúng dạng, hãy tự sáng tác câu mới nghiệm đẹp, giải chi tiết từng bước bằng LaTeX và tự kiểm chứng kết quả."
         },
         {
             id: "t3_p2",
             name: "2. Sáng tác mới toàn bộ theo hướng thay số (Nghiệm đẹp)",
             isDefault: true,
-            content: "Dựa vào đề mẫu / mô tả, hãy sáng tác phiên bản mới hoàn toàn bằng cách thay đổi số liệu, hàm số hoặc bối cảnh thực tế nhưng giữ nguyên độ khó và chuẩn kiến thức. Mọi câu đều phải tự giải kiểm tra lại đáp án chính xác 100%."
+            content: "Dựa vào đề mẫu / mô tả, hãy sáng tác phiên bản mới hoàn toàn bằng cách thay đổi số liệu, hàm số hoặc bối cảnh thực tế nhưng giữ nguyên đúng dạng toán, độ khó và chuẩn kiến thức. Mọi câu đều phải tự giải kiểm tra lại đáp án chính xác 100%."
         }
     ];
 
@@ -99,8 +101,8 @@
         tab2FileText: "",
         tab2PromptEdit: false,
         tab2ShowHint: false,
-        tab2PlanMeta: null,   // { examTitle, grade }
-        tab2Rows: [],         // [{ rowId, folderId, folderName, part, level, needCount, topicHint, relaxLevel, expandChapter, aiFilledQuestions: [] }]
+        tab2PlanMeta: null,
+        tab2Rows: [],
         // Tab 3 state
         tab3File: null,
         tab3FileText: "",
@@ -110,7 +112,7 @@
         tab3ShowHint: false,
         tab3ForceAiMode: false,
         tab3ImageStrategy: "keep_original", // "keep_original" | "new_image_desc"
-        tab3Results: []       // [{ idx, sampleTitle, sampleText, part, level, matchedFolderId, sourceType: "bank"|"ai", bankQId, aiQuestion, hasImage, statusMsg }]
+        tab3Results: []
     };
 
     let _libLoadingPromises = { jszip: null, pdfjs: null };
@@ -611,7 +613,7 @@
                         lastErr = err;
                         const msg = String(err.message || "").toLowerCase();
                         const isFatalKey = (err.httpStatus === 401 || err.httpStatus === 403 || /api key not valid|api_key_invalid/i.test(msg));
-                        if (isFatalKey) break; // thử Key kế tiếp
+                        if (isFatalKey) break;
                         if (attempt === 0) {
                             await new Promise(r => setTimeout(r, 2500));
                         }
@@ -944,7 +946,7 @@
         if (topBtn) topBtn.textContent = aiGenState.keysVisible ? "🙈 Ẩn tất cả" : "👁️ Hiện tất cả";
     }
 
-    async function fetchAndTestOneKey(key, modelId, thinkingLevel) {
+    async function fetchAndTestOneKey(key, modelId) {
         let res;
         try {
             res = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100", {
@@ -970,7 +972,7 @@
         if (!key) return alert(`⚠️ Key ${idx + 1} đang để trống!`);
         updateAgKeyStatusRow(idx, "warn", "⏳ Testing...");
         try {
-            const models = await fetchAndTestOneKey(key, getSavedModelId(), getSavedThinking());
+            const models = await fetchAndTestOneKey(key, getSavedModelId());
             if (models.length) aiGenState.availableModels = models;
             updateAgKeyStatusRow(idx, "ok", `🟢 OK (${models.length} md)`);
         } catch (err) {
@@ -993,7 +995,7 @@
         let fetched = null;
         let okCnt = 0;
         const results = await Promise.allSettled(active.map(async s => {
-            const mList = await fetchAndTestOneKey(s.key, getSavedModelId(), getSavedThinking());
+            const mList = await fetchAndTestOneKey(s.key, getSavedModelId());
             if (!fetched && mList.length) fetched = mList;
             return mList.length;
         }));
@@ -1466,7 +1468,7 @@
             `Hãy sáng tác ĐÚNG ${count} câu hỏi Toán THPT mới (nghiệm đẹp, lời giải chi tiết từng bước bằng LaTeX $...$).`,
             `- Phần thi bắt buộc: Phần ${part} (${part === 1 ? "Trắc nghiệm 4 lựa chọn A,B,C,D" : (part === 2 ? "Đúng/Sai 4 ý a,b,c,d" : "Trả lời ngắn chỉ ghi số/biểu thức kết quả gọn")}).`,
             `- Mức độ: ${level === "any" ? "Thông hiểu / Vận dụng" : level.toUpperCase()}.`,
-            `- Chủ đề / Dạng toán: ${topicDesc}.`,
+            `- Chủ đề / Dạng toán bắt buộc (phải đúng tuyệt đối thể loại): ${topicDesc}.`,
             extraNote ? `- Yêu cầu thêm: ${extraNote}` : "",
             "Trả về ĐÚNG 1 đối tượng JSON:",
             `{ "questions": [ { "part": ${part}, "level": "${level === "any" ? "th" : level}", "question": "Nội dung câu hỏi...", "options": ["A","B","C","D"], "correct": 0, "statements": [{"id":"a","statement":"...","correct":true}], "correctAnswer": "5", "explanation": "(AI tự giải kiểm chứng) Lời giải chi tiết từng bước...", "changeSummary": "Tóm tắt điểm thay số/sáng tác" } ] }`
@@ -1589,23 +1591,109 @@
         pushGeneratedResultToQbankWorkspace({
             bankIds: Array.from(pickedBankIds),
             aiQuestions: pickedAiQuestions,
+            orderedIds: null,
             examTitle: (aiGenState.tab2PlanMeta && aiGenState.tab2PlanMeta.examTitle) || "Đề thi theo ma trận",
             grade: (aiGenState.tab2PlanMeta && aiGenState.tab2PlanMeta.grade) || "Lop_11"
         });
     }
 
     // =========================================================================
-    // 8. TAB 3: ĐỀ TƯƠNG TỰ ĐỀ MẪU (KHO TRƯỚC -> THIẾU AI THAY SỐ + 2 CHẾ ĐỘ HÌNH)
+    // 8. TAB 3: ĐỀ TƯƠNG TỰ ĐỀ MẪU (LỌC CHẶT ĐÚNG DẠNG + GIỮ ĐÚNG THỨ TỰ CÂU)
     // =========================================================================
+    function stripHtmlAndCommentForClassify(raw) {
+        return String(raw || "")
+            .replace(/<[^>]+>/g, " ")
+            .replace(/&nbsp;/gi, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+    }
+
+    function stripLeadingCommentTag(raw) {
+        return String(raw || "")
+            .replace(/^\s*\/\/[^\r\n]*[\r\n]*/gm, " ")
+            .replace(/<[^>]+>/g, " ")
+            .replace(/&nbsp;/gi, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+    }
+
+    function classifyMathTraits(fullText, stemText = "") {
+        const fullNoHtml = stripHtmlAndCommentForClassify(fullText);
+        const fullLow = fullNoHtml.toLowerCase();
+        const stemNoHtml = stripLeadingCommentTag(stemText || fullText);
+        const stemLow = stemNoHtml.toLowerCase();
+
+        const hasBptWord = /bất\s*phương\s*trình|\bbpt\b|tập\s*nghiệm\s*của\s*bất/i.test(fullLow);
+        const hasIneqOpWithVar = /(?:tập\s*nghiệm|nghiệm\s*nguyên|bất\s*phương\s*trình)[^.?!]*(?:<|>|\\le\b|\\ge\b|\\leq\b|\\geq\b|≤|≥)/i.test(stemLow)
+            || /\([^)]*x[^)]*\)\s*(?:<|>|\\le\b|\\ge\b|\\leq\b|\\geq\b|≤|≥)|[0-9a-z]\^\{?[^}]*x[^}]*\}?\s*(?:<|>|\\le\b|\\ge\b|\\leq\b|\\geq\b|≤|≥)/i.test(stemNoHtml);
+        const isInequality = Boolean(hasBptWord || hasIneqOpWithVar);
+
+        const fullWithoutBpt = fullLow.replace(/bất\s*phương\s*trình/g, " ");
+        const stemWithoutBpt = stemLow.replace(/bất\s*phương\s*trình/g, " ");
+        const isEquation = !isInequality && (
+            /\bphương\s*trình\b|\bpt\b|nghiệm\s*của\s*phương\s*trình|tổng\s*(?:các\s*)?nghiệm|tích\s*(?:các\s*)?nghiệm|số\s*nghiệm\s*của/i.test(fullWithoutBpt)
+            || (/(?:=|\\eq)/.test(stemNoHtml) && /nghiệm/i.test(stemWithoutBpt))
+        );
+
+        const isDomain = /tập\s*xác\s*định|\btxđ\b|điều\s*kiện\s*xác\s*định/i.test(fullLow);
+        const isGraph = /đồ\s*thị|nhận\s*dạng\s*đồ\s*thị|bảng\s*biến\s*thiên|đường\s*cong\s*trong\s*hình|hình\s*vẽ\s*bên|như\s*hình\s*bên/i.test(fullLow);
+        const isDerivative = /đạo\s*hàm|f'\(x\)|y'|tiếp\s*tuyến/i.test(fullLow);
+        const isValueExpr = /tính\s*chất\s*(?:của\s*)?(?:lũy|luỹ)\s*thừa|quy\s*tắc\s*tính\s*(?:lôgarit|logarit)|rút\s*gọn\s*biểu\s*thức|biểu\s*thức.*bằng/i.test(fullLow) && !isEquation && !isInequality && !isDomain;
+
+        const hasLog = /lôgarit|logarit|\\log|\\ln\b|\\lg\b/i.test(fullLow);
+        const hasExp = /\bhàm\s*số\s*mũ\b|\bphương\s*trình\s*mũ\b|\bbất\s*phương\s*trình\s*mũ\b|\bmũ\b|\blũy\s*thừa\b|\bluỹ\s*thừa\b|[0-9a-z]\^\{?[^}]*x|\\mathrm\{e\}\^|e\^\{?[^}]*x/i.test(fullLow);
+
+        const isLineLineAngle = /góc\s*giữa\s*(?:hai|2)\s*đường\s*thẳng/i.test(fullLow);
+        const isLinePlaneAngle = /góc\s*giữa\s*đường\s*thẳng\s*(?:và|với)\s*mặt\s*phẳng/i.test(fullLow);
+        const isDihedralAngle = /góc\s*nhị\s*diện|góc\s*giữa\s*(?:hai|2)\s*mặt\s*phẳng/i.test(fullLow);
+        const isPerpLinePlane = /đường\s*thẳng\s*vuông\s*góc\s*(?:với\s*)?mặt\s*phẳng|vuông\s*góc\s*với\s*mặt\s*phẳng/i.test(fullLow);
+        const isPerpTwoLines = /(?:hai|2)\s*đường\s*thẳng\s*vuông\s*góc/i.test(fullLow);
+        const isDistance = /khoảng\s*cách/i.test(fullLow);
+        const isVolume = /thể\s*tích/i.test(fullLow);
+        const hasParamM = /tham\s*số\s*m\b|chứa\s*(?:tham\s*số\s*)?m\b|\bm\s*để\b/i.test(fullLow);
+
+        return {
+            isInequality,
+            isEquation,
+            isDomain,
+            isGraph,
+            isDerivative,
+            isValueExpr,
+            hasLog,
+            hasExp,
+            isLineLineAngle,
+            isLinePlaneAngle,
+            isDihedralAngle,
+            isPerpLinePlane,
+            isPerpTwoLines,
+            isDistance,
+            isVolume,
+            hasParamM
+        };
+    }
+
+    function checkBankCandidateHasImage(q) {
+        if (!q) return false;
+        if (typeof qHasImage === "function" && qHasImage(q)) return true;
+        if (Boolean(q.imageUrl || q.imageCloudinaryUrl || q.imageImgbbUrl || q.imageBackupUrl || q.imageDriveFileId)) return true;
+        return /\[CÂU NÀY CÓ ẢNH/i.test(q.question || "");
+    }
+
     function findTopCandidatesInBankForSample(sampleItem, limit = 18) {
         if (typeof qbankState === "undefined") return [];
         const allAssigned = (qbankState.rawQuestions || []).filter(q => q && q.folderId);
         const targetPart = parseInt(sampleItem.part, 10) || 1;
-        const kwTokens = String(sampleItem.topicKeywords || sampleItem.sampleText || "")
+        const sampleFullText = `${sampleItem.mathForm || ""} ${sampleItem.topicKeywords || ""} ${sampleItem.sampleText || ""}`;
+        const sTraits = classifyMathTraits(sampleFullText, sampleItem.sampleText || "");
+        const sLevel = (typeof normalizeQbankLevel === "function") ? normalizeQbankLevel(sampleItem.level || "nb") : "nb";
+        const sampleWantsOrAllowedBothExpLog = /mũ\s*(?:hoặc|và|\/)\s*(?:lôgarit|logarit)|(?:lôgarit|logarit)\s*(?:hoặc|và|\/)\s*mũ/i.test(sampleFullText.toLowerCase());
+
+        const stopWords = new Set(["câu", "hỏi", "của", "cho", "tìm", "tính", "biết", "với", "hàm", "số", "bằng", "sau", "đây", "trong", "nào", "giá", "trị", "là", "và", "có", "các", "một", "theo", "phần", "mức"]);
+        const kwTokens = sampleFullText
             .toLowerCase()
             .replace(/[^a-z0-9àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ\s]/g, " ")
             .split(/\s+/)
-            .filter(w => w.length >= 2);
+            .filter(w => w.length >= 2 && !stopWords.has(w));
 
         let pool = allAssigned.filter(q => {
             const qp = (typeof getQbankQuestionPart === "function") ? getQbankQuestionPart(q) : 1;
@@ -1617,16 +1705,77 @@
             if (node) {
                 const subIds = new Set((typeof getAllDescendantFolderIds === "function" ? getAllDescendantFolderIds(node) : [node.id]).map(String));
                 const inFolder = pool.filter(q => subIds.has(String(q.folderId)));
-                if (inFolder.length >= 3) pool = inFolder;
+                if (inFolder.length >= 1) pool = inFolder;
             }
         }
 
-        const scored = pool.map(q => {
+        // Lọc cứng loại trừ sai thể loại toán học
+        const strictPool = pool.filter(q => {
+            const cTraits = classifyMathTraits(`${q.folderName || ""} ${q.question || ""}`, q.question || "");
+            const cHasImg = checkBankCandidateHasImage(q);
+
+            if (sTraits.isInequality && !sTraits.isEquation) {
+                if (cTraits.isEquation || !cTraits.isInequality) return false;
+            }
+            if (sTraits.isEquation && !sTraits.isInequality) {
+                if (cTraits.isInequality || cTraits.isDomain || cTraits.isGraph || cTraits.isDerivative) return false;
+                if (!cTraits.isEquation) return false;
+            }
+            if (sTraits.isDomain) {
+                if (!cTraits.isDomain) return false;
+            }
+            if (sTraits.isGraph) {
+                if (!cTraits.isGraph && !cHasImg) return false;
+            }
+            if (sTraits.isDerivative) {
+                if (!cTraits.isDerivative) return false;
+            }
+            if (sTraits.isValueExpr) {
+                if (cTraits.isEquation || cTraits.isInequality || cTraits.isDomain || cTraits.isGraph) return false;
+            }
+
+            if (!sampleWantsOrAllowedBothExpLog) {
+                if (sTraits.hasLog && !sTraits.hasExp && !cTraits.hasLog) return false;
+                if (sTraits.hasExp && !sTraits.hasLog && (!cTraits.hasExp || (cTraits.hasLog && !/lũy\s*thừa|mũ/i.test(`${q.folderName || ""} ${q.question || ""}`)))) {
+                    return false;
+                }
+            }
+
+            if (sTraits.isLineLineAngle && (cTraits.isLinePlaneAngle || cTraits.isDihedralAngle)) return false;
+            if (sTraits.isLinePlaneAngle && (cTraits.isLineLineAngle || cTraits.isDihedralAngle)) return false;
+            if (sTraits.isDihedralAngle && (cTraits.isLineLineAngle || cTraits.isLinePlaneAngle)) return false;
+            if (sTraits.isPerpLinePlane && (cTraits.isLineLineAngle || cTraits.isLinePlaneAngle || cTraits.isDistance || cTraits.isVolume)) return false;
+
+            const isPureAlgebraNoImg = !sampleItem.hasImage && !sTraits.isGraph && !sTraits.isLineLineAngle && !sTraits.isLinePlaneAngle && !sTraits.isDihedralAngle && !sTraits.isPerpLinePlane && !sTraits.isDistance && !sTraits.isVolume;
+            if (isPureAlgebraNoImg && cHasImg) return false;
+
+            return true;
+        });
+
+        if (strictPool.length === 0) return [];
+
+        const scored = strictPool.map(q => {
             const hay = `${q.folderName || ""} ${q.question || ""}`.toLowerCase();
+            const cTraits = classifyMathTraits(hay, q.question || "");
+            const cLvl = (typeof normalizeQbankLevel === "function") ? normalizeQbankLevel(q.level || "nb") : "nb";
+            const cHasImg = checkBankCandidateHasImage(q);
             let score = 0;
+
             kwTokens.forEach(t => { if (hay.includes(t)) score += 2; });
+            if (cLvl === sLevel) score += 6;
+            else if (sLevel === "nb" && (cLvl === "vdt" || cLvl === "vdc")) score -= 6;
+            else if (sLevel === "th" && cLvl === "vdc") score -= 4;
+
+            if (!sTraits.hasParamM && cTraits.hasParamM) score -= 5;
+            if (sampleItem.hasImage && cHasImg) score += 5;
+            if (!sampleItem.hasImage && !cHasImg) score += 2;
+            if (sTraits.isLineLineAngle && cTraits.isLineLineAngle) score += 8;
+            if (sTraits.isLinePlaneAngle && cTraits.isLinePlaneAngle) score += 8;
+            if (sTraits.isPerpLinePlane && cTraits.isPerpLinePlane) score += 8;
+
             return { q, score };
         });
+
         scored.sort((a, b) => b.score - a.score);
         return scored.slice(0, limit).map(x => x.q);
     }
@@ -1643,12 +1792,20 @@
 
         const stEl = document.getElementById("qb-ai-t3-status");
         const btn = document.getElementById("btn-qb-ai-t3-run");
+        const resBox = document.getElementById("qb-ai-t3-results-box");
         if (btn) { btn.disabled = true; btn.textContent = "⏳ AI đang phân tích đề mẫu..."; }
+        aiGenState.tab3Results = [];
+        if (resBox) resBox.innerHTML = `<div class="qb-ai-card" style="text-align:center; padding:22px; color:#5b21b6; font-weight:800;">⏳ Đang phân tích cấu trúc đề mẫu &amp; tuyển chọn chặt từng câu...</div>`;
 
         try {
             const treeTxt = buildCompactTreeInventoryText();
             const step1Prompt = [
-                "BƯỚC 1: Phân tích đề mẫu đính kèm (HOẶC yêu cầu mô tả nếu không có file đính kèm) thành danh sách từng câu hỏi có cấu trúc.",
+                "BƯỚC 1: Phân tích đề mẫu đính kèm (HOẶC mô tả chi tiết nếu không có file đính kèm) thành danh sách từng câu hỏi theo ĐÚNG THỨ TỰ từ Câu 1 đến hết.",
+                "CHÚ Ý QUAN TRỌNG VỚI ĐỀ MINH HỌA / ĐỀ CƯƠNG CÓ DÒNG MÔ TẢ DẠNG BÀI:",
+                "- Đọc thật kỹ cả dòng tiêu đề dạng toán (VD: 'Câu 6. Bất phương trình mũ(NB-T)', 'Câu 4. Phương trình lôgarit(NB-T)', 'Câu 5. Nhận dạng đồ thị hàm số mũ hoặc logarit(TH-T)') lẫn đề bài cụ thể bên dưới nếu có.",
+                "- Ghi rõ 'mathForm' chuẩn xác (VD: 'Bất phương trình mũ', 'Phương trình lôgarit', 'Tìm tập xác định hàm số lôgarit', 'Quy tắc tính logarit', 'Tính chất lũy thừa', 'Nhận dạng đồ thị hàm số mũ hoặc logarit', 'Góc giữa 2 đường thẳng', 'Đường thẳng vuông góc mặt phẳng', 'Góc giữa đường thẳng và mặt phẳng').",
+                "- Nhận diện mức độ chuẩn từ ký hiệu: (NB)/(NB-T) -> 'nb', (TH)/(TH-T) -> 'th', (VD)/(VD-T) -> 'vdt', (VDC) -> 'vdc'.",
+                "- Đặt 'hasImage': true nếu câu mẫu có hình vẽ đính kèm HOẶC mô tả yêu cầu nhận dạng đồ thị, bảng biến thiên, tham khảo hình vẽ.",
                 `YÊU CẦU GIÁO VIÊN:\n${promptBase}\n${extraReq ? "MÔ TẢ / YÊU CẦU THÊM:\n" + extraReq : ""}`,
                 `DANH SÁCH THƯ MỤC NGÂN HÀNG:\n${treeTxt}`,
                 "Trả về ĐÚNG 1 JSON:",
@@ -1661,10 +1818,11 @@
       "part": 1,
       "level": "nb | th | vdt | vdc",
       "matchedFolderId": "node_...",
+      "mathForm": "Tên chính xác dạng toán cốt lõi",
       "topicKeywords": "Từ khóa dạng toán ngắn gọn",
       "hasImage": false,
       "wordMediaIndex": null,
-      "sampleText": "Đề bài câu mẫu (hoặc mô tả chi tiết dạng câu cần sinh nếu không có đề mẫu)",
+      "sampleText": "Đề bài câu mẫu và/hoặc dòng mô tả chi tiết dạng câu cần sinh",
       "sampleAnswer": "Đáp án câu mẫu nếu có"
     }
   ]
@@ -1690,7 +1848,6 @@
             const usedBankIds = new Set();
             const results = new Array(items.length);
 
-            // Chạy song song theo Worker Pool qua tối đa 5 API Key (mỗi batch 2 câu để giải cực chuẩn, không cắt cụt)
             const CHUNK_SIZE = 2;
             const jobs = [];
             for (let i = 0; i < items.length; i += CHUNK_SIZE) {
@@ -1703,30 +1860,45 @@
 
             const processOneJob = async (jobSlice, workerIdx) => {
                 const payloadDesc = jobSlice.map(({ item, globalIdx }) => {
-                    const cands = forceAi ? [] : findTopCandidatesInBankForSample(item, 12).filter(q => !usedBankIds.has(String(q.id)));
+                    const cands = forceAi ? [] : findTopCandidatesInBankForSample(item, 15).filter(q => !usedBankIds.has(String(q.id)));
                     const candText = cands.length > 0
-                        ? cands.map(c => `  * id="${c.id}" | ${String(c.question || "").replace(/\s+/g, " ").slice(0, 220)}`).join("\n")
-                        : "  (Không có ứng viên trong kho)";
+                        ? cands.map(c => {
+                            const lvlLabel = (typeof getQbankLevelLabel === "function") ? getQbankLevelLabel(c.level || "nb") : (c.level || "nb");
+                            const cHasImg = checkBankCandidateHasImage(c);
+                            const cleanStem = stripLeadingCommentTag(c.question || "").slice(0, 240);
+                            return `  * id="${c.id}" | [Mức: ${lvlLabel}] [${cHasImg ? "CÓ ẢNH" : "KHÔNG ẢNH"}] [Mục: ${c.folderName || ""}] | ${cleanStem}`;
+                        }).join("\n")
+                        : "  (Không có ứng viên phù hợp đúng dạng trong kho -> BẮT BUỘC đặt matchBankId: null và AI tự sáng tác)";
 
                     let imgInstruction = "";
                     if (item.hasImage) {
                         imgInstruction = (imgStrat === "keep_original")
-                            ? `CÂU NÀY CÓ HÌNH VẼ GỐC: Hãy GIỮ NGUYÊN ý nghĩa/cấu trúc hình vẽ gốc (chỉ thay đổi số liệu hoặc câu hỏi xoay quanh đúng hình vẽ cũ sao cho hợp lý toán học, không làm sai hình cũ).`
-                            : `CÂU NÀY CẦN HÌNH VẼ MỚI: Hãy ra đề tương tự (có thể thay đổi hẳn dạng hình/đồ thị khác) VÀ bắt buộc viết trường "aiImagePrompt" mô tả thật chi tiết hình vẽ/đồ thị/hệ tọa độ (kích thước, điểm đặc biệt, tên đỉnh, nét đứt/liền...) để giáo viên copy sang Gemini vẽ ảnh rồi dán vào.`;
+                            ? `CÂU NÀY CÓ HÌNH VẼ GỐC: Nếu tự sáng tác, hãy GIỮ NGUYÊN ý nghĩa/cấu trúc hình vẽ gốc (chỉ thay đổi số liệu hoặc câu hỏi xoay quanh đúng hình vẽ cũ sao cho hợp lý toán học, không làm sai hình cũ).`
+                            : `CÂU NÀY CẦN HÌNH VẼ MỚI: Nếu tự sáng tác, hãy ra đề tương tự VÀ bắt buộc viết trường "aiImagePrompt" mô tả thật chi tiết hình vẽ/đồ thị/hệ tọa độ/bảng biến thiên để giáo viên copy sang Gemini vẽ ảnh rồi dán vào.`;
                     }
 
                     return [
-                        `--- CÂU MẪU #${globalIdx + 1} (Phần ${item.part || 1}, Mức ${item.level || "th"}) ---`,
+                        `--- CÂU MẪU #${globalIdx + 1} (Phần ${item.part || 1}, Mức yêu cầu: ${(item.level || "th").toUpperCase()}, Dạng toán bắt buộc: "${item.mathForm || item.topicKeywords || ""}") ---`,
                         `Nội dung/Mô tả mẫu: ${item.sampleText}`,
                         imgInstruction,
-                        `Danh sách ứng viên từ Ngân hàng:\n${candText}`
+                        `Danh sách ứng viên đã lọc sơ bộ từ Ngân hàng:\n${candText}`
                     ].filter(Boolean).join("\n");
                 }).join("\n\n");
 
                 const step2Prompt = [
-                    "BƯỚC 2: Với TỪNG CÂU MẪU dưới đây:",
-                    "- Nếu trong Danh sách ứng viên có câu CÙNG DẠNG TOÁN tương đồng rõ rệt (trừ trường hợp không có ứng viên), chọn đúng 1 id tốt nhất -> trả về matchBankId.",
-                    "- Nếu KHÔNG có câu nào thực sự cùng dạng toán: tự sáng tác 1 câu mới hoàn toàn theo hướng thay số liệu (nghiệm đẹp, lời giải chi tiết từng bước bằng LaTeX, tự giải kiểm chứng lại kết quả đúng 100%).",
+                    "BƯỚC 2 — LUẬT TUYỂN CHỌN SIÊU CHẶT (BẮT BUỘC TUÂN THỦ 100%):",
+                    "1. ĐÚNG TUYỆT ĐỐI THỂ LOẠI & ĐỐI TƯỢNG TOÁN HỌC (TUYỆT ĐỐI KHÔNG ĐÁNH TRÁO KHÁI NIỆM):",
+                    "   - Yêu cầu PHƯƠNG TRÌNH (=) -> CHỈ chọn câu PHƯƠNG TRÌNH. Cấm chọn bất phương trình, cấm chọn tìm tập xác định, cấm chọn rút gọn biểu thức!",
+                    "   - Yêu cầu BẤT PHƯƠNG TRÌNH (<, >, <=, >=) -> CHỈ chọn câu BẤT PHƯƠNG TRÌNH. CẤM TUYỆT ĐỐI chọn phương trình!",
+                    "   - Yêu cầu MŨ -> CHỈ chọn câu Mũ. Yêu cầu LÔGARIT -> CHỈ chọn câu Lôgarit (trừ khi đề mẫu ghi rõ 'mũ hoặc logarit').",
+                    "   - Yêu cầu TÍNH CHẤT LŨY THỪA / QUY TẮC TÍNH LOGARIT -> CHỈ chọn câu rút gọn/tính giá trị biểu thức, không chọn phương trình.",
+                    "   - Yêu cầu TÌM TẬP XÁC ĐỊNH -> CHỈ chọn câu tìm tập xác định.",
+                    "   - Yêu cầu NHẬN DẠNG ĐỒ THỊ -> CHỈ chọn câu có đồ thị/bảng biến thiên (CÓ ẢNH) đúng hàm số đó; nếu kho không có ảnh phù hợp thì tự sáng tác mới kèm aiImagePrompt mô tả rõ đồ thị.",
+                    "   - Yêu cầu GÓC GIỮA 2 ĐƯỜNG THẲNG -> CHỈ chọn góc giữa 2 đường thẳng (CẤM chọn góc đường-mặt hay góc nhị diện). Yêu cầu GÓC GIỮA ĐƯỜNG THẲNG VÀ MẶT PHẲNG -> CHỈ chọn góc đường-mặt. Yêu cầu ĐƯỜNG THẲNG VUÔNG GÓC MẶT PHẲNG -> CHỈ chọn quan hệ vuông góc đường-mặt.",
+                    "2. ĐÚNG MỨC ĐỘ & ĐỘ KHÓ:",
+                    "   - Nếu câu mẫu mức Nhận biết (NB) hoặc Thông hiểu (TH) cơ bản mà các ứng viên trong kho toàn là câu chứa tham số m phức tạp hoặc mức Vận dụng / Vận dụng cao -> HÃY TỪ CHỐI ỨNG VIÊN ĐÓ (trả matchBankId: null).",
+                    "3. NGUYÊN TẮC VÀNG:",
+                    "   - Chỉ chọn matchBankId khi ứng viên KHỚP 100% đúng dạng mô tả và hợp mức độ. Nếu không có câu nào thực sự đúng như đề mô tả (hoặc danh sách ứng viên trống), BẮT BUỘC trả về \"matchBankId\": null và TỰ SÁNG TÁC 1 câu mới hoàn toàn đúng hệt dạng toán & mức độ đó, nghiệm đẹp, lời giải chi tiết từng bước bằng LaTeX và tự giải kiểm chứng lại đáp án chính xác 100%!",
                     `Yêu cầu bổ sung của giáo viên: ${promptBase} ${extraReq}`,
                     payloadDesc,
                     "Trả về ĐÚNG 1 JSON:",
@@ -1737,14 +1909,14 @@
       "matchBankId": "qb_... hoặc null",
       "question": "Nội dung câu AI sáng tác (nếu matchBankId là null)",
       "part": 1,
-      "level": "th",
+      "level": "nb",
       "options": ["A","B","C","D"],
       "correct": 0,
       "statements": [{"id":"a","statement":"...","correct":true}],
       "correctAnswer": "5",
       "explanation": "(AI tự giải kiểm chứng) Lời giải chi tiết từng bước...",
-      "changeSummary": "Ghi ngắn gọn điểm đã thay số / sáng tác",
-      "aiImagePrompt": "Mô tả chi tiết hình vẽ để vẽ ảnh (nếu chọn ra đề hình mới, ngược lại để chuỗi rỗng)"
+      "changeSummary": "Ghi ngắn gọn lý do sáng tác mới đúng dạng / điểm thay số",
+      "aiImagePrompt": "Mô tả chi tiết hình vẽ/đồ thị để vẽ ảnh (nếu chọn ra đề hình mới hoặc đề thiếu hình, ngược lại để chuỗi rỗng)"
     }
   ]
 }`
@@ -1774,6 +1946,7 @@
                             idx: globalIdx,
                             sampleTitle: `Câu ${globalIdx + 1} (P${item.part || 1})`,
                             sampleText: item.sampleText,
+                            mathForm: item.mathForm || item.topicKeywords || "",
                             part: item.part || 1,
                             level: item.level || "th",
                             matchedFolderId: item.matchedFolderId || bankQ.folderId || "",
@@ -1785,15 +1958,12 @@
                         let keepImgUrl = "";
                         if (item.hasImage && imgStrat === "keep_original" && item.wordMediaIndex) {
                             const m = aiGenState.tab3DocxMediaList.find(x => x.index === Number(item.wordMediaIndex));
-                            if (m && m.dataUrl) {
-                                // Ghi chú: tạm dùng dataUrl để preview, hoặc nhắc thầy up ảnh nếu cần
-                                keepImgUrl = m.dataUrl;
-                            }
+                            if (m && m.dataUrl) keepImgUrl = m.dataUrl;
                         }
                         const normAi = normalizeAiGeneratedQuestion(matchedRes, item.part || 1, item.level || "th", {
                             folderId: item.matchedFolderId || "",
                             variantOf: `Câu ${globalIdx + 1} đề mẫu`,
-                            changeSummary: matchedRes.changeSummary || (item.hasImage && imgStrat === "keep_original" ? "Thay số theo hình gốc (⚠️ Kiểm tra khớp hình)" : "AI Sáng tác thay số liệu mới"),
+                            changeSummary: matchedRes.changeSummary || (item.hasImage && imgStrat === "keep_original" ? "Thay số theo hình gốc (⚠️ Kiểm tra khớp hình)" : `AI Sáng tác đúng dạng: ${item.mathForm || "đề mẫu"}`),
                             keepOriginalImgUrl: keepImgUrl
                         });
                         if (item.hasImage && imgStrat === "new_image_desc" && !normAi.aiImagePrompt) {
@@ -1806,6 +1976,7 @@
                             idx: globalIdx,
                             sampleTitle: `Câu ${globalIdx + 1} (P${item.part || 1})`,
                             sampleText: item.sampleText,
+                            mathForm: item.mathForm || item.topicKeywords || "",
                             part: normAi.part,
                             level: normAi.level,
                             matchedFolderId: item.matchedFolderId || "",
@@ -1835,11 +2006,12 @@
             const bankCnt = aiGenState.tab3Results.filter(x => x.sourceType === "bank").length;
             const aiCnt = aiGenState.tab3Results.filter(x => x.sourceType === "ai").length;
             if (stEl) {
-                stEl.innerHTML = `<span style="color:#15803d;">✅ Hoàn tất ${aiGenState.tab3Results.length} câu: 🟢 <b>${bankCnt}</b> câu Ngân hàng • 🟠 <b>${aiCnt}</b> câu AI Sáng tác tương tự!</span>`;
+                stEl.innerHTML = `<span style="color:#15803d;">✅ Hoàn tất ${aiGenState.tab3Results.length} câu (giữ nguyên thứ tự 1→${aiGenState.tab3Results.length}): 🟢 <b>${bankCnt}</b> câu Ngân hàng • 🟠 <b>${aiCnt}</b> câu AI Sáng tác tương tự!</span>`;
             }
             renderTab3ResultsList();
         } catch (err) {
             if (stEl) stEl.innerHTML = `<span style="color:#dc2626;">❌ Lỗi: ${escH(err.message)}</span>`;
+            renderTab3ResultsList();
             alert("❌ Lỗi tạo đề tương tự: " + err.message);
         } finally {
             if (btn) { btn.disabled = false; btn.textContent = "🚀 Tạo đề tương tự (Kho + AI Sáng tác tương tự)"; }
@@ -1865,7 +2037,7 @@
                             <div>
                                 <span class="qb-ai-res-num">Câu ${idx + 1}</span>
                                 <span class="qb-ai-pill-bank">🟢 Ngân hàng (${escH((bq && bq.matrixId) || item.bankQId)})</span>
-                                <span style="font-size:10.5px; color:#64748b;">P${item.part}</span>
+                                <span style="font-size:10.5px; color:#64748b;">P${item.part}${item.mathForm ? ` • ${escH(item.mathForm)}` : ""}</span>
                             </div>
                             <button type="button" class="qb-autogen-mini-btn is-purple" onclick="regenerateTab3ItemWithAi(${idx}, this)" title="Đổi câu này sang AI sáng tác thay số">✨ Đổi sang AI thay số</button>
                         </div>
@@ -1900,7 +2072,7 @@
         box.innerHTML = `
             <div class="qb-ai-card" style="border-color:#f59e0b; background:#fffbeb;">
                 <div class="qb-ai-card-head">
-                    <span>📑 <b>Kết quả: ${list.length} câu (🟢 ${bankCnt} Ngân hàng • 🟠 ${aiCnt} AI Sáng tác tương tự)</b></span>
+                    <span>📑 <b>Kết quả: ${list.length} câu (🟢 ${bankCnt} Ngân hàng • 🟠 ${aiCnt} AI Sáng tác tương tự • Giữ đúng thứ tự Câu 1→${list.length})</b></span>
                     <button type="button" class="btn-qb-autogen-run" onclick="applyTab3ResultsToExam()">✅ Đưa toàn bộ ${list.length} câu vào Đề thi</button>
                 </div>
                 <div style="display:flex; flex-direction:column; gap:7px; margin-top:8px;">
@@ -1916,10 +2088,11 @@
         const oldTxt = btnEl ? btnEl.textContent : "";
         if (btnEl) { btnEl.disabled = true; btnEl.textContent = "⏳..."; }
         try {
+            const topicInfo = [item.mathForm, item.sampleText, (item.aiQuestion && item.aiQuestion.question)].filter(Boolean).join(" | ");
             const pText = buildSingleAiQuestionSchemaPrompt(
                 1, item.part, item.level,
-                item.sampleText || (item.aiQuestion && item.aiQuestion.question) || "Bài toán tương tự",
-                "Hãy chọn một bộ số liệu KHÁC HOÀN TOÀN so với câu cũ, nghiệm đẹp."
+                topicInfo || "Bài toán tương tự",
+                "Giữ đúng 100% dạng toán và mức độ đã mô tả, chọn bộ số liệu KHÁC HOÀN TOÀN so với câu cũ, nghiệm đẹp."
             );
             const rawResp = await callGeminiWithRetryAndFallback({
                 keys: getActive5Keys(),
@@ -1949,29 +2122,35 @@
         if (!list.length) return;
         const bankIds = [];
         const aiQuestions = [];
+        const orderedIds = [];
         list.forEach(item => {
-            if (item.sourceType === "bank" && item.bankQId) bankIds.push(String(item.bankQId));
-            else if (item.aiQuestion) aiQuestions.push(item.aiQuestion);
+            if (item.sourceType === "bank" && item.bankQId) {
+                const bid = String(item.bankQId);
+                bankIds.push(bid);
+                orderedIds.push(bid);
+            } else if (item.aiQuestion) {
+                aiQuestions.push(item.aiQuestion);
+                orderedIds.push(String(item.aiQuestion.id));
+            }
         });
         pushGeneratedResultToQbankWorkspace({
             bankIds,
             aiQuestions,
+            orderedIds,
             examTitle: (aiGenState.tab3Meta && aiGenState.tab3Meta.examTitle) || "Đề tương tự đề mẫu",
             grade: (aiGenState.tab3Meta && aiGenState.tab3Meta.grade) || "Lop_11"
         });
     }
 
     // =========================================================================
-    // 9. ĐẨY KẾT QUẢ (CÂU KHO + CÂU AI SÁNG TÁC TƯƠNG TỰ) SANG WORKSPACE & CÁC NÚT THAO TÁC
+    // 9. ĐẨY KẾT QUẢ SANG WORKSPACE (GIỮ NGUYÊN THỨ TỰ TAB 3) & THAO TÁC TRÊN THẺ
     // =========================================================================
-    function pushGeneratedResultToQbankWorkspace({ bankIds = [], aiQuestions = [], examTitle = "", grade = "Lop_11" }) {
+    function pushGeneratedResultToQbankWorkspace({ bankIds = [], aiQuestions = [], orderedIds = null, examTitle = "", grade = "Lop_11" }) {
         if (typeof qbankState === "undefined") return;
 
-        // Tách ảnh dataUrl nếu có trên aiQuestion (cảnh báo không lưu trực tiếp base64 lên Supabase sau này)
         const cleanAi = (aiQuestions || []).map(aq => {
             const copy = { ...aq };
             if (copy.imageUrl && /^data:/i.test(copy.imageUrl)) {
-                // Giữ tạm ở _tempPreviewDataUrl để hiển thị, hoặc khuyến nghị up Drive khi lưu
                 copy._tempDataUrl = copy.imageUrl;
             }
             return copy;
@@ -1982,6 +2161,9 @@
             ...bankIds.map(String),
             ...cleanAi.map(q => String(q.id))
         ]);
+        qbankState.customOrderIds = (Array.isArray(orderedIds) && orderedIds.length > 0)
+            ? Array.from(new Set(orderedIds.map(String)))
+            : null;
 
         const col3TitleInp = document.getElementById("qbank-exam-name");
         if (col3TitleInp && examTitle) col3TitleInp.value = examTitle;
@@ -2011,7 +2193,7 @@
         else if (afterAction === "modal_preview" && typeof openQbankExamPreviewModal === "function") openQbankExamPreviewModal();
 
         if (typeof showQbankToast === "function") {
-            showQbankToast(`🎉 Đã xuất ${bankIds.length + cleanAi.length} câu (${bankIds.length} Kho + ${cleanAi.length} AI Sáng tác tương tự)!`, "success");
+            showQbankToast(`🎉 Đã xuất ${bankIds.length + cleanAi.length} câu (${bankIds.length} Kho + ${cleanAi.length} AI Sáng tác tương tự) đúng nguyên thứ tự!`, "success");
         }
     }
 
@@ -2044,7 +2226,7 @@
             const pText = buildSingleAiQuestionSchemaPrompt(
                 1, target.part || 1, target.level || "th",
                 target.question || "Bài toán tương tự",
-                "Thay bộ số liệu khác hẳn câu cũ, giữ nguyên dạng toán & trình bày lời giải chi tiết."
+                "Giữ đúng 100% dạng toán và mức độ, thay bộ số liệu khác hẳn câu cũ & trình bày lời giải chi tiết."
             );
             const rawResp = await callGeminiWithRetryAndFallback({
                 keys: activeKeys,
@@ -2118,6 +2300,11 @@
         qbankState.selectedQuestionIds.delete(String(qId));
         qbankState.rawQuestions.push(promoted);
         qbankState.selectedQuestionIds.add(newId);
+
+        if (Array.isArray(qbankState.customOrderIds)) {
+            const ordIdx = qbankState.customOrderIds.indexOf(String(qId));
+            if (ordIdx !== -1) qbankState.customOrderIds[ordIdx] = newId;
+        }
 
         if (typeof recomputeAllMatrixIds === "function") recomputeAllMatrixIds();
         if (typeof saveQbankDraftState === "function") saveQbankDraftState(false);
