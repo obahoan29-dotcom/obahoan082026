@@ -1,6 +1,5 @@
-
 // =========================================================
-// FILE: app-config.js (BẢN FIX TRIỆT ĐỂ CHUYỂN HƯỚNG, BẢO VỆ PHÒNG THI & TỐI ƯU BĂNG THÔNG)
+// FILE: app-config.js (BẢN FIX TRIỆT ĐỂ CHUYỂN HƯỚNG, BẢO VỆ PHÒNG THI, TỐI ƯU BĂNG THÔNG & LOẠI BỎ LINK ẢNH TREO)
 // =========================================================
 
 // THÔNG SỐ DỰ ÁN SUPABASE CỦA THẦY
@@ -205,7 +204,7 @@ let activeStudentLogin = {
     currentMode: "class"
 };
 
-// DANH SÁCH 50 ICON AVATAR MẪU
+// DANH SÁCH 50 ICON AVATAR MẪU (ĐÃ THAY 2 ICON LỖI Ô 9 & Ô 15)
 const PRESET_AVATARS = [
     "https://cdn-icons-png.flaticon.com/512/3771/3771417.png",
     "https://cdn-icons-png.flaticon.com/512/3755/3755251.png",
@@ -215,13 +214,13 @@ const PRESET_AVATARS = [
     "https://cdn-icons-png.flaticon.com/512/2996/2996841.png",
     "https://cdn-icons-png.flaticon.com/512/10061/10061805.png", 
     "https://cdn-icons-png.flaticon.com/512/9308/9308006.png",
-    "https://cdn-icons-png.flaticon.com/512/9068/9068641.png", 
+    "https://cdn-icons-png.flaticon.com/512/2232/2232688.png",
     "https://cdn-icons-png.flaticon.com/512/9181/9181285.png",
     "https://cdn-icons-png.flaticon.com/512/3074/3074058.png", 
     "https://cdn-icons-png.flaticon.com/512/4243/4243003.png",
     "https://cdn-icons-png.flaticon.com/512/3135/3135810.png", 
     "https://cdn-icons-png.flaticon.com/512/4144/4144724.png",
-    "https://cdn-icons-png.flaticon.com/512/4144/4144773.png", 
+    "https://cdn-icons-png.flaticon.com/512/3976/3976625.png",
     "https://cdn-icons-png.flaticon.com/512/4762/4762295.png",
     "https://cdn-icons-png.flaticon.com/512/6168/6168641.png", 
     "https://cdn-icons-png.flaticon.com/512/3253/3253258.png",
@@ -260,9 +259,10 @@ const PRESET_AVATARS = [
 ];
 const PRESET_20_AVATARS = PRESET_AVATARS.slice(0, 20);
 
-const TOP_BANNER_URL = "https://files.catbox.moe/cf5o9u.jpg"; 
-const WEB_AVATAR_URL = "https://images.unsplash.com/photo-1509062522246-3755977927d7?w=150";
-const BOTTOM_BANNER_URL = "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=1000";
+// ĐÃ THAY LINK CATBOX.MOE (HAY TREO KẾT NỐI) BẰNG LINK UNSPLASH SIÊU NHANH & ỔN ĐỊNH
+const TOP_BANNER_URL = "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=1200&q=80&auto=format&fit=crop"; 
+const WEB_AVATAR_URL = "https://images.unsplash.com/photo-1509062522246-3755977927d7?w=256&q=80&auto=format&fit=crop";
+const BOTTOM_BANNER_URL = "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=1000&q=80&auto=format&fit=crop";
 
 const DANTRI_NAV_CATEGORIES = [
     { id: "vui-vui", title: "🤣 Vui<br>vui", subTitle: "🎉 Thư giãn & Bản tin vui vẻ học đường", news: [ { tag: "GIẢI TRÍ", title: "Góc thư giãn: Những câu nói bất hủ của học sinh trong giờ kiểm tra Toán", date: "22/08/2026 - 10:00", url: "https://dantri.com.vn" }, { tag: "CƯỜI MẮT", title: "Chuyện lạ lớp học: Khi thầy giáo ra đề toán bằng thơ lục bát cực chất", date: "21/08/2026 - 18:20", url: "https://dantri.com.vn" } ] },
@@ -298,6 +298,6 @@ const KHO_TAI_LIEU_FOLDER = {
 };
 
 const NEWS_DATA = [
-    { title: "Lịch kiểm tra định kỳ môn Toán tuần tới các em chú ý ôn tập kỹ.", date: "04/08/2026 - 08:00", image: "https://images.unsplash.com/photo-1434030216411-0b793f4b4173?w=300", url: "#" },
-    { title: "Xem đáp án và điểm bài kiểm tra của em", date: "03/08/2026 - 12:00", image: "https://files.catbox.moe/jum4by.png", url: "#" }
+    { title: "Lịch kiểm tra định kỳ môn Toán tuần tới các em chú ý ôn tập kỹ.", date: "04/08/2026 - 08:00", image: "https://images.unsplash.com/photo-1434030216411-0b793f4b4173?w=300&q=80&auto=format&fit=crop", url: "#" },
+    { title: "Xem đáp án và điểm bài kiểm tra của em", date: "03/08/2026 - 12:00", image: "https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?w=300&q=80&auto=format&fit=crop", url: "#" }
 ];
