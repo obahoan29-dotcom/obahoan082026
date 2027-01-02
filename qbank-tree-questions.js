@@ -7,6 +7,7 @@
 //   + HIỂN THỊ THỜI GIAN LOAD NGÂN HÀNG & THỜI GIAN MỞ THƯ MỤC + NÚT THỬ LẠI KHI MẤT MẠNG
 //   + ĐƯỜNG DẪN THƯ MỤC ĐẦY ĐỦ + Ô TÌM + LỌC CÂU ĐÃ CHỌN (☑️) + BÔI MÀU CÂU (AI Sáng tác tương tự)
 //   + GIỮ ĐÚNG THỨ TỰ customOrderIds KHI XUẤT TỪ TAB 3 (ĐỀ MẪU)
+//   + TỰ XÓA GỢI Ý VẼ HÌNH (aiImagePrompt) KHI ĐÃ DÁN/TẢI ẢNH XONG CHO CÂU AI
 //   + THANH MA TRẬN PHẦN 1..4 Ở DÒNG CUỐI CÙNG + NÚT "👁️ Ẩn hàng"
 // =========================================================
 
@@ -923,7 +924,7 @@ async function executeTransferClassExamToKho(quizId, categoryId, itemId, targetK
         showQbankToast(`✅ Đã chuyển "${examTitle}" (${importedQuestions.length} câu${transferredImageCount > 0 ? `, ${transferredImageCount} ảnh` : ""}) vào ${khoMeta.name}!`, "success");
     } catch (err) {
         if (gridEl) gridEl.querySelectorAll("button").forEach(b => { b.disabled = false; b.classList.remove("is-loading"); });
-        if (statusEl) { statusEl.style.display = "block"; statusEl.color = "#dc2626"; statusEl.textContent = "❌ Lỗi: " + (err.message || err); }
+        if (statusEl) { statusEl.style.display = "block"; statusEl.style.color = "#dc2626"; statusEl.textContent = "❌ Lỗi: " + (err.message || err); }
         alert("❌ Lỗi chuyển đề sang Ngân hàng đề: " + (err.message || err));
     }
 }
@@ -2214,7 +2215,7 @@ function renderQbankCardHtml(q, idx) {
                </div>`
             : "");
 
-    const aiPromptBoxHtml = (isAi && q.aiImagePrompt)
+    const aiPromptBoxHtml = (isAi && q.aiImagePrompt && !imgUrl)
         ? `<div class="qb-ai-img-prompt-card-note"><span>🎨 <b>Mô tả vẽ hình (copy sang Gemini vẽ rồi Ctrl+V):</b> ${escapeQbankHtml(q.aiImagePrompt)}</span><button type="button" class="btn-soide-mini" style="background:#ffffff; color:#5b21b6; border:1px solid #c4b5fd;" onclick="if(typeof copyAiImagePromptText==='function') copyAiImagePromptText('${safeQbankJsArg(q.aiImagePrompt)}')">📋 Copy mô tả</button></div>`
         : "";
 
@@ -2610,7 +2611,8 @@ async function uploadQBankImage(file, qId, imgKey) {
                 }
             });
             if (!qbankState.imagesMap) qbankState.imagesMap = {};
-            qbankState.imagesMap[effectiveKey] = res.primaryUrl; q.imageUrl = res.primaryUrl; q.imageKey = effectiveKey; q.preferredImageSource = "auto"; delete q.needsImageDismissed; delete q.aiKeepOriginalWarning;
+            qbankState.imagesMap[effectiveKey] = res.primaryUrl; q.imageUrl = res.primaryUrl; q.imageKey = effectiveKey; q.preferredImageSource = "auto";
+            delete q.needsImageDismissed; delete q.aiKeepOriginalWarning; delete q.aiImagePrompt;
             if (typeof window.isCloudinaryUrl === "function" && window.isCloudinaryUrl(res.primaryUrl)) q.imageCloudinaryUrl = res.primaryUrl;
             if (window.QImgHelper && typeof window.QImgHelper.syncQuestionSourcesFields === "function") window.QImgHelper.syncQuestionSourcesFields(q, qbankState.imagesMap);
             if (!q.isAiGenerated) { syncDriveMetadataToAllActiveStores(qId, q); saveQbankDraftState(false); }
@@ -2620,7 +2622,8 @@ async function uploadQBankImage(file, qId, imgKey) {
         } else {
             const directUrl = await uploadImageToHostOrDrive(file, `qbank_img_${qId}`, q);
             delete q._isReplacingImage; if (!qbankState.imagesMap) qbankState.imagesMap = {};
-            qbankState.imagesMap[effectiveKey] = directUrl; q.imageUrl = directUrl; q.imageKey = effectiveKey; q.preferredImageSource = "auto"; delete q.needsImageDismissed; delete q.aiKeepOriginalWarning;
+            qbankState.imagesMap[effectiveKey] = directUrl; q.imageUrl = directUrl; q.imageKey = effectiveKey; q.preferredImageSource = "auto";
+            delete q.needsImageDismissed; delete q.aiKeepOriginalWarning; delete q.aiImagePrompt;
             if (!q.isAiGenerated) { syncDriveMetadataToAllActiveStores(qId, q); saveQbankDraftState(false); }
             (window.renderQbankQuestions || renderQbankQuestions)({ folderNavOnly: true });
             if (typeof refreshQbankExamPreviewModalIfOpen === "function") refreshQbankExamPreviewModalIfOpen();
