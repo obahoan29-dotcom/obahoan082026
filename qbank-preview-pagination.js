@@ -6,6 +6,7 @@
 // 3. NÚT "👁️ Xem thử đề" Ở CỘT 3 XÒE RA 2 TÙY CHỌN (CỘT 3 INLINE / MODAL RIÊNG)
 //    + GIỮ NGUYÊN THỨ TỰ customOrderIds KHI XUẤT TỪ TAB 3 (ĐỀ MẪU)
 //    + ĐẦY ĐỦ 100% NÚT NHƯ NGÂN HÀNG CÂU HỎI + BÔI MÀU KHÁC BIỆT CHO CÂU (AI Sáng tác tương tự)
+//    + TỰ ẨN MÔ TẢ VẼ HÌNH KHI ĐÃ CÓ ẢNH & XÓA SẠCH CỜ AI KHI XUẤT ĐỀ PDF/WORD
 // =========================================================
 
 (function initQbankPreviewAndPaginationModule() {
@@ -529,7 +530,7 @@
         const safeQId = safeQbankJsArg(q.id), attrQId = escapeQbankAttr(q.id);
         const hasAnyImgOrDrive = Boolean(imgUrl || q.imageDriveFileId || q.imageBackupUrl || (q.imageDrivePath && q.imageDriveFilename));
         const driveBadgeHtml = (isOrphan || isAi)
-            ? ""
+            ? ((isAi && (q._driveBackingUp || q.imageDriveFileId || q.imageBackupUrl)) ? ((typeof window.buildDriveBackupBadgeHtml === "function") ? window.buildDriveBackupBadgeHtml(q, resolvedUrl, safeQId, "qbpreview") : buildPreviewDriveBadgeHtml(q, resolvedUrl, safeQId)) : "")
             : ((typeof window.buildDriveBackupBadgeHtml === "function") ? window.buildDriveBackupBadgeHtml(q, resolvedUrl, safeQId, "qbpreview") : buildPreviewDriveBadgeHtml(q, resolvedUrl, safeQId));
         const headerDriveBadgeHtml = (isOrphan || isAi)
             ? ""
@@ -540,7 +541,7 @@
             ? `<div style="text-align:center; margin:6px 0;"><div class="qb-img-outer-wrap"><img id="qbpreview-img-el-${attrQId}" src="${escapeQbankAttr(imgUrl)}" onerror="handleQbankImgError(this, '${safeQId}')" style="max-height:220px; max-width:100%; border-radius:8px; border:1px solid #cbd5e1;" alt="Hình câu ${displayNum}">${sourceBadgeHtml}</div></div>`
             : "";
 
-        const aiPromptBoxHtml = (isAi && q.aiImagePrompt)
+        const aiPromptBoxHtml = (isAi && q.aiImagePrompt && !imgUrl)
             ? `<div class="qb-ai-img-prompt-card-note"><span>🎨 <b>Mô tả vẽ hình (Copy sang Gemini vẽ rồi Ctrl+V):</b> ${escapeQbankHtml(q.aiImagePrompt)}</span><button type="button" class="btn-soide-mini" style="background:#ffffff; color:#5b21b6; border:1px solid #c4b5fd;" onclick="if(typeof copyAiImagePromptText==='function') copyAiImagePromptText('${safeQbankJsArg(q.aiImagePrompt)}')">📋 Copy mô tả</button></div>`
             : "";
 
@@ -781,6 +782,13 @@
         const normalizedQuestions = ordered.map((rawQ, idx) => {
             const normQ = (typeof normalizeQuestionForExamOutput === "function") ? normalizeQuestionForExamOutput(rawQ, idx, exportImagesMap) : JSON.parse(JSON.stringify(rawQ));
             if (window.QImgHelper && typeof window.QImgHelper.ensureQuestionImageLock === "function") window.QImgHelper.ensureQuestionImageLock(rawQ, normQ, idx, qbankState.imagesMap, exportImagesMap, usedLockIds);
+            if (typeof stripAiInternalFieldsFromQuestion === "function") {
+                stripAiInternalFieldsFromQuestion(normQ);
+            } else {
+                delete normQ.isAiGenerated; delete normQ.aiModeLabel; delete normQ.aiVariantOf;
+                delete normQ.changeSummary; delete normQ.aiImagePrompt; delete normQ.aiKeepOriginalWarning;
+                delete normQ.suggestedFolderId; delete normQ.suggestedFolderName; delete normQ._tempDataUrl;
+            }
             return normQ;
         });
         const exportData = { title: exportTitle, maDe: "101", timeLimitMinutes: 90, questions: normalizedQuestions, images: exportImagesMap };
@@ -802,6 +810,7 @@
     });
     document.addEventListener("keydown", function(e) {
         if (e.key !== "Escape") return;
+        const saveAiModal = document.getElementById("ai-save-to-bank-modal"); if (saveAiModal) { e.stopPropagation(); saveAiModal.remove(); return; }
         const choiceModal = document.getElementById("modal-qbank-save-edit-choice"); if (choiceModal) { e.stopPropagation(); choiceModal.remove(); return; }
         const pdfPop = document.getElementById("qb-pdf-export-popover"); if (pdfPop && pdfPop.classList.contains("show")) { e.stopPropagation(); if (typeof closePreviewPdfExporterMenu === "function") closePreviewPdfExporterMenu(); return; }
         const modeMenu = document.getElementById("qbank-preview-mode-menu"); if (modeMenu && modeMenu.classList.contains("show")) { e.stopPropagation(); closeQbankPreviewModeMenu(); return; }
