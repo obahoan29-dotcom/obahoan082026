@@ -6,7 +6,9 @@
 // - MẶC ĐỊNH MODEL: gemini-4-hydrogen | THINKING: HIGH | FALLBACK: Hydrogen -> Helium -> 3.8 Flash
 // - LỌC & TUYỂN CHỌN CÂU KHO SIÊU CHẶT THEO ĐÚNG DẠNG TOÁN (PT/BPT, MŨ/LOGA, TXĐ, ĐỒ THỊ, GÓC...)
 // - GIỮ NGUYÊN THỨ TỰ CÂU TỪ TAB 3 SANG CỘT GIỮA, XEM THỬ ĐỀ VÀ NGÂN HÀNG ĐỀ ĐÃ LƯU (customOrderIds)
-// - NẠP LƯỜI JSZIP & PDF.JS CHỈ KHI UPLOAD FILE .DOCX / .PDF (0ms CHẬM TRANG CHỦ)
+// - TỰ ĐỘNG CẮT HÌNH GỐC TỪ ĐỀ MẪU (.PDF/.DOCX) CHO CÂU AI GIỮ HÌNH CŨ & UP SONG SONG CLOUDINARY + DRIVE GAS
+// - MODAL "➕ Lưu vào Kho gốc" XÒE CÂY THƯ MỤC ĐẦY ĐỦ (THƯ MỤC + PHẦN + MỨC ĐỘ) & TỰ XÓA GỢI Ý VẼ HÌNH
+// - NẠP LƯỜI JSZIP, PDF.JS & AUTO-PDF-SMART-ENGINE CHỈ KHI CẦN (0ms CHẬM TRANG CHỦ)
 // =========================================================
 
 (function initQbankAutoGenAiModule() {
@@ -115,7 +117,7 @@
         tab3Results: []
     };
 
-    let _libLoadingPromises = { jszip: null, pdfjs: null };
+    let _libLoadingPromises = { jszip: null, pdfjs: null, smartEngine: null };
 
     function escH(s) {
         return (typeof escapeQbankHtml === "function")
@@ -225,7 +227,7 @@
     }
 
     // =========================================================================
-    // 2. NẠP LƯỜI THƯ VIỆN ĐỌC .DOCX (JSZIP) & .PDF (PDF.JS) + BÓC XML/ẢNH
+    // 2. NẠP LƯỜI THƯ VIỆN ĐỌC .DOCX (JSZIP), .PDF (PDF.JS) & AUTO-PDF-SMART-ENGINE
     // =========================================================================
     function loadScriptOnce(url) {
         return new Promise((resolve, reject) => {
@@ -237,7 +239,7 @@
         });
     }
 
-    async function ensureDocLibrariesLoaded({ needZip = false, needPdf = false } = {}) {
+    async function ensureDocLibrariesLoaded({ needZip = false, needPdf = false, needSmartEngine = false } = {}) {
         if (needZip && typeof window.JSZip === "undefined") {
             if (!_libLoadingPromises.jszip) {
                 _libLoadingPromises.jszip = loadScriptOnce("https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js")
@@ -257,6 +259,13 @@
             }
             await _libLoadingPromises.pdfjs;
         }
+        if (needSmartEngine && typeof window.AutoPdfSmartEngine === "undefined") {
+            if (!_libLoadingPromises.smartEngine) {
+                _libLoadingPromises.smartEngine = loadScriptOnce("auto-pdf-smart-engine.js")
+                    .catch(err => { _libLoadingPromises.smartEngine = null; throw err; });
+            }
+            await _libLoadingPromises.smartEngine;
+        }
     }
 
     function arrayBufferToBase64(buffer) {
@@ -267,6 +276,16 @@
             binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
         }
         return btoa(binary);
+    }
+
+    function base64ToFileObj(base64Str, mimeType = "image/png", filename = "sample_img.png") {
+        const cleanB64 = String(base64Str || "").replace(/^data:[^;]+;base64,/, "");
+        const binStr = atob(cleanB64);
+        const len = binStr.length;
+        const arr = new Uint8Array(len);
+        for (let i = 0; i < len; i++) arr[i] = binStr.charCodeAt(i);
+        const blob = new Blob([arr], { type: mimeType || "image/png" });
+        return new File([blob], filename, { type: mimeType || "image/png" });
     }
 
     function getDirectChild(el, localName) {
@@ -444,6 +463,245 @@
         } catch (e) {
             return { text: "", numPages: 0 };
         }
+    }
+
+    // =========================================================================
+    // 2.5. TỰ ĐỘNG CẮT ẢNH TỪ PDF/DOCX CHO CÂU GIỮ HÌNH GỐC & UP SONG SONG CLOUDINARY + DRIVE GAS
+    // =========================================================================
+    async function uploadSampleImageFileDualToCloudAndDrive(file, qObj, contextTitle = "AI_Sang_Tac_Tuong_Tu") {
+        if (!file || !qObj) return null;
+        if (typeof ensureQbankImageBackupModuleLoaded === "function") {
+            await ensureQbankImageBackupModuleLoaded();
+        }
+        const effectiveKey = qObj.imageKey || `img_q_${qObj.id}`;
+        const safeContext = String(contextTitle || qObj.suggestedFolderName || "AI_Sang_Tac_Tuong_Tu").trim();
+
+        if (typeof window.uploadDualQuestionImage === "function") {
+            const res = await window.uploadDualQuestionImage(file, qObj, {
+                contextTitle: safeContext,
+                imgKey: effectiveKey,
+                onBackupComplete: (updatedQ) => {
+                    const liveQ = (typeof findQbankOrAiQuestionById === "function" ? findQbankOrAiQuestionById(qObj.id) : null) || updatedQ || qObj;
+                    const syncTarget = (target) => {
+                        if (!target) return;
+                        delete target._isReplacingImage;
+                        target._driveBackingUp = false;
+                        target._driveJustSaved = true;
+                        target._driveSaveFailed = false;
+                        if (updatedQ) {
+                            ["imageDriveFileId", "imageBackupUrl", "imageDriveUrl", "imageDriveFolderUrl", "imageDrivePath", "imageDriveFilename", "imageBackedUpAt"].forEach(k => {
+                                if (updatedQ[k] !== undefined) target[k] = updatedQ[k];
+                            });
+                            if (updatedQ.imageSources && typeof updatedQ.imageSources === "object") {
+                                target.imageSources = { ...updatedQ.imageSources };
+                            }
+                        }
+                        if (window.QImgHelper && typeof window.QImgHelper.syncQuestionSourcesFields === "function") {
+                            window.QImgHelper.syncQuestionSourcesFields(target, typeof qbankState !== "undefined" ? qbankState.imagesMap : {});
+                        }
+                    };
+                    syncTarget(qObj);
+                    if (liveQ && liveQ !== qObj) syncTarget(liveQ);
+
+                    if (typeof qbankState !== "undefined") {
+                        if (!qbankState.imagesMap) qbankState.imagesMap = {};
+                        if (qObj.imageUrl) qbankState.imagesMap[effectiveKey] = qObj.imageUrl;
+                    }
+                    if (typeof updateCardDriveBadgeInDOM === "function") updateCardDriveBadgeInDOM(qObj.id, liveQ || qObj);
+                    if (typeof updateAutoBackupButtonUI === "function") updateAutoBackupButtonUI();
+                    if (typeof refreshQbankExamPreviewModalIfOpen === "function") refreshQbankExamPreviewModalIfOpen();
+                },
+                onBackupFailed: (updatedQ) => {
+                    const liveQ = (typeof findQbankOrAiQuestionById === "function" ? findQbankOrAiQuestionById(qObj.id) : null) || updatedQ || qObj;
+                    [qObj, liveQ].forEach(t => {
+                        if (!t) return;
+                        delete t._isReplacingImage;
+                        t._driveBackingUp = false;
+                        t._driveSaveFailed = true;
+                    });
+                    if (typeof updateCardDriveBadgeInDOM === "function") updateCardDriveBadgeInDOM(qObj.id, liveQ || qObj);
+                }
+            });
+
+            qObj.imageUrl = res.primaryUrl;
+            qObj.imageKey = effectiveKey;
+            qObj.imageLockId = qObj.imageLockId || `qlock_ai_${Date.now().toString(36)}_${Math.floor(Math.random() * 9999)}`;
+            qObj._imgLocked = true;
+            qObj.preferredImageSource = "auto";
+            delete qObj._tempDataUrl;
+            delete qObj.needsImageDismissed;
+
+            if (typeof window.isCloudinaryUrl === "function" && window.isCloudinaryUrl(res.primaryUrl)) {
+                qObj.imageCloudinaryUrl = res.primaryUrl;
+            }
+            if (typeof qbankState !== "undefined") {
+                if (!qbankState.imagesMap) qbankState.imagesMap = {};
+                qbankState.imagesMap[effectiveKey] = res.primaryUrl;
+            }
+            if (window.QImgHelper && typeof window.QImgHelper.syncQuestionSourcesFields === "function") {
+                window.QImgHelper.syncQuestionSourcesFields(qObj, typeof qbankState !== "undefined" ? qbankState.imagesMap : {});
+            }
+            return res.primaryUrl;
+        }
+
+        if (typeof window.uploadImageToHostOrDrive === "function") {
+            const url = await window.uploadImageToHostOrDrive(file, `ai_crop_${qObj.id}`, qObj);
+            qObj.imageUrl = url;
+            qObj.imageKey = effectiveKey;
+            qObj.imageLockId = qObj.imageLockId || `qlock_ai_${Date.now().toString(36)}_${Math.floor(Math.random() * 9999)}`;
+            qObj._imgLocked = true;
+            delete qObj._tempDataUrl;
+            if (typeof qbankState !== "undefined") {
+                if (!qbankState.imagesMap) qbankState.imagesMap = {};
+                qbankState.imagesMap[effectiveKey] = url;
+            }
+            return url;
+        }
+        return null;
+    }
+
+    async function extractPdfCropsForTab3Items(pdfFile, targetEntries, onStatus = null) {
+        const cropFileByGlobalIdx = new Map();
+        if (!pdfFile || !Array.isArray(targetEntries) || targetEntries.length === 0) return cropFileByGlobalIdx;
+
+        try {
+            if (typeof onStatus === "function") onStatus(`✂️ Đang nạp bộ cắt ảnh thông minh cho ${targetEntries.length} câu có hình từ PDF...`);
+            await ensureDocLibrariesLoaded({ needPdf: true, needSmartEngine: true });
+            if (!window.AutoPdfSmartEngine) return cropFileByGlobalIdx;
+
+            const pdf = await window.pdfjsLib.getDocument({ data: await pdfFile.arrayBuffer() }).promise;
+            const numPages = pdf.numPages || 0;
+            if (numPages <= 0) return cropFileByGlobalIdx;
+
+            const pagesToRenderSet = new Set();
+            if (numPages <= 16) {
+                for (let p = 1; p <= numPages; p++) pagesToRenderSet.add(p);
+            } else {
+                pagesToRenderSet.add(1);
+                pagesToRenderSet.add(2);
+                let hasAnyPageNum = false;
+                targetEntries.forEach(te => {
+                    const pn = parseInt(te.item.pageNum, 10);
+                    if (pn >= 1 && pn <= numPages) {
+                        hasAnyPageNum = true;
+                        for (let d = -1; d <= 1; d++) {
+                            const np = pn + d;
+                            if (np >= 1 && np <= numPages) pagesToRenderSet.add(np);
+                        }
+                    }
+                });
+                if (!hasAnyPageNum) {
+                    const lim = Math.min(numPages, 20);
+                    for (let p = 1; p <= lim; p++) pagesToRenderSet.add(p);
+                }
+            }
+
+            const orderedPages = Array.from(pagesToRenderSet).sort((a, b) => a - b);
+            const pages = [];
+            const RENDER_SCALE = 2.0;
+
+            for (let i = 0; i < orderedPages.length; i++) {
+                const pNum = orderedPages[i];
+                if (typeof onStatus === "function") onStatus(`✂️ Đang phân tích hình trang PDF ${pNum} (${i + 1}/${orderedPages.length})...`);
+                const page = await pdf.getPage(pNum);
+                const viewport = page.getViewport({ scale: RENDER_SCALE });
+                const canvas = document.createElement("canvas");
+                canvas.width = Math.ceil(viewport.width);
+                canvas.height = Math.ceil(viewport.height);
+                const ctx = canvas.getContext("2d", { willReadFrequently: true });
+                ctx.fillStyle = "#ffffff";
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                await page.render({ canvasContext: ctx, viewport }).promise;
+                const tc = await page.getTextContent();
+                const opList = await page.getOperatorList();
+                const visualBoxes = window.AutoPdfSmartEngine.extractVisualBoxesFromPage(opList, viewport, canvas.width, canvas.height);
+                pages.push({
+                    pageNum: pNum,
+                    canvas,
+                    viewport,
+                    textItems: (tc && Array.isArray(tc.items)) ? tc.items : [],
+                    visualBoxes
+                });
+            }
+
+            const pdfDocEntry = { pdfId: "tab3_sample_pdf", pdfIndex: 0, fileName: pdfFile.name, pages };
+            window.AutoPdfSmartEngine.analyzePdfDocument(pdfDocEntry, RENDER_SCALE);
+
+            const runCropPass = (entriesList, useAnchorRawText = false) => {
+                const examQuestions = entriesList.map((te, idx) => ({
+                    id: idx + 1,
+                    question: useAnchorRawText ? (te._anchorRawText || te.item.sampleText || "") : (te.item.sampleText || ""),
+                    needsImage: true
+                }));
+                return window.AutoPdfSmartEngine.runSmartMultiPdfAutoExtract({
+                    pdfDocs: [pdfDocEntry],
+                    examObj: { questions: examQuestions },
+                    parseQuestionAddressInfo: (q) => {
+                        const te = entriesList[q.id - 1];
+                        return {
+                            cauNum: te ? (parseInt(te.item.stt, 10) || (te.globalIdx + 1)) : q.id,
+                            trangNum: (te && te.item.pageNum) ? parseInt(te.item.pageNum, 10) : null,
+                            cleanMatchText: q.question,
+                            commentText: pdfFile.name
+                        };
+                    },
+                    renderScale: RENDER_SCALE
+                });
+            };
+
+            const pass1 = runCropPass(targetEntries, false);
+            const fallbackEntries = [];
+
+            const cropResultToFile = (res, cauNo) => new Promise((resolve) => {
+                if (!res || !res.cropped || !res.rect || !res.rec || !res.rec.canvas) return resolve(null);
+                const { x, y, w, h } = res.rect;
+                const c = document.createElement("canvas");
+                c.width = Math.max(10, Math.round(w));
+                c.height = Math.max(10, Math.round(h));
+                const cCtx = c.getContext("2d");
+                cCtx.fillStyle = "#ffffff";
+                cCtx.fillRect(0, 0, c.width, c.height);
+                cCtx.drawImage(res.rec.canvas, x, y, w, h, 0, 0, c.width, c.height);
+                c.toBlob((blob) => {
+                    if (!blob) return resolve(null);
+                    resolve(new File([blob], `sample_crop_cau${cauNo}.png`, { type: "image/png" }));
+                }, "image/png");
+            });
+
+            for (let i = 0; i < targetEntries.length; i++) {
+                const te = targetEntries[i];
+                const res = pass1.resultsByQIdx ? pass1.resultsByQIdx[i] : null;
+                if (res && res.cropped) {
+                    const fObj = await cropResultToFile(res, parseInt(te.item.stt, 10) || (te.globalIdx + 1));
+                    if (fObj) cropFileByGlobalIdx.set(te.globalIdx, fObj);
+                } else {
+                    const targetCau = parseInt(te.item.stt, 10) || (te.globalIdx + 1);
+                    const targetPg = parseInt(te.item.pageNum, 10) || null;
+                    const anchors = pdfDocEntry.anchors || [];
+                    const directAnchor = anchors.find(a => !a.isSolutionLike && a.qNum === targetCau && (!targetPg || a.pageNum === targetPg))
+                        || anchors.find(a => !a.isSolutionLike && a.qNum === targetCau);
+                    if (directAnchor && directAnchor.rawText) {
+                        fallbackEntries.push({ ...te, _anchorRawText: directAnchor.rawText });
+                    }
+                }
+            }
+
+            if (fallbackEntries.length > 0) {
+                const pass2 = runCropPass(fallbackEntries, true);
+                for (let i = 0; i < fallbackEntries.length; i++) {
+                    const te = fallbackEntries[i];
+                    const res = pass2.resultsByQIdx ? pass2.resultsByQIdx[i] : null;
+                    if (res && res.cropped) {
+                        const fObj = await cropResultToFile(res, parseInt(te.item.stt, 10) || (te.globalIdx + 1));
+                        if (fObj) cropFileByGlobalIdx.set(te.globalIdx, fObj);
+                    }
+                }
+            }
+        } catch (err) {
+            console.warn("Auto-crop PDF sample warning:", err);
+        }
+
+        return cropFileByGlobalIdx;
     }
 
     // =========================================================================
@@ -840,15 +1098,15 @@
                         <label class="qb-ai-strategy-opt ${aiGenState.tab3ImageStrategy === "keep_original" ? "active" : ""}">
                             <input type="radio" name="qb_ag_t3_img_strat" value="keep_original" ${aiGenState.tab3ImageStrategy === "keep_original" ? "checked" : ""} onchange="onAgTab3ImgStrategyChange('keep_original')">
                             <div>
-                                <b>🖼️ Giữ hình gốc — Ép AI thay số theo hình cũ</b>
-                                <small>AI giữ nguyên bản chất hình vẽ cũ, chỉ đổi số liệu phù hợp với hình + gắn cảnh báo kiểm tra lại hình.</small>
+                                <b>🖼️ Giữ hình gốc — Tự động cắt dán hình cũ + Lưu Cloudinary &amp; Drive</b>
+                                <small>AI giữ nguyên bản chất hình vẽ cũ, chỉ đổi số liệu phù hợp; hệ thống tự cắt hình từ PDF/Word và up luôn lên Cloudinary + Drive.</small>
                             </div>
                         </label>
                         <label class="qb-ai-strategy-opt ${aiGenState.tab3ImageStrategy === "new_image_desc" ? "active" : ""}">
                             <input type="radio" name="qb_ag_t3_img_strat" value="new_image_desc" ${aiGenState.tab3ImageStrategy === "new_image_desc" ? "checked" : ""} onchange="onAgTab3ImgStrategyChange('new_image_desc')">
                             <div>
                                 <b>🎨 Ra đề hình khác + Kèm mô tả vẽ hình</b>
-                                <small>AI tạo đề tự do với hình mới và xuất sẵn đoạn mô tả để thầy qua Gemini tạo ảnh rồi Ctrl+V vào.</small>
+                                <small>AI tạo đề tự do với hình mới và xuất sẵn đoạn mô tả để thầy qua Gemini tạo ảnh rồi Ctrl+V vào (tự ẩn khi lưu/xuất đề).</small>
                             </div>
                         </label>
                     </div>
@@ -1481,8 +1739,9 @@
         const lvl = (typeof normalizeQbankLevel === "function")
             ? normalizeQbankLevel(rawQ.level || fallbackLevel)
             : (rawQ.level || "th");
+        const qId = `ai_gen_${Date.now()}_${Math.floor(Math.random() * 100000)}`;
         const q = {
-            id: `ai_gen_${Date.now()}_${Math.floor(Math.random() * 100000)}`,
+            id: qId,
             part: p,
             isPart4: (p === 4),
             level: lvl,
@@ -1495,9 +1754,10 @@
             suggestedFolderId: meta.folderId || "",
             suggestedFolderName: meta.folderName || "",
             aiImagePrompt: String(rawQ.aiImagePrompt || "").trim(),
-            needsImage: Boolean(rawQ.needsImage || rawQ.aiImagePrompt),
+            needsImage: Boolean(rawQ.needsImage || rawQ.aiImagePrompt || meta.hasImage),
             imageUrl: meta.keepOriginalImgUrl || "",
-            imageCloudinaryUrl: meta.keepOriginalImgUrl || ""
+            imageCloudinaryUrl: meta.keepOriginalImgUrl || "",
+            imageKey: `img_q_${qId}`
         };
         if (q.imageUrl) {
             q.imageLockId = `qlock_ai_${Date.now().toString(36)}_${Math.floor(Math.random() * 9999)}`;
@@ -1598,7 +1858,7 @@
     }
 
     // =========================================================================
-    // 8. TAB 3: ĐỀ TƯƠNG TỰ ĐỀ MẪU (LỌC CHẶT ĐÚNG DẠNG + GIỮ ĐÚNG THỨ TỰ CÂU)
+    // 8. TAB 3: ĐỀ TƯƠNG TỰ ĐỀ MẪU (LỌC CHẶT ĐÚNG DẠNG + TỰ ĐỘNG CẮT ẢNH + GIỮ THỨ TỰ)
     // =========================================================================
     function stripHtmlAndCommentForClassify(raw) {
         return String(raw || "")
@@ -1709,7 +1969,6 @@
             }
         }
 
-        // Lọc cứng loại trừ sai thể loại toán học
         const strictPool = pool.filter(q => {
             const cTraits = classifyMathTraits(`${q.folderName || ""} ${q.question || ""}`, q.question || "");
             const cHasImg = checkBankCandidateHasImage(q);
@@ -1805,7 +2064,8 @@
                 "- Đọc thật kỹ cả dòng tiêu đề dạng toán (VD: 'Câu 6. Bất phương trình mũ(NB-T)', 'Câu 4. Phương trình lôgarit(NB-T)', 'Câu 5. Nhận dạng đồ thị hàm số mũ hoặc logarit(TH-T)') lẫn đề bài cụ thể bên dưới nếu có.",
                 "- Ghi rõ 'mathForm' chuẩn xác (VD: 'Bất phương trình mũ', 'Phương trình lôgarit', 'Tìm tập xác định hàm số lôgarit', 'Quy tắc tính logarit', 'Tính chất lũy thừa', 'Nhận dạng đồ thị hàm số mũ hoặc logarit', 'Góc giữa 2 đường thẳng', 'Đường thẳng vuông góc mặt phẳng', 'Góc giữa đường thẳng và mặt phẳng').",
                 "- Nhận diện mức độ chuẩn từ ký hiệu: (NB)/(NB-T) -> 'nb', (TH)/(TH-T) -> 'th', (VD)/(VD-T) -> 'vdt', (VDC) -> 'vdc'.",
-                "- Đặt 'hasImage': true nếu câu mẫu có hình vẽ đính kèm HOẶC mô tả yêu cầu nhận dạng đồ thị, bảng biến thiên, tham khảo hình vẽ.",
+                "- Đặt 'hasImage': true nếu câu mẫu có hình vẽ/ảnh đính kèm, có [ẢNH_WORD_X], hoặc mô tả yêu cầu nhận dạng đồ thị, bảng biến thiên, tham khảo hình vẽ. Ghi rõ 'pageNum' (số trang 1, 2, 3...) nếu là file PDF và 'wordMediaIndex' (số nguyên X từ [ẢNH_WORD_X]) nếu là file Word.",
+                "- Trường 'sampleText' phải trích NGUYÊN VĂN nội dung câu mẫu từ file/mô tả để hệ thống tự đối chiếu cắt đúng hình vẽ từ PDF nếu cần.",
                 `YÊU CẦU GIÁO VIÊN:\n${promptBase}\n${extraReq ? "MÔ TẢ / YÊU CẦU THÊM:\n" + extraReq : ""}`,
                 `DANH SÁCH THƯ MỤC NGÂN HÀNG:\n${treeTxt}`,
                 "Trả về ĐÚNG 1 JSON:",
@@ -1817,12 +2077,13 @@
       "stt": 1,
       "part": 1,
       "level": "nb | th | vdt | vdc",
+      "pageNum": 1,
       "matchedFolderId": "node_...",
       "mathForm": "Tên chính xác dạng toán cốt lõi",
       "topicKeywords": "Từ khóa dạng toán ngắn gọn",
       "hasImage": false,
       "wordMediaIndex": null,
-      "sampleText": "Đề bài câu mẫu và/hoặc dòng mô tả chi tiết dạng câu cần sinh",
+      "sampleText": "Nguyên văn đề bài câu mẫu và/hoặc dòng mô tả chi tiết dạng câu cần sinh",
       "sampleAnswer": "Đáp án câu mẫu nếu có"
     }
   ]
@@ -1873,7 +2134,7 @@
                     let imgInstruction = "";
                     if (item.hasImage) {
                         imgInstruction = (imgStrat === "keep_original")
-                            ? `CÂU NÀY CÓ HÌNH VẼ GỐC: Nếu tự sáng tác, hãy GIỮ NGUYÊN ý nghĩa/cấu trúc hình vẽ gốc (chỉ thay đổi số liệu hoặc câu hỏi xoay quanh đúng hình vẽ cũ sao cho hợp lý toán học, không làm sai hình cũ).`
+                            ? `CÂU NÀY CÓ HÌNH VẼ GỐC: Nếu tự sáng tác, hãy GIỮ NGUYÊN ý nghĩa/cấu trúc/tên đỉnh/số đo gắn trên hình vẽ gốc (chỉ thay đổi câu hỏi hoặc thông số không làm mâu thuẫn hình vẽ cũ), để hệ thống tự động cắt dán hình gốc vào.`
                             : `CÂU NÀY CẦN HÌNH VẼ MỚI: Nếu tự sáng tác, hãy ra đề tương tự VÀ bắt buộc viết trường "aiImagePrompt" mô tả thật chi tiết hình vẽ/đồ thị/hệ tọa độ/bảng biến thiên để giáo viên copy sang Gemini vẽ ảnh rồi dán vào.`;
                     }
 
@@ -1955,21 +2216,21 @@
                             aiQuestion: null
                         };
                     } else {
-                        let keepImgUrl = "";
-                        if (item.hasImage && imgStrat === "keep_original" && item.wordMediaIndex) {
-                            const m = aiGenState.tab3DocxMediaList.find(x => x.index === Number(item.wordMediaIndex));
-                            if (m && m.dataUrl) keepImgUrl = m.dataUrl;
-                        }
+                        const matchedFolderNode = (item.matchedFolderId && typeof findNodeInTree === "function" && typeof qbankState !== "undefined")
+                            ? findNodeInTree(qbankState.currentTree, item.matchedFolderId)
+                            : null;
                         const normAi = normalizeAiGeneratedQuestion(matchedRes, item.part || 1, item.level || "th", {
                             folderId: item.matchedFolderId || "",
+                            folderName: (matchedFolderNode && matchedFolderNode.name) || "",
+                            hasImage: Boolean(item.hasImage),
                             variantOf: `Câu ${globalIdx + 1} đề mẫu`,
-                            changeSummary: matchedRes.changeSummary || (item.hasImage && imgStrat === "keep_original" ? "Thay số theo hình gốc (⚠️ Kiểm tra khớp hình)" : `AI Sáng tác đúng dạng: ${item.mathForm || "đề mẫu"}`),
-                            keepOriginalImgUrl: keepImgUrl
+                            changeSummary: matchedRes.changeSummary || (item.hasImage && imgStrat === "keep_original" ? "Thay số giữ hình gốc đề mẫu" : `AI Sáng tác đúng dạng: ${item.mathForm || "đề mẫu"}`)
                         });
                         if (item.hasImage && imgStrat === "new_image_desc" && !normAi.aiImagePrompt) {
                             normAi.aiImagePrompt = `Vẽ hình minh họa cho bài toán: ${normAi.question}`;
                         }
                         if (item.hasImage && imgStrat === "keep_original") {
+                            normAi.aiImagePrompt = "";
                             normAi.aiKeepOriginalWarning = true;
                         }
                         results[globalIdx] = {
@@ -1982,7 +2243,8 @@
                             matchedFolderId: item.matchedFolderId || "",
                             sourceType: "ai",
                             bankQId: "",
-                            aiQuestion: normAi
+                            aiQuestion: normAi,
+                            _origItem: item
                         };
                     }
                 });
@@ -1998,6 +2260,62 @@
                 }
             }));
 
+            // =================================================================
+            // BƯỚC BỔ SUNG: TỰ ĐỘNG CẮT & UPLOAD HÌNH GỐC (CLOUDINARY + DRIVE GAS)
+            // CHO TẤT CẢ CÂU AI GIỮ HÌNH CŨ (keep_original)
+            // =================================================================
+            if (imgStrat === "keep_original" && aiGenState.tab3File) {
+                const keepOrigImgItems = results
+                    .map((r, gIdx) => ({ r, gIdx }))
+                    .filter(x => x.r && x.r.sourceType === "ai" && x.r.aiQuestion && x.r._origItem && x.r._origItem.hasImage);
+
+                if (keepOrigImgItems.length > 0) {
+                    const sampleFile = aiGenState.tab3File;
+                    const fileMapByGlobalIdx = new Map();
+
+                    if (/\.pdf$/i.test(sampleFile.name)) {
+                        const pdfCropTargets = keepOrigImgItems.map(x => ({ globalIdx: x.gIdx, item: x.r._origItem }));
+                        const croppedMap = await extractPdfCropsForTab3Items(sampleFile, pdfCropTargets, (s) => {
+                            if (stEl) stEl.textContent = s;
+                        });
+                        croppedMap.forEach((fObj, gIdx) => fileMapByGlobalIdx.set(gIdx, fObj));
+                    } else if (/\.docx$/i.test(sampleFile.name) && aiGenState.tab3DocxMediaList.length > 0) {
+                        keepOrigImgItems.forEach(({ r, gIdx }) => {
+                            const it = r._origItem;
+                            let wIdx = Number(it.wordMediaIndex) || 0;
+                            if (!wIdx) {
+                                const m1 = String(it.sampleText || "").match(/\[ẢNH_WORD_(\d+)\]/i);
+                                if (m1) wIdx = Number(m1[1]);
+                            }
+                            const mediaObj = wIdx
+                                ? aiGenState.tab3DocxMediaList.find(m => m.index === wIdx)
+                                : null;
+                            if (mediaObj && mediaObj.base64) {
+                                fileMapByGlobalIdx.set(gIdx, base64ToFileObj(mediaObj.base64, mediaObj.mime, mediaObj.filename || `word_img_q${gIdx + 1}.png`));
+                            }
+                        });
+                    }
+
+                    if (fileMapByGlobalIdx.size > 0) {
+                        const uploadTargets = keepOrigImgItems.filter(x => fileMapByGlobalIdx.has(x.gIdx));
+                        for (let uIdx = 0; uIdx < uploadTargets.length; uIdx++) {
+                            const { r, gIdx } = uploadTargets[uIdx];
+                            const fObj = fileMapByGlobalIdx.get(gIdx);
+                            const aq = r.aiQuestion;
+                            const ctxName = aq.suggestedFolderName || (parsed1 && parsed1.examTitle) || "AI_Sang_Tac_Tuong_Tu";
+                            if (stEl) stEl.textContent = `☁️ Đang tự động lưu ảnh gốc câu #${gIdx + 1} lên Cloudinary & Google Drive (${uIdx + 1}/${uploadTargets.length})...`;
+                            try {
+                                await uploadSampleImageFileDualToCloudAndDrive(fObj, aq, ctxName);
+                            } catch (upErr) {
+                                console.warn("Upload auto-cropped image failed:", upErr);
+                            }
+                        }
+                    }
+                }
+            }
+
+            results.forEach(r => { if (r) delete r._origItem; });
+
             aiGenState.tab3Results = results.filter(Boolean);
             aiGenState.tab3Meta = {
                 examTitle: parsed1.examTitle || "Đề tương tự đề mẫu",
@@ -2005,8 +2323,9 @@
             };
             const bankCnt = aiGenState.tab3Results.filter(x => x.sourceType === "bank").length;
             const aiCnt = aiGenState.tab3Results.filter(x => x.sourceType === "ai").length;
+            const autoImgCnt = aiGenState.tab3Results.filter(x => x.sourceType === "ai" && x.aiQuestion && x.aiQuestion.imageUrl).length;
             if (stEl) {
-                stEl.innerHTML = `<span style="color:#15803d;">✅ Hoàn tất ${aiGenState.tab3Results.length} câu (giữ nguyên thứ tự 1→${aiGenState.tab3Results.length}): 🟢 <b>${bankCnt}</b> câu Ngân hàng • 🟠 <b>${aiCnt}</b> câu AI Sáng tác tương tự!</span>`;
+                stEl.innerHTML = `<span style="color:#15803d;">✅ Hoàn tất ${aiGenState.tab3Results.length} câu (giữ thứ tự 1→${aiGenState.tab3Results.length}): 🟢 <b>${bankCnt}</b> Ngân hàng • 🟠 <b>${aiCnt}</b> AI${autoImgCnt > 0 ? ` • 🖼️ Đã tự cắt &amp; lưu Cloud/Drive <b>${autoImgCnt}</b> ảnh gốc` : ""}!</span>`;
             }
             renderTab3ResultsList();
         } catch (err) {
@@ -2048,6 +2367,9 @@
 
             const aq = item.aiQuestion;
             if (!aq) return "";
+            const thumbHtml = aq.imageUrl
+                ? `<div style="margin-top:6px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;"><img src="${escA(aq.imageUrl)}" style="max-height:95px; border-radius:6px; border:1px solid #fdba74; background:#fff;" alt="Ảnh tự cắt"><span style="font-size:10.5px; font-weight:800; color:#15803d;">✅ Đã tự cắt hình gốc &amp; lưu Cloudinary/Drive</span></div>`
+                : "";
             return `
                 <div class="qb-ai-res-card is-ai">
                     <div class="qb-ai-res-head">
@@ -2059,7 +2381,8 @@
                         <button type="button" class="qb-autogen-mini-btn is-purple" onclick="regenerateTab3ItemWithAi(${idx}, this)" title="Nhờ AI sáng tác lại bộ số khác">✨ Sinh lại số khác</button>
                     </div>
                     <div class="qb-ai-res-body">${escH(aq.question)}</div>
-                    ${aq.aiImagePrompt ? `
+                    ${thumbHtml}
+                    ${(aq.aiImagePrompt && !aq.imageUrl) ? `
                         <div class="qb-ai-img-prompt-box">
                             <div><b>🎨 Mô tả vẽ hình (Copy sang Gemini tạo ảnh rồi Ctrl+V):</b> ${escH(aq.aiImagePrompt)}</div>
                             <button type="button" class="qb-autogen-mini-btn" onclick="copyAiImagePromptText('${safeJs(aq.aiImagePrompt)}')">📋 Copy mô tả</button>
@@ -2088,6 +2411,7 @@
         const oldTxt = btnEl ? btnEl.textContent : "";
         if (btnEl) { btnEl.disabled = true; btnEl.textContent = "⏳..."; }
         try {
+            const prevImgUrl = item.aiQuestion && item.aiQuestion.imageUrl ? item.aiQuestion.imageUrl : "";
             const topicInfo = [item.mathForm, item.sampleText, (item.aiQuestion && item.aiQuestion.question)].filter(Boolean).join(" | ");
             const pText = buildSingleAiQuestionSchemaPrompt(
                 1, item.part, item.level,
@@ -2107,7 +2431,8 @@
             item.bankQId = "";
             item.aiQuestion = normalizeAiGeneratedQuestion(arr[0], item.part, item.level, {
                 folderId: item.matchedFolderId || "",
-                variantOf: item.sampleTitle
+                variantOf: item.sampleTitle,
+                keepOriginalImgUrl: prevImgUrl
             });
             renderTab3ResultsList();
         } catch (err) {
@@ -2143,17 +2468,19 @@
     }
 
     // =========================================================================
-    // 9. ĐẨY KẾT QUẢ SANG WORKSPACE (GIỮ NGUYÊN THỨ TỰ TAB 3) & THAO TÁC TRÊN THẺ
+    // 9. ĐẨY KẾT QUẢ SANG WORKSPACE & MODAL "➕ LƯU VÀO KHO GỐC" ĐẦY ĐỦ CÂY THƯ MỤC
     // =========================================================================
     function pushGeneratedResultToQbankWorkspace({ bankIds = [], aiQuestions = [], orderedIds = null, examTitle = "", grade = "Lop_11" }) {
         if (typeof qbankState === "undefined") return;
+        if (!qbankState.imagesMap || typeof qbankState.imagesMap !== "object") qbankState.imagesMap = {};
 
         const cleanAi = (aiQuestions || []).map(aq => {
-            const copy = { ...aq };
-            if (copy.imageUrl && /^data:/i.test(copy.imageUrl)) {
-                copy._tempDataUrl = copy.imageUrl;
+            if (aq && aq.imageUrl && /^data:/i.test(aq.imageUrl)) {
+                aq._tempDataUrl = aq.imageUrl;
+            } else if (aq && aq.imageUrl && aq.imageKey) {
+                qbankState.imagesMap[aq.imageKey] = aq.imageUrl;
             }
-            return copy;
+            return aq;
         });
 
         qbankState.aiDraftQuestions = cleanAi;
@@ -2223,6 +2550,7 @@
 
         if (typeof showQbankToast === "function") showQbankToast("⏳ AI đang sáng tác lại bộ số khác...", "info");
         try {
+            const prevImgUrl = target.imageUrl || "";
             const pText = buildSingleAiQuestionSchemaPrompt(
                 1, target.part || 1, target.level || "th",
                 target.question || "Bài toán tương tự",
@@ -2241,8 +2569,16 @@
             const fresh = normalizeAiGeneratedQuestion(arr[0], target.part || 1, target.level || "th", {
                 folderId: target.suggestedFolderId || "",
                 folderName: target.suggestedFolderName || "",
-                variantOf: target.aiVariantOf || ""
+                variantOf: target.aiVariantOf || "",
+                keepOriginalImgUrl: prevImgUrl
             });
+            if (prevImgUrl) {
+                fresh.imageKey = target.imageKey || fresh.imageKey;
+                fresh.imageLockId = target.imageLockId || fresh.imageLockId;
+                ["imageCloudinaryUrl", "imageImgbbUrl", "imageBackupUrl", "imageDriveFileId", "imageDriveUrl", "imageDriveFolderUrl", "imageDrivePath", "imageDriveFilename", "imageSources"].forEach(k => {
+                    if (target[k] !== undefined) fresh[k] = target[k];
+                });
+            }
             Object.assign(target, fresh, { id: target.id });
 
             if (typeof renderQbankQuestions === "function") renderQbankQuestions({ folderNavOnly: true });
@@ -2257,44 +2593,154 @@
         if (event) { event.preventDefault(); event.stopPropagation(); }
         if (typeof qbankState === "undefined") return;
         const aiList = Array.isArray(qbankState.aiDraftQuestions) ? qbankState.aiDraftQuestions : [];
+        const target = aiList.find(x => x && String(x.id) === String(qId));
+        if (!target) return;
+
+        const existingModal = document.getElementById("ai-save-to-bank-modal");
+        if (existingModal) existingModal.remove();
+
+        const options = [];
+        function traverse(nodes, path) {
+            (nodes || []).forEach(n => {
+                const p = path ? `${path} > ${n.name}` : n.name;
+                if (!n.children || n.children.length === 0) options.push({ id: n.id, name: n.name, path: p });
+                else traverse(n.children, p);
+            });
+        }
+        traverse(qbankState.currentTree, "");
+        if (options.length === 0) return alert("⚠️ Chưa có thư mục bài học nào trong cây thư mục để lưu!");
+
+        const defFolderId = (target.suggestedFolderId && options.some(o => String(o.id) === String(target.suggestedFolderId)))
+            ? String(target.suggestedFolderId)
+            : String(options[0].id);
+        const currentPart = (typeof getQbankQuestionPart === "function") ? getQbankQuestionPart(target) : (parseInt(target.part, 10) || 1);
+        const currentLevel = (typeof normalizeQbankLevel === "function") ? normalizeQbankLevel(target.level) : (target.level || "th");
+
+        const selectHtml = `
+            <div style="margin-bottom:12px;">
+                <label style="font-size:12px; font-weight:800; color:#475569; display:block; margin-bottom:4px;">1. Chọn thư mục lưu trữ:</label>
+                <select id="ai-save-bank-folder" style="width:100%; padding:8px 10px; border-radius:8px; border:1.5px solid #cbd5e1; font-weight:700;">
+                    ${options.map(o => `<option value="${escA(o.id)}" ${String(o.id) === defFolderId ? "selected" : ""}>${escH(o.path)}</option>`).join("")}
+                </select>
+            </div>
+            <div style="margin-bottom:12px;">
+                <label style="font-size:12px; font-weight:800; color:#475569; display:block; margin-bottom:4px;">2. Chọn Phần thi:</label>
+                <select id="ai-save-bank-part" style="width:100%; padding:8px 10px; border-radius:8px; border:1.5px solid #cbd5e1; font-weight:700;">
+                    <option value="1" ${currentPart === 1 ? "selected" : ""}>Phần I: Trắc nghiệm 4 lựa chọn</option>
+                    <option value="2" ${currentPart === 2 ? "selected" : ""}>Phần II: Trắc nghiệm Đúng/Sai</option>
+                    <option value="3" ${currentPart === 3 ? "selected" : ""}>Phần III: Trả lời ngắn</option>
+                    <option value="4" ${currentPart === 4 ? "selected" : ""}>Phần IV: Tự luận ngắn</option>
+                </select>
+            </div>
+            <div style="margin-bottom:12px;">
+                <label style="font-size:12px; font-weight:800; color:#475569; display:block; margin-bottom:4px;">3. Chọn Mức độ:</label>
+                <select id="ai-save-bank-level" style="width:100%; padding:8px 10px; border-radius:8px; border:1.5px solid #cbd5e1; font-weight:700;">
+                    <option value="nb" ${currentLevel === "nb" ? "selected" : ""}>Nhận biết (NB)</option>
+                    <option value="th" ${currentLevel === "th" ? "selected" : ""}>Thông hiểu (TH)</option>
+                    <option value="vdt" ${currentLevel === "vdt" ? "selected" : ""}>Vận dụng (VD)</option>
+                    <option value="vdc" ${currentLevel === "vdc" ? "selected" : ""}>Vận dụng cao (VDC)</option>
+                </select>
+            </div>
+        `;
+
+        const div = document.createElement("div");
+        div.className = "qbank-modal-overlay";
+        div.id = "ai-save-to-bank-modal";
+        div.style.cssText = "display:flex; z-index:10000080;";
+        div.onclick = function(e) { if (e.target === div) div.remove(); };
+        div.innerHTML = `
+            <div class="qbank-modal-container" style="width:50vw; min-width:320px; max-width:540px; height:auto; padding:22px; overflow:visible; background:#fff;" onclick="event.stopPropagation()">
+                <h3 style="margin-top:0; color:#15803d; font-weight:900; font-size:16.5px; border-bottom:1.5px solid #e2e8f0; padding-bottom:8px; margin-bottom:14px;">
+                    ➕ LƯU CÂU AI SÁNG TÁC VÀO NGÂN HÀNG GỐC
+                </h3>
+                ${selectHtml}
+                <div style="display:flex; gap:10px; margin-top:16px;">
+                    <button type="button" onclick="document.getElementById('ai-save-to-bank-modal').remove()" style="flex:1; padding:10px; border-radius:8px; border:1.5px solid #cbd5e1; background:#f8fafc; cursor:pointer; font-weight:800;">✕ Hủy</button>
+                    <button type="button" onclick="executeSaveAiDraftToOriginalBank('${safeJs(qId)}')" style="flex:1.6; padding:10px; border-radius:8px; border:none; background:linear-gradient(135deg, #16a34a, #059669); color:#fff; cursor:pointer; font-weight:900;">🚀 Xác nhận lưu vào Kho gốc</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(div);
+    }
+
+    function executeSaveAiDraftToOriginalBank(qId) {
+        if (typeof qbankState === "undefined") return;
+        const aiList = Array.isArray(qbankState.aiDraftQuestions) ? qbankState.aiDraftQuestions : [];
         const idx = aiList.findIndex(x => x && String(x.id) === String(qId));
         if (idx === -1) return;
 
+        const fSel = document.getElementById("ai-save-bank-folder");
+        const pSel = document.getElementById("ai-save-bank-part");
+        const lSel = document.getElementById("ai-save-bank-level");
+        if (!fSel || !pSel || !lSel) return;
+
+        const chosenFolderId = fSel.value;
+        const chosenNode = (typeof findNodeInTree === "function") ? findNodeInTree(qbankState.currentTree, chosenFolderId) : null;
+        if (!chosenNode) return alert("⚠️ Thư mục không hợp lệ!");
+
+        const chosenPart = parseInt(pSel.value, 10) || 1;
+        const chosenLevel = (typeof normalizeQbankLevel === "function") ? normalizeQbankLevel(lSel.value) : (lSel.value || "th");
+
         const target = aiList[idx];
-        const leaves = [];
-        function walk(nodes, path) {
-            (nodes || []).forEach(n => {
-                const p = path ? `${path} > ${n.name}` : n.name;
-                if (!n.children || n.children.length === 0) leaves.push({ id: n.id, name: n.name, path: p });
-                else walk(n.children, p);
-            });
-        }
-        walk(qbankState.currentTree, "");
-        if (!leaves.length) return alert("⚠️ Chưa có thư mục bài học nào trong cây thư mục!");
-
-        const defFolder = leaves.find(l => l.id === target.suggestedFolderId) || leaves[0];
-        const folderPrompt = prompt(
-            `➕ Lưu câu AI vào Ngân hàng câu hỏi gốc.\nNhập số thứ tự thư mục muốn lưu vào:\n` +
-            leaves.slice(0, 20).map((l, i) => `${i + 1}. ${l.path}`).join("\n"),
-            String(Math.max(1, leaves.indexOf(defFolder) + 1))
-        );
-        if (!folderPrompt) return;
-        const pickIdx = parseInt(folderPrompt, 10) - 1;
-        const chosenFolder = leaves[pickIdx] || defFolder;
-
         if (typeof pushQbankUndoState === "function") pushQbankUndoState("Lưu câu AI vào Kho gốc");
 
         const newId = `qb_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
         const promoted = JSON.parse(JSON.stringify(target));
         promoted.id = newId;
-        promoted.folderId = chosenFolder.id;
-        promoted.folderName = chosenFolder.name;
+        promoted.folderId = chosenNode.id;
+        promoted.folderName = chosenNode.name;
+        promoted.part = chosenPart;
+        promoted.isPart4 = (chosenPart === 4);
+        promoted.level = chosenLevel;
         promoted.assignedAt = Date.now();
         promoted.origIndex = (qbankState.rawQuestions || []).length + 1;
+
+        if (chosenPart === 1) {
+            promoted.type = "multiple_choice";
+            if (!Array.isArray(promoted.options) || promoted.options.length === 0) promoted.options = ["A", "B", "C", "D"];
+            if (promoted.correct === undefined || promoted.correct === null) promoted.correct = 0;
+        } else if (chosenPart === 2) {
+            promoted.type = "true_false";
+            if (!Array.isArray(promoted.statements) || promoted.statements.length === 0) {
+                promoted.statements = [{ id: "a", statement: "", correct: true }, { id: "b", statement: "", correct: false }, { id: "c", statement: "", correct: true }, { id: "d", statement: "", correct: false }];
+            }
+        } else {
+            promoted.type = chosenPart === 4 ? "essay" : "short_answer";
+            if (promoted.correctAnswer === undefined || promoted.correctAnswer === null) promoted.correctAnswer = "0";
+        }
+
+        // Xóa toàn bộ nhãn AI & gợi ý vẽ hình khi đưa vào Ngân hàng câu hỏi gốc
         delete promoted.isAiGenerated;
         delete promoted.aiModeLabel;
+        delete promoted.aiVariantOf;
+        delete promoted.changeSummary;
+        delete promoted.suggestedFolderId;
+        delete promoted.suggestedFolderName;
+        delete promoted.aiImagePrompt;
+        delete promoted.aiKeepOriginalWarning;
         delete promoted._tempDataUrl;
-        if (promoted.imageUrl && /^data:/i.test(promoted.imageUrl)) promoted.imageUrl = "";
+        delete promoted.needsImageDismissed;
+
+        if (promoted.imageUrl && !/^data:/i.test(promoted.imageUrl)) {
+            const newImgKey = `img_q_${newId}`;
+            promoted.imageKey = newImgKey;
+            promoted.needsImage = true;
+            if (!qbankState.imagesMap) qbankState.imagesMap = {};
+            qbankState.imagesMap[newImgKey] = promoted.imageUrl;
+            if (window.QImgHelper && typeof window.QImgHelper.syncQuestionSourcesFields === "function") {
+                window.QImgHelper.syncQuestionSourcesFields(promoted, qbankState.imagesMap);
+            }
+            const isBackedUp = (typeof window.isQuestionImageBackedUpOnDrive === "function")
+                ? window.isQuestionImageBackedUpOnDrive(promoted)
+                : Boolean(promoted.imageDriveFileId || promoted.imageBackupUrl);
+            if (!isBackedUp && typeof backupSingleQbankImageToDrive === "function") {
+                setTimeout(() => backupSingleQbankImageToDrive(newId), 200);
+            }
+        } else {
+            promoted.imageUrl = "";
+            promoted.imageKey = `img_q_${newId}`;
+            promoted.needsImage = false;
+        }
 
         aiList.splice(idx, 1);
         qbankState.selectedQuestionIds.delete(String(qId));
@@ -2306,13 +2752,17 @@
             if (ordIdx !== -1) qbankState.customOrderIds[ordIdx] = newId;
         }
 
+        const modal = document.getElementById("ai-save-to-bank-modal");
+        if (modal) modal.remove();
+
         if (typeof recomputeAllMatrixIds === "function") recomputeAllMatrixIds();
         if (typeof saveQbankDraftState === "function") saveQbankDraftState(false);
         if (typeof updateQbankBuilderStats === "function") updateQbankBuilderStats();
         if (typeof renderQbankTree === "function") renderQbankTree();
         if (typeof renderQbankQuestions === "function") renderQbankQuestions({ skipRecompute: true });
+        if (typeof updateQbankMatrixStats === "function") updateQbankMatrixStats();
         if (typeof refreshQbankExamPreviewModalIfOpen === "function") refreshQbankExamPreviewModalIfOpen();
-        if (typeof showQbankToast === "function") showQbankToast(`✅ Đã lưu câu hỏi vào thư mục "${chosenFolder.name}"!`, "success");
+        if (typeof showQbankToast === "function") showQbankToast(`✅ Đã lưu câu hỏi vào thư mục "${chosenNode.name}" (${promoted.matrixId || "Kho gốc"})!`, "success");
     }
 
     window.QbankAutoGenAi = {
@@ -2352,4 +2802,5 @@
     window.copyAiImagePromptText = copyAiImagePromptText;
     window.regenerateSingleAiDraftQuestion = regenerateSingleAiDraftQuestion;
     window.saveAiDraftQuestionToOriginalBank = saveAiDraftQuestionToOriginalBank;
+    window.executeSaveAiDraftToOriginalBank = executeSaveAiDraftToOriginalBank;
 })();
