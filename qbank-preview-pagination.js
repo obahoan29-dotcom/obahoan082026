@@ -4,6 +4,7 @@
 // 1. THANH CHẠY NGANG LOAD TRANG THÔNG MINH
 // 2. PHÂN TRANG TÙY CHỈNH SỐ CÂU / TRANG Ở DÒNG CUỐI CỘT GIỮA (STICKY MOBILE)
 // 3. NÚT "👁️ Xem thử đề" Ở CỘT 3 XÒE RA 2 TÙY CHỌN (CỘT 3 INLINE / MODAL RIÊNG)
+//    + GIỮ NGUYÊN THỨ TỰ customOrderIds KHI XUẤT TỪ TAB 3 (ĐỀ MẪU)
 //    + ĐẦY ĐỦ 100% NÚT NHƯ NGÂN HÀNG CÂU HỎI + BÔI MÀU KHÁC BIỆT CHO CÂU (AI Sáng tác tương tự)
 // =========================================================
 
@@ -473,10 +474,17 @@
             : ((qbankState.editingSavedExam && Array.isArray(qbankState.editingSavedExam.orphanQuestions)) ? qbankState.editingSavedExam.orphanQuestions : []);
         const pickedRaw = [...pickedBank, ...aiPicked, ...orphans];
 
+        const customList = Array.isArray(qbankState.customOrderIds) ? qbankState.customOrderIds : null;
+        const customMap = (customList && customList.length > 0) ? new Map(customList.map((id, i) => [String(id), i])) : null;
         const { orderMap } = (typeof buildTreeOrderMap === "function") ? buildTreeOrderMap() : { orderMap: {} };
         const levelOrder = { nb: 1, th: 2, vdt: 3, vdc: 4 };
 
         return [...pickedRaw].sort((a, b) => {
+            if (customMap) {
+                const idxA = customMap.has(String(a.id)) ? customMap.get(String(a.id)) : 999999;
+                const idxB = customMap.has(String(b.id)) ? customMap.get(String(b.id)) : 999999;
+                if (idxA !== idxB) return idxA - idxB;
+            }
             const pA = getQbankQuestionPart(a), pB = getQbankQuestionPart(b);
             if (pA !== pB) return pA - pB;
             const fidA = a.folderId || a.suggestedFolderId || "", fidB = b.folderId || b.suggestedFolderId || "";
