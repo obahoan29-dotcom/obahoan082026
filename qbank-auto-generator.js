@@ -1097,6 +1097,7 @@
         }
 
         qbankState.aiDraftQuestions = [];
+        qbankState.customOrderIds = null;
         qbankState.selectedQuestionIds = new Set(pickedQuestions.map(q => String(q.id)));
 
         const agTitleInp = document.getElementById("qb-ag-exam-title");
