@@ -20,6 +20,21 @@
     <!-- CSS NGÂN HÀNG ĐỀ & BIÊN SOẠN MA TRẬN 3 CỘT -->
     <link rel="stylesheet" href="ngan-hang-de.css">
 
+    <!-- ÁP DỤNG NGAY MÀU GIAO DIỆN ĐÃ CACHE TRƯỚC KHI VẼ BODY (0ms, KHÔNG CHỚP NHÁY) -->
+    <script>
+        (function () {
+            try {
+                var raw = localStorage.getItem("cached_site_appearance_config");
+                if (raw) {
+                    var cfg = JSON.parse(raw);
+                    if (cfg && cfg.theme) {
+                        document.documentElement.setAttribute("data-site-theme", String(cfg.theme));
+                    }
+                }
+            } catch (e) {}
+        })();
+    </script>
+
     <style>
         .btn-upload-json-backup {
             background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
@@ -382,10 +397,10 @@
 <div class="container" id="app">
     <div class="top-banner-box">
         <div class="top-banner-img-wrap">
-            <img id="top-banner-img" class="top-banner-img" src="" alt="Banner Top">
+            <img id="top-banner-img" class="top-banner-img" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Banner Top">
             <div class="banner-overlay"></div>
         </div>
-        <img id="web-avatar-img" class="banner-avatar" src="" alt="Avatar Web">
+        <img id="web-avatar-img" class="banner-avatar" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Avatar Web">
         <div class="banner-title">Kho đề thi & tài liệu trực tuyến (main)</div>
         <div class="banner-rocket">🚀</div>
         <div class="banner-watermark">Obahoan</div>
@@ -443,6 +458,8 @@
                 <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; gap: 6px; flex-wrap: wrap;">
                     <div class="admin-popover-title" style="margin-bottom: 0;">🚀 Bảng Điều Khiển Quản Trị</div>
                     <div style="display: flex; gap: 5px; align-items: center; flex-wrap: wrap;">
+                        <button type="button" class="btn-admin-header-tool" id="btn-admin-appearance-banner" onclick="lazyOpenAppearanceModal('banner', event)" style="background: linear-gradient(135deg, #ec4899 0%, #be185d 100%); box-shadow: 0 2px 6px rgba(236, 72, 153, 0.35);" title="Đổi ảnh nền Top Banner (1200x220) & Avatar góc trên (256x256) đồng bộ cho toàn bộ học sinh">🖼️ Ảnh Top Banner</button>
+                        <button type="button" class="btn-admin-header-tool" id="btn-admin-appearance-theme" onclick="lazyOpenAppearanceModal('theme', event)" style="background: linear-gradient(135deg, #10b981 0%, #0d9488 100%); box-shadow: 0 2px 6px rgba(16, 185, 129, 0.35);" title="Chọn 5 bộ màu giao diện Sáng / Tối / Sặc sỡ đồng bộ cho toàn bộ học sinh">🎨 Màu giao diện</button>
                         <button type="button" class="btn-admin-header-tool" id="btn-admin-student-accounts" onclick="openStudentAccountsManagerModal(event)" style="background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%); box-shadow: 0 2px 6px rgba(139, 92, 246, 0.35);" title="Quản lý tài khoản & mật khẩu học sinh các lớp">👥 Tài khoản học sinh</button>
                         <button type="button" class="btn-admin-header-tool" onclick="changeAdminPassword(event)" style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); box-shadow: 0 2px 6px rgba(245, 158, 11, 0.32);">🔑 Đổi MK</button>
                         <a href="./admin-files.html" target="_blank" class="btn-open-file-explorer" title="Mở trang quản lý tệp và cấu trúc thư mục Supabase như Windows Explorer">
@@ -662,7 +679,7 @@
 
     <!-- BANNER DƯỚI -->
     <div class="bottom-banner-box">
-        <img id="bottom-banner-img" class="bottom-banner-img" src="" alt="Banner Bottom">
+        <img id="bottom-banner-img" class="bottom-banner-img" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Banner Bottom">
     </div>
 
     <footer>Copyright &copy; 2026 Phạm Công Hoan</footer>
@@ -1776,6 +1793,57 @@
                     btn.textContent = "🎲 Sinh đề tự động";
                 }
                 alert("⚠️ " + (err && err.message ? err.message : "Chưa có file qbank-auto-generator.js cùng thư mục index.html!"));
+            });
+        };
+    })();
+</script>
+
+<!-- NẠP LƯỜI MODULE ĐỔI BANNER / AVATAR & 5 MÀU GIAO DIỆN (0 BYTE KHI HỌC SINH TRUY CẬP) -->
+<script>
+    (function () {
+        var _appearanceLoadingPromise = null;
+        window.lazyOpenAppearanceModal = function (initialTab, event) {
+            if (event) {
+                if (event.preventDefault) event.preventDefault();
+                if (event.stopPropagation) event.stopPropagation();
+            }
+            if (typeof window.openSiteAppearanceModal === "function") {
+                return window.openSiteAppearanceModal(initialTab || "banner");
+            }
+            var btnBanner = document.getElementById("btn-admin-appearance-banner");
+            var btnTheme = document.getElementById("btn-admin-appearance-theme");
+            var activeBtn = (initialTab === "theme") ? btnTheme : btnBanner;
+            var oldText = activeBtn ? activeBtn.textContent : "";
+            if (activeBtn) {
+                activeBtn.disabled = true;
+                activeBtn.textContent = "⏳ Đang mở...";
+            }
+            if (!_appearanceLoadingPromise) {
+                _appearanceLoadingPromise = new Promise(function (resolve, reject) {
+                    var sc = document.createElement("script");
+                    sc.src = "portal-appearance-theme.js";
+                    sc.onload = resolve;
+                    sc.onerror = function () {
+                        _appearanceLoadingPromise = null;
+                        reject(new Error("Không tải được file portal-appearance-theme.js"));
+                    };
+                    document.head.appendChild(sc);
+                });
+            }
+            _appearanceLoadingPromise.then(function () {
+                if (activeBtn) {
+                    activeBtn.disabled = false;
+                    activeBtn.textContent = oldText;
+                }
+                if (typeof window.openSiteAppearanceModal === "function") {
+                    window.openSiteAppearanceModal(initialTab || "banner");
+                }
+            }).catch(function (err) {
+                if (activeBtn) {
+                    activeBtn.disabled = false;
+                    activeBtn.textContent = oldText;
+                }
+                alert("⚠️ " + (err && err.message ? err.message : "Chưa có file portal-appearance-theme.js cùng thư mục index.html!"));
             });
         };
     })();
