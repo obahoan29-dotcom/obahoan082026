@@ -1,5 +1,5 @@
 // =========================================================
-// FILE: portal-ui-core.js (BẢN SUPABASE TỐI ƯU HIỂN THỊ TỨC THÌ 0s, CHỐNG NHẤP NHÁY & TIẾT KIỆM EGRESS)
+// FILE: portal-ui-core.js (BẢN SUPABASE TỐI ƯU HIỂN THỊ TỨC THÌ 0s, CHỐNG TREO ICON TAB, ĐỒNG BỘ BANNER/AVATAR/THEME)
 // =========================================================
 
 let activeDayThemCatId = null;
@@ -15,6 +15,172 @@ let currentTargetAvatarCatId = "nhac-nho";
 const categoryExpandedState = {};
 
 const PORTAL_LINKS_CACHE_TTL_MS = 5 * 60 * 1000; // 5 phút cache cho học sinh qua localStorage
+
+const SITE_APPEARANCE_CACHE_KEY = "cached_site_appearance_config";
+const SAFE_FALLBACK_BANNER_SVG = "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 220'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%230f172a'/%3E%3Cstop offset='50%25' stop-color='%231e3a8a'/%3E%3Cstop offset='100%25' stop-color='%230284c7'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='1200' height='220' fill='url(%23g)'/%3E%3Ccircle cx='980' cy='50' r='120' fill='rgba(255,255,255,0.06)'/%3E%3Ccircle cx='180' cy='180' r='90' fill='rgba(56,189,248,0.12)'/%3E%3C/svg%3E";
+const SAFE_FALLBACK_AVATAR_SVG = "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Cdefs%3E%3ClinearGradient id='av' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%230284c7'/%3E%3Cstop offset='100%25' stop-color='%237c3aed'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='120' height='120' rx='24' fill='url(%23av)'/%3E%3Ctext x='60' y='74' font-size='52' text-anchor='middle' fill='white' font-family='Arial, sans-serif' font-weight='bold'%3EO%3C/text%3E%3C/svg%3E";
+const VALID_SITE_THEMES = ["light", "dark", "vibrant", "mint", "sunset"];
+
+function getDefaultSiteAppearanceConfig() {
+    return {
+        bannerUrl: (typeof TOP_BANNER_URL !== "undefined" && TOP_BANNER_URL && !String(TOP_BANNER_URL).includes("catbox.moe"))
+            ? TOP_BANNER_URL
+            : "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=1200&q=80&auto=format&fit=crop",
+        bannerDriveFallbackUrl: "",
+        bannerOverlay: 38,
+        bannerPosition: "center center",
+        avatarUrl: (typeof WEB_AVATAR_URL !== "undefined" && WEB_AVATAR_URL && !String(WEB_AVATAR_URL).includes("catbox.moe"))
+            ? WEB_AVATAR_URL
+            : "https://images.unsplash.com/photo-1509062522246-3755977927d7?w=256&q=80&auto=format&fit=crop",
+        avatarDriveFallbackUrl: "",
+        theme: "light",
+        updatedAt: 0
+    };
+}
+
+function sanitizeImageUrlForPortal(url, defaultUrl) {
+    const raw = String(url || "").trim();
+    if (!raw || raw.includes("catbox.moe")) return defaultUrl;
+    return raw;
+}
+
+function getSavedSiteAppearanceConfig() {
+    const defaults = getDefaultSiteAppearanceConfig();
+    try {
+        const raw = safeLocal.getItem(SITE_APPEARANCE_CACHE_KEY);
+        if (!raw) return defaults;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object") return defaults;
+        const theme = VALID_SITE_THEMES.includes(parsed.theme) ? parsed.theme : "light";
+        const overlay = Math.max(0, Math.min(80, isNaN(parseInt(parsed.bannerOverlay, 10)) ? defaults.bannerOverlay : parseInt(parsed.bannerOverlay, 10)));
+        return {
+            bannerUrl: sanitizeImageUrlForPortal(parsed.bannerUrl, defaults.bannerUrl),
+            bannerDriveFallbackUrl: String(parsed.bannerDriveFallbackUrl || "").trim(),
+            bannerOverlay: overlay,
+            bannerPosition: String(parsed.bannerPosition || defaults.bannerPosition),
+            avatarUrl: sanitizeImageUrlForPortal(parsed.avatarUrl, defaults.avatarUrl),
+            avatarDriveFallbackUrl: String(parsed.avatarDriveFallbackUrl || "").trim(),
+            theme: theme,
+            updatedAt: Number(parsed.updatedAt) || 0
+        };
+    } catch (e) {
+        return defaults;
+    }
+}
+
+function attachSafeImageWithTimeout(imgEl, candidates, timeoutMs = 4500) {
+    if (!imgEl) return;
+    const queue = [];
+    (candidates || []).forEach(u => {
+        const s = String(u || "").trim();
+        if (s && !s.includes("catbox.moe") && !queue.includes(s)) queue.push(s);
+    });
+    if (queue.length === 0) return;
+
+    let idx = 0;
+    let timer = null;
+    const seqToken = (Number(imgEl.dataset.loadSeq || "0") + 1);
+    imgEl.dataset.loadSeq = String(seqToken);
+
+    const clearTimer = () => {
+        if (timer) {
+            clearTimeout(timer);
+            timer = null;
+        }
+    };
+
+    const tryNext = () => {
+        if (imgEl.dataset.loadSeq !== String(seqToken)) return;
+        clearTimer();
+        if (idx >= queue.length) return;
+        const nextUrl = queue[idx++];
+        const isLast = (idx >= queue.length);
+
+        if (!nextUrl.startsWith("data:")) {
+            timer = setTimeout(() => {
+                if (imgEl.dataset.loadSeq === String(seqToken) && !imgEl.complete) {
+                    tryNext();
+                }
+            }, timeoutMs);
+        }
+
+        imgEl.onload = function () {
+            clearTimer();
+        };
+        imgEl.onerror = function () {
+            clearTimer();
+            if (!isLast) tryNext();
+        };
+        if (imgEl.src !== nextUrl) {
+            imgEl.src = nextUrl;
+        } else if (imgEl.complete && imgEl.naturalWidth === 0 && !isLast) {
+            tryNext();
+        } else {
+            clearTimer();
+        }
+    };
+
+    tryNext();
+}
+
+function applySiteAppearanceConfig(rawCfg, persistCache = false) {
+    const defaults = getDefaultSiteAppearanceConfig();
+    const cfg = Object.assign({}, defaults, rawCfg || {});
+    cfg.theme = VALID_SITE_THEMES.includes(cfg.theme) ? cfg.theme : "light";
+    cfg.bannerOverlay = Math.max(0, Math.min(80, isNaN(parseInt(cfg.bannerOverlay, 10)) ? defaults.bannerOverlay : parseInt(cfg.bannerOverlay, 10)));
+    cfg.bannerUrl = sanitizeImageUrlForPortal(cfg.bannerUrl, defaults.bannerUrl);
+    cfg.avatarUrl = sanitizeImageUrlForPortal(cfg.avatarUrl, defaults.avatarUrl);
+    cfg.bannerPosition = cfg.bannerPosition || "center center";
+
+    // 1. Áp dụng theme màu toàn trang
+    try {
+        document.documentElement.setAttribute("data-site-theme", cfg.theme);
+    } catch (e) {}
+
+    // 2. Áp dụng Overlay & vị trí ảnh Top Banner
+    try {
+        const bottomAlpha = (cfg.bannerOverlay / 100).toFixed(2);
+        const topAlpha = (Math.max(0, cfg.bannerOverlay - 22) / 100).toFixed(2);
+        document.documentElement.style.setProperty(
+            "--banner-overlay-bg",
+            `linear-gradient(to bottom, rgba(15,23,42,${topAlpha}) 0%, rgba(15,23,42,${bottomAlpha}) 100%)`
+        );
+    } catch (e) {}
+
+    const topImg = document.getElementById("top-banner-img");
+    if (topImg) {
+        topImg.style.objectPosition = cfg.bannerPosition;
+        attachSafeImageWithTimeout(topImg, [
+            cfg.bannerUrl,
+            cfg.bannerDriveFallbackUrl,
+            defaults.bannerUrl,
+            SAFE_FALLBACK_BANNER_SVG
+        ], 4500);
+    }
+
+    const avatarImg = document.getElementById("web-avatar-img");
+    if (avatarImg) {
+        attachSafeImageWithTimeout(avatarImg, [
+            cfg.avatarUrl,
+            cfg.avatarDriveFallbackUrl,
+            defaults.avatarUrl,
+            SAFE_FALLBACK_AVATAR_SVG
+        ], 4500);
+    }
+
+    if (persistCache) {
+        try {
+            safeLocal.setItem(SITE_APPEARANCE_CACHE_KEY, JSON.stringify(cfg));
+        } catch (e) {}
+    }
+
+    window.__CURRENT_SITE_APPEARANCE = cfg;
+    return cfg;
+}
+
+window.getSavedSiteAppearanceConfig = getSavedSiteAppearanceConfig;
+window.applySiteAppearanceConfig = applySiteAppearanceConfig;
+window.getDefaultSiteAppearanceConfig = getDefaultSiteAppearanceConfig;
 
 const DEFAULT_PADLET_LINKS = [
     {
@@ -70,8 +236,21 @@ const DEFAULT_PADLET_LINKS = [
 document.addEventListener("DOMContentLoaded", async function() {
     initBannerAndAvatars();
     if (typeof initTableSettings === "function") initTableSettings();
-    if (typeof initAvatarGrid === "function") initAvatarGrid();
     if (typeof checkAdminSessionValidity === "function") checkAdminSessionValidity();
+
+    // Chỉ dựng 50 icon mẫu khi là Admin để tránh làm quay tít tab trình duyệt của học sinh
+    const isAdminAtBoot = (typeof isSafeAdminBypass === "function") ? isSafeAdminBypass() : Boolean(isAdminLoggedIn);
+    if (isAdminAtBoot && typeof initAvatarGrid === "function") {
+        initAvatarGrid(true);
+    }
+    const gearBtn = document.getElementById("gear-btn");
+    if (gearBtn) {
+        gearBtn.addEventListener("click", function () {
+            if (typeof initAvatarGrid === "function") {
+                initAvatarGrid(true);
+            }
+        });
+    }
 
     const padletCat = CHINH_KHOA_CATEGORIES.find(c => c.id === "tu-luan-padlet");
     if (padletCat) padletCat.links = [...DEFAULT_PADLET_LINKS];
@@ -87,21 +266,19 @@ document.addEventListener("DOMContentLoaded", async function() {
 });
 
 function initBannerAndAvatars() {
-    const topImg = document.getElementById("top-banner-img");
-    const avatarImg = document.getElementById("web-avatar-img");
-    const botImg = document.getElementById("bottom-banner-img");
+    const savedAppearance = getSavedSiteAppearanceConfig();
+    applySiteAppearanceConfig(savedAppearance, false);
 
-    if (topImg) {
-        topImg.src = TOP_BANNER_URL || "https://files.catbox.moe/cf5o9u.jpg";
-        topImg.onerror = function() { this.src = "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=1200"; };
-    }
-    if (avatarImg) {
-        avatarImg.src = WEB_AVATAR_URL || "https://images.unsplash.com/photo-1509062522246-3755977927d7?w=150";
-        avatarImg.onerror = function() { this.src = "https://cdn-icons-png.flaticon.com/512/3135/3135768.png"; };
-    }
+    const botImg = document.getElementById("bottom-banner-img");
     if (botImg) {
-        botImg.src = BOTTOM_BANNER_URL || "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=1000";
-        botImg.onerror = function() { this.src = "https://images.unsplash.com/photo-1497633762265-9d179a990aa6?w=1000"; };
+        const safeBot = (typeof BOTTOM_BANNER_URL !== "undefined" && BOTTOM_BANNER_URL && !String(BOTTOM_BANNER_URL).includes("catbox.moe"))
+            ? BOTTOM_BANNER_URL
+            : "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=1000&q=80&auto=format&fit=crop";
+        attachSafeImageWithTimeout(botImg, [
+            safeBot,
+            "https://images.unsplash.com/photo-1497633762265-9d179a990aa6?w=1000&q=80&auto=format&fit=crop",
+            SAFE_FALLBACK_BANNER_SVG
+        ], 4500);
     }
 }
 
@@ -270,7 +447,8 @@ async function loadDataFromSupabase() {
     try {
         const syncedAt = parseInt(safeLocal.getItem("portal_links_synced_at") || safeSession.getItem("portal_links_synced_at") || "0", 10);
         const hasCachedLinks = Boolean(safeLocal.getItem("cached_custom_links"));
-        if (!isAdminNow && !hasLoginExamParam && hasCachedLinks && syncedAt > 0 && (Date.now() - syncedAt) < PORTAL_LINKS_CACHE_TTL_MS) {
+        const hasCachedAppearance = Boolean(safeLocal.getItem(SITE_APPEARANCE_CACHE_KEY));
+        if (!isAdminNow && !hasLoginExamParam && hasCachedLinks && hasCachedAppearance && syncedAt > 0 && (Date.now() - syncedAt) < PORTAL_LINKS_CACHE_TTL_MS) {
             if (window.__siteRedirectPromise) {
                 try { await window.__siteRedirectPromise; } catch(e) {}
             }
@@ -281,16 +459,19 @@ async function loadDataFromSupabase() {
 
     let prevSig = "";
     let prevTitle = "";
+    let prevAppearanceSig = "";
     try {
         const oldRaw = safeLocal.getItem("cached_custom_links");
         if (oldRaw) prevSig = buildLinksSnapshotSignature(JSON.parse(oldRaw));
         prevTitle = safeLocal.getItem("cached_reminder_title") || "";
+        prevAppearanceSig = safeLocal.getItem(SITE_APPEARANCE_CACHE_KEY) || "";
     } catch (e) {}
 
     try {
-        const [{ data: links, error: lErr }, metaRes] = await Promise.all([
+        // Đọc cùng lúc site_meta & site_appearance_config trong 1 query duy nhất (0 tốn thêm băng thông)
+        const [{ data: links, error: lErr }, kvRes] = await Promise.all([
             client.from('custom_links').select('*'),
-            client.from('app_key_values').select('value').eq('key', 'site_meta').maybeSingle()
+            client.from('app_key_values').select('key, value').in('key', ['site_meta', 'site_appearance_config'])
         ]);
 
         if (lErr) {
@@ -316,12 +497,23 @@ async function loadDataFromSupabase() {
             }
         }
 
-        if (metaRes && metaRes.data && metaRes.data.value && metaRes.data.value.reminderTitle) {
-            const incomingTitle = metaRes.data.value.reminderTitle;
-            if (incomingTitle !== prevTitle || incomingTitle !== REMINDER_SECTION_TITLE) {
-                REMINDER_SECTION_TITLE = incomingTitle;
-                safeLocal.setItem("cached_reminder_title", REMINDER_SECTION_TITLE);
-                hasDataChange = true;
+        if (kvRes && Array.isArray(kvRes.data)) {
+            const metaRow = kvRes.data.find(r => r && r.key === 'site_meta');
+            if (metaRow && metaRow.value && metaRow.value.reminderTitle) {
+                const incomingTitle = metaRow.value.reminderTitle;
+                if (incomingTitle !== prevTitle || incomingTitle !== REMINDER_SECTION_TITLE) {
+                    REMINDER_SECTION_TITLE = incomingTitle;
+                    safeLocal.setItem("cached_reminder_title", REMINDER_SECTION_TITLE);
+                    hasDataChange = true;
+                }
+            }
+
+            const appRow = kvRes.data.find(r => r && r.key === 'site_appearance_config');
+            if (appRow && appRow.value && typeof appRow.value === 'object') {
+                const nextAppSig = JSON.stringify(appRow.value);
+                if (!prevAppearanceSig || nextAppSig !== prevAppearanceSig) {
+                    applySiteAppearanceConfig(appRow.value, true);
+                }
             }
         }
 
@@ -365,6 +557,10 @@ function refreshAllViews() {
     qbankWrappers.forEach(wrap => {
         wrap.style.display = isAdminNow ? "inline-flex" : "none";
     });
+
+    if (isAdminNow && typeof initAvatarGrid === "function") {
+        initAvatarGrid(false);
+    }
 
     if (typeof updateRedirectUIElements === 'function') {
         updateRedirectUIElements();
@@ -631,7 +827,7 @@ function renderKhoTaiLieuSection() {
     container.innerHTML = `
         <details class="folder-section cat-theme-kho-tai-lieu" open>
             <summary class="folder-header">
-                <img src="${KHO_TAI_LIEU_FOLDER.folderAvatar}" class="folder-avatar" alt="Kho tài liệu">
+                <img src="${KHO_TAI_LIEU_FOLDER.folderAvatar}" class="folder-avatar" alt="Kho tài liệu" loading="lazy" onerror="this.style.display='none'">
                 <h3 class="folder-title">${KHO_TAI_LIEU_FOLDER.folderName}</h3>
                 <span class="folder-arrow">▶</span>
             </summary>
@@ -655,13 +851,16 @@ function renderNewsSection() {
         a.className = "news-item";
         a.href = n.url || "#";
         a.target = n.url && n.url !== "#" ? "_blank" : "_self";
+        const safeImg = (n.image && !String(n.image).includes("catbox.moe"))
+            ? n.image
+            : "https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?w=300&q=80&auto=format&fit=crop";
         a.innerHTML = `
             <div class="news-content">
                 <div class="news-title">${n.title}</div>
                 <div class="news-date">📅 ${n.date}</div>
             </div>
             <div class="news-img-box">
-                <img class="news-img" src="${n.image}" alt="Tin tức">
+                <img class="news-img" src="${safeImg}" alt="Tin tức" loading="lazy" onerror="this.src='https://images.unsplash.com/photo-1434030216411-0b793f4b4173?w=300&q=80&auto=format&fit=crop'; this.onerror=null;">
             </div>
         `;
         container.appendChild(a);
